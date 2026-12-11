@@ -2,6 +2,23 @@
 'use strict';
 let current='tr';try{current=localStorage.getItem('bk-ui-language')==='en'?'en':'tr'}catch{}
 const raw=`Genel Bakış|Overview
+Ay Işığı|Moonlight
+Kuzey Işıkları|Northern Lights
+Gökkuşağı|Rainbow
+Gün Batımı|Sunset
+Okyanus|Ocean
+Tropik Bahçe|Tropical Garden
+Şeker Dünyası|Candy Land
+Galaksi|Galaxy
+Zümrüt Ormanı|Emerald Forest
+Çöl Altını|Desert Gold
+A4 çıktı ayarları|A4 export options
+Standart çıktı|Standard output
+Antetli kâğıt / boş alanlar|Preprinted letterhead / blank slots
+Görselsiz çıktı onayı|Confirm omitted artwork
+Görselsiz devam et|Continue without selected artwork
+Çıktı al|Export
+Sürüm 3.10.1 · Dış Ticaret Merkezi|Version 3.10.1 · Foreign Trade Centre
 Aydınlık|Light
 Karanlık|Dark
 Renkli|Colorful
