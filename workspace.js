@@ -192,7 +192,7 @@ function fitContainers(d){const count=Math.min(40,Math.max(0,Math.trunc(n0(d.con
 function openDoc(record=null,seed={}){
  if(!isSales())return;
  if(docDirty){requestDocExit(()=>openDoc(record,seed));return;}
- outputArtChoices.clear();outputArtOrder=null;
+ outputArtChoices.clear();outputArtOrder=null;validationOrder=null;validationMode=null;
  if(record?.archivedAt){docDraft={...deep(record),signatureApproved:false};docRev=revisionMap.get(rk('documents',record.id));docDirty=false;docHistoryTab='history';page='documents';render();window.scrollTo(0,0);return}
  docHistoryTab=(record?.purpose==='order'||seed.order)?'active':'quotes';
  docDraft=record?{...defaultDoc(),...deep(record)}:defaultDoc();docRev=record?revisionMap.get(rk('documents',record.id)):null;
@@ -393,7 +393,7 @@ async function autoSaveProforma(force=false){
 }
 async function confirmProforma(){
  if(autoDraftTask)await autoDraftTask;const d=docDraft;if(!d||d.__example||d.purpose!=='proforma'||saveBusy)return;
- const c=calcDoc(d);if(!clean(d.company)||!clean(d.country)||!clean(d.reference)||!c.rows.length||c.rows.some(x=>!clean(x.name)||!(x.qty>0)||x.price===null||x.price<0)){toast(ui('Kesin sipariş için müşteri, ülke, referans, ürün, miktar ve fiyatları tamamlayın.','Complete customer, country, reference, products, quantities and prices before confirming.'));return}
+ if(!checkDocumentFields(d,'confirm'))return;
  if(!await panelConfirm(ui('Müşteri siparişi onayladıysa aynı proforma kaydı kesin siparişe dönüştürülür. Müşteri, ürünler, miktarlar ve fiyatlar korunur. Kaydetme başarılı olursa etiketler kullanılabilir stoktan ayrılır; fiziksel sayım değişmez.','If the customer accepted, this quotation becomes a confirmed order. Customer, products, quantities and prices are retained. After a successful save, labels are reserved from available stock; physical count is unchanged.'),{title:ui('Kesin sipariş onayı','Confirm order'),accept:ui('Kesin siparişe dönüştür','Convert to confirmed order')}))return;
  const priorStage={purpose:d.purpose,status:d.status,signatureApproved:d.signatureApproved,labelsReleased:d.labelsReleased,invoiceDate:d.invoiceDate,confirmedAt:d.confirmedAt};
  d.purpose='order';d.status='Taslak';d.signatureApproved=false;d.labelsReleased=false;d.invoiceDate=localDate();d.confirmedAt=new Date().toISOString();docDirty=true;docTab='main';
@@ -403,6 +403,37 @@ async function confirmProforma(){
 }
 for(const ev of ['input','change','click'])document.addEventListener(ev,()=>{if(docDraft)lastDraftActivity=Date.now()},{capture:true,passive:true});
 setInterval(()=>{void autoSaveProforma()},3000);
+
+
+let validationOrder=null,validationMode=null;
+function documentFieldIssues(d,mode='confirm'){
+ const out=[],add=(ok,selector,tr,en)=>{if(!ok)out.push({selector,message:ui(tr,en)})},f=(key)=>'[data-df="'+key+'"]',i=(index,key)=>'[data-di="'+index+'"][data-ik="'+key+'"]';
+ const dateOK=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
+ const active=(d.items||[]).map((x,index)=>({x,index})).filter(({x})=>itemHasData(x)),full=mode==='ready',basic=mode!=='draft';
+ if(basic){add(clean(d.company),f('company'),'Firma adını girin.','Enter company name.');add(clean(d.country),f('country'),'Ülkeyi seçin.','Select country.');add(clean(d.reference),f('reference'),'Sipariş / proforma numarasını girin.','Enter order / quotation reference.');add(dateOK(d.orderDate),f('orderDate'),'Geçerli proforma tarihi girin.','Enter a valid quotation date.');add(active.length>0,'[data-bk="doc-add-item"]','En az bir ürün ekleyin.','Add at least one product.');
+ for(const {x,index} of active){add(clean(x.name),i(index,'productId'),'Ürün seçin.','Select product.');add(numeric(x.qty)>0,i(index,'qty'),'Net kg sıfırdan büyük olmalı.','Net kg must be positive.');add(numeric(x.price)!==null&&numeric(x.price)>=0,i(index,'price'),'Geçerli satış fiyatı girin.','Enter a valid selling price.');add(/^(?:\d{6}|\d{8}|\d{10}|\d{12})$/.test(clean(x.hs||DEFAULT_HS_CODE).replace(/[.\s]/g,'')),i(index,'hs'),'HS kodunu kontrol edin.','Check HS code.');
+ if(full&&d.purpose==='order'){if(!isBulk(d)){add(clean(x.bag),i(index,'bag'),'Çuval seçin.','Select bag.');add(labelColorKey(x.labelColor),i(index,'labelColor'),'Etiket rengini seçin.','Select label colour.')}add(clean(x.batch)||clean(d.batch),i(index,'batch'),'Parti numarasını girin.','Enter batch number.')}
+ if(full&&!isBulk(d)&&numeric(d.packageKg)>0&&numeric(x.qty)>0)add(Math.abs(numeric(x.qty)/numeric(d.packageKg)-Math.round(numeric(x.qty)/numeric(d.packageKg)))<1e-8,i(index,'qty'),'Miktar ambalaj ağırlığına tam bölünmeli.','Quantity must divide evenly by package weight.');
+ }}
+ add(numeric(d.containerCount)!==null&&Number.isInteger(numeric(d.containerCount))&&numeric(d.containerCount)>=0&&numeric(d.containerCount)<=40,f('containerCount'),'Konteyner adedi 0–40 arası tam sayı olmalı.','Container count must be an integer from 0 to 40.');
+ if(full){add(currencies.includes(d.currency),f('currency'),'Para birimini kontrol edin.','Check currency.');add(isBulk(d)||numeric(d.packageKg)>0,f('packageKg'),'Ambalaj kg girin.','Enter package weight.');add(numeric(d.grossFactor)>=1,f('grossFactor'),'Brüt faktör en az 1 olmalı.','Gross factor must be at least 1.');add(clean(d.incoterm),f('incoterm'),'Teslim şeklini seçin.','Select delivery terms.');add(clean(d.payment),f('payment'),'Ödeme koşullarını girin.','Enter payment terms.');for(const k of ['bankName','iban','swift'])add(clean(d[k]),f(k),'Banka bilgilerini tamamlayın.','Complete bank details.');add(d.bankCurrency===d.currency,f('bankCurrency'),'Banka para birimi eşleşmeli.','Bank currency must match.');add(d.bankReviewed==='Onaylandı',f('bankReviewed'),'Banka bilgilerini doğrulayın.','Verify bank details.');
+ if(d.purpose==='order'){add(dateOK(d.invoiceDate),f('invoiceDate'),'Fatura tarihini girin.','Enter invoice date.');add(dateOK(d.productionDate),f('productionDate'),'Üretim tarihini girin.','Enter production date.');add(dateOK(d.expiryDate)&&d.expiryDate>d.productionDate&&d.expiryDate>=d.invoiceDate,f('expiryDate'),'Geçerli SKT girin.','Enter valid expiry date.');}
+ }
+ return out;
+}
+function paintDocumentIssues(move=false){
+ document.querySelectorAll('.bk-field-error').forEach(el=>{el.classList.remove('bk-field-error');el.removeAttribute('aria-invalid');el.removeAttribute('title')});
+ document.querySelectorAll('.bk-field-error-note,.bk-validation-summary').forEach(el=>el.remove());
+ if(!docDraft||validationOrder!==docDraft.id||!validationMode||page!=='documents')return [];
+ const issues=documentFieldIssues(docDraft,validationMode),targets=[];
+ for(const issue of issues){const el=document.querySelector(issue.selector);if(!el)continue;el.classList.add('bk-field-error');el.setAttribute('aria-invalid','true');el.title=issue.message;const note=document.createElement('small');note.className='bk-field-error-note';note.textContent=issue.message;el.after(note);targets.push(el)}
+ if(issues.length){const status=document.getElementById('docDirtyState')?.parentElement;if(status){const box=document.createElement('div');box.className='bk-validation-summary';box.setAttribute('role','alert');const label=document.createElement('b');label.textContent=ui('Düzeltilmesi gereken alanlar: ','Fields to correct: ')+issues.length;box.append(label);const list=document.createElement('div');for(const issue of issues){const button=document.createElement('button');button.type='button';button.className='btn';button.textContent=issue.message;button.onclick=()=>focusDocumentField(document.querySelector(issue.selector));list.append(button)}box.append(list);status.after(box)}}
+ if(move&&targets.length)focusDocumentField(targets[0]);return issues;
+}
+function focusDocumentField(el){if(!el)return;let p=el.parentElement;while(p){if(p.tagName==='DETAILS')p.open=true;p=p.parentElement}el.scrollIntoView({block:'center',inline:'nearest',behavior:'smooth'});try{el.focus({preventScroll:true})}catch{el.focus()}}
+function checkDocumentFields(d,mode){validationOrder=d.id;validationMode=mode;return paintDocumentIssues(true).length===0}
+document.addEventListener('input',e=>{if(e.target.matches?.('[data-df],[data-di],[data-ci],[data-v37-alloc]')&&validationOrder===docDraft?.id)queueMicrotask(()=>paintDocumentIssues())});
+document.addEventListener('change',e=>{if(e.target.matches?.('[data-df],[data-di],[data-ci],[data-v37-alloc]')&&validationOrder===docDraft?.id)queueMicrotask(()=>paintDocumentIssues())});
 
 function validateSave(d){
  const draft=d.purpose==='proforma'&&d.status!=='Hazır';
@@ -417,7 +448,7 @@ function validateSave(d){
 async function saveDoc(){
  if(autoDraftTask)await autoDraftTask;
  if(!isSales()||!docDraft||saveBusy||docDraft.archivedAt)return;const d=docDraft;if(d.__example){toast('Bu geçmiş sipariş yalnızca test içindir; kaydedilmez.');return;}fillDefaultHS(d);matchPackaging(d,false);d.health=healthData(d);
- try{if([...document.querySelectorAll('[data-v37-alloc]')].some(x=>!x.validity.valid))throw Error('Konteyner miktarını kontrol edin.');validateSave(d);saveBusy=true;fitContainers(d);const isNew=docRev===null;const rp=reservationPreview(d);if(d.purpose==='order'&&!rp.released&&(rp.missing||!rp.ready||rp.rows.some(x=>x.available===null||x.shortage>0))&&!await panelConfirm(ui('Etiket stoğunda eksik veya doğrulanmamış bilgiler bulunuyor. Siparişi kaydederseniz mevcut etiket ihtiyacı ayrılır; eksik renk veya miktarları daha sonra düzeltmeniz gerekir. Fiziksel stok değişmez.','Label stock is insufficient or unverified. Saving reserves the known requirement; missing colours or quantities must be corrected later. Physical stock does not change.'),{title:ui('Etiket stoğu uyarısı','Label inventory warning'),accept:ui('Siparişi kaydet','Save order')})){saveBusy=false;return}const snapshot=deep(d);await saveRecord('documents',snapshot,isNew,docRev);docRev=revisionMap.get(rk('documents',d.id));docHistoryTab=d.purpose==='order'?'active':'quotes';docDirty=JSON.stringify(d)!==JSON.stringify(snapshot);if(!docDirty)render();toast(d.purpose==='order'&&!state.labelReservationsReady?ui('Sipariş kaydedildi; etiket rezervasyonlarını görmek için Güncelle düğmesine basın.','Order saved; refresh to view label reservations.'):d.purpose==='order'&&!rp.released&&rp.rows.some(x=>x.shortage>0)?ui('Sipariş kaydedildi. Etiket stoğunda eksik var.','Order saved. Label stock shortage detected.'):'Evrak dosyası ortak veri tabanına kaydedildi.')}catch(err){toast(err.message)}finally{saveBusy=false}
+ try{if(!checkDocumentFields(d,d.status==='Hazır'?'ready':d.purpose==='order'?'confirm':'draft'))return;const invalid=[...document.querySelectorAll('[data-v37-alloc]')].find(x=>!x.validity.valid);if(invalid){invalid.classList.add('bk-field-error');focusDocumentField(invalid);throw Error('Konteyner miktarını kontrol edin.')}validateSave(d);saveBusy=true;fitContainers(d);const isNew=docRev===null;const rp=reservationPreview(d);if(d.purpose==='order'&&!rp.released&&(rp.missing||!rp.ready||rp.rows.some(x=>x.available===null||x.shortage>0))&&!await panelConfirm(ui('Etiket stoğunda eksik veya doğrulanmamış bilgiler bulunuyor. Siparişi kaydederseniz mevcut etiket ihtiyacı ayrılır; eksik renk veya miktarları daha sonra düzeltmeniz gerekir. Fiziksel stok değişmez.','Label stock is insufficient or unverified. Saving reserves the known requirement; missing colours or quantities must be corrected later. Physical stock does not change.'),{title:ui('Etiket stoğu uyarısı','Label inventory warning'),accept:ui('Siparişi kaydet','Save order')})){saveBusy=false;return}const snapshot=deep(d);await saveRecord('documents',snapshot,isNew,docRev);docRev=revisionMap.get(rk('documents',d.id));docHistoryTab=d.purpose==='order'?'active':'quotes';docDirty=JSON.stringify(d)!==JSON.stringify(snapshot);if(!docDirty)render();toast(d.purpose==='order'&&!state.labelReservationsReady?ui('Sipariş kaydedildi; etiket rezervasyonlarını görmek için Güncelle düğmesine basın.','Order saved; refresh to view label reservations.'):d.purpose==='order'&&!rp.released&&rp.rows.some(x=>x.shortage>0)?ui('Sipariş kaydedildi. Etiket stoğunda eksik var.','Order saved. Label stock shortage detected.'):'Evrak dosyası ortak veri tabanına kaydedildi.')}catch(err){toast(err.message)}finally{saveBusy=false}
 }
 async function saveDefaults(){
  if(memberRole!=='admin'||!docDraft||saveBusy||docDraft.__example)return;if(!await panelConfirm('Satıcı, banka, ambalaj ve nakliye varsayılanları tüm yeni evraklara uygulanacak. Bilgileri doğruladınız mı?'))return;
@@ -599,10 +630,10 @@ const styleXML=outputStyle();
 // Artwork is a per-export choice. Templates keep their A4 header/footer slots even when artwork is hidden.
 function outputArtAssets(d,m){
  const p=sellerProfileFor(d),b=brandSettings(),birsen=isBirsenSeller(d),verifiedBrand=birsen&&b?.sellerKey==='birsen';
- const logo=birsen?assetForLogo():assetValid(p?.logo)?p.logo:null;
+ const logo=birsen?(assetForLogo()||(assetValid(p?.logo)?p.logo:null)):assetValid(p?.logo)?p.logo:null;
  const gmp=verifiedBrand&&b.gmpApproved&&assetValid(b.gmp)?b.gmp:null;
  // Never place a company signature in an official authority approval field, historical copy or unverified draft.
- const stamp=verifiedBrand&&b.stampApproved&&assetValid(b.stamp)&&!m.draft&&!d.__example&&!d.archivedAt&&!['permit','annex'].includes(m.kind)?b.stamp:null;
+ const stamp=verifiedBrand&&b.stampApproved&&assetValid(b.stamp)&&!m.draft&&!d.__example&&!['permit','annex'].includes(m.kind)?b.stamp:null;
  return {logo,gmp,stamp};
 }
 function applyOutputArtwork(d,models,selection){
@@ -786,7 +817,7 @@ function modelIntegrity(d,m,containerIndex=null){
  return distinct(issues);
 }
 function runDocumentAudit(){
- const d=docDraft;if(!d)return;const kinds=d.purpose==='proforma'?[['pi','PROFORMA INVOICE']]:availableTypes(d),c=calcDoc(d);
+ const d=docDraft;if(!d)return;if(!d.archivedAt){validationOrder=d.id;validationMode='ready';paintDocumentIssues();}const kinds=d.purpose==='proforma'?[['pi','PROFORMA INVOICE']]:availableTypes(d),c=calcDoc(d);
  const results=kinds.map(([k,title])=>{let errors=warningsForDoc(d,k);try{errors=distinct([...errors,...modelIntegrity(d,docModel(d,k))])}catch(e){errors.push(ui('Belge oluşturma hatası: ','Document generation error: ')+e.message)}return {k,title,errors}});
  const general=d.purpose==='proforma'?[]:integrityIssues(d,'all',c),total=results.reduce((a,r)=>a+r.errors.length,0)+general.length;
  const dialog=makeV33Dialog(ui('Otomatik evrak kontrolü','Automatic document check'),`<div class="callout ${total?'bk-warn':'bk-ready'}"><b>${esc(total?ui('Kontrol gereken alanlar var.','Some fields require review.'):ui('Otomatik kontroller başarılı.','Automatic checks passed.'))}</b><p>${esc(ui('Kontrol, mevcut sipariş verileri ve oluşturulan belge modelleri üzerindedir; dışarıdan alınan veya imzalı evrakları doğrulamaz.','Checks cover current order data and generated document models; external or signed files are not verified.'))}</p></div><div class="bk-audit-docs">${results.map(r=>`<details ${r.errors.length?'open':''}><summary><b>${esc(r.title)}</b> · ${esc(r.errors.length?ui(r.errors.length+' kontrol',''+r.errors.length+' checks'):ui('Uygun','Passed'))}</summary>${r.errors.length?'<ul>'+r.errors.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>':''}</details>`).join('')}${general.length?'<details open><summary>'+esc(ui('Genel sipariş kontrolü','General order checks'))+'</summary><ul>'+general.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul></details>':''}</div>`);
@@ -794,7 +825,7 @@ function runDocumentAudit(){
 async function approveExport(d,models,checks){
  if([...document.querySelectorAll('[data-v37-alloc]')].some(x=>!x.validity.valid)){toast(ui('Önce konteyner miktarındaki geçersiz girişi düzeltin.','Correct invalid container quantities first.'));return false}
  if(!clean(d.company)||!clean(d.reference)||!calcDoc(d).rows.length)throw Error(ui('Belge için firma, referans ve en az bir ürün gerekli.','A company, reference and at least one product are required.'));
- const warnings=distinct(checks);if(warnings.length){if(!await panelConfirm(ui('Aşağıdaki bilgiler eksik veya birbiriyle uyuşmuyor. Belge yalnızca TASLAK işaretiyle ve kaşesiz oluşturulabilir. Resmî gönderimden önce kontrolleri tamamlayın.','The following fields are missing or inconsistent. Documents can only be exported as an unstamped DRAFT. Complete the checks before official use.')+'\n\n'+warnings.join('\n'),{title:ui('Evrak kontrolü: eksik bilgiler','Document check: incomplete data'),accept:ui('Taslak çıktı al','Export draft')}))return false;for(const m of models){m.draft=true;m.stamp=null}}
+ const warnings=distinct(checks);if(warnings.length){if(!d.archivedAt){validationOrder=d.id;validationMode='ready';paintDocumentIssues();}if(!await panelConfirm(ui('Aşağıdaki bilgiler eksik veya birbiriyle uyuşmuyor. Belge yalnızca TASLAK işaretiyle ve kaşesiz oluşturulabilir. Resmî gönderimden önce kontrolleri tamamlayın.','The following fields are missing or inconsistent. Documents can only be exported as an unstamped DRAFT. Complete the checks before official use.')+'\n\n'+warnings.join('\n'),{title:ui('Evrak kontrolü: eksik bilgiler','Document check: incomplete data'),accept:ui('Taslak çıktı al','Export draft')}))return false;for(const m of models){m.draft=true;m.stamp=null}}
  return true;
 }
 async function exportDocument(kind,format,containerIndex=null){
@@ -860,7 +891,7 @@ function beforeNavigate(p){
  if(page==='documents'&&p!=='documents'&&docDraft){if(docDirty){requestDocExit(()=>navigate(p));return false}docDraft=null;docDirty=false;docRev=null}
  if(['crm','documents','products'].includes(p)&&!isSales())return false;return true
 }
-function clear(){closeDocPreview();outputArtChoices.clear();outputArtOrder=null;const outputOptions=document.getElementById('bkExportOptionsDialog');if(outputOptions?.open)outputOptions.close();outputOptions?.remove();document.getElementById('bkBagImageDialog')?.remove();window.BKHelp?.closeAll();endGuide(false);document.getElementById?.('bkV33Dialog')?.remove();document.getElementById?.('bkExitDialog')?.remove();document.getElementById?.('bkCalcDialog')?.remove();docDraft=null;docDirty=false;docRev=null;docQuery='';docHistoryTab='quotes';docHistoryCountry='';crmQuery='';productQuery='';catalogCountry=''}
+function clear(){validationOrder=null;validationMode=null;closeDocPreview();outputArtChoices.clear();outputArtOrder=null;const outputOptions=document.getElementById('bkExportOptionsDialog');if(outputOptions?.open)outputOptions.close();outputOptions?.remove();document.getElementById('bkBagImageDialog')?.remove();window.BKHelp?.closeAll();endGuide(false);document.getElementById?.('bkV33Dialog')?.remove();document.getElementById?.('bkExitDialog')?.remove();document.getElementById?.('bkCalcDialog')?.remove();docDraft=null;docDirty=false;docRev=null;docQuery='';docHistoryTab='quotes';docHistoryCountry='';crmQuery='';productQuery='';catalogCountry=''}
 function canRefresh(){return !document.getElementById('bkDocPreview')&&!document.getElementById('bkExportOptionsDialog')&&!document.getElementById('bkBagImageDialog')&&!document.getElementById('bkCalcDialog')&&!document.getElementById('bkExitDialog')&&!window.BKHelp?.isOpen()&&guideStep<0&&!document.getElementById?.('bkV33Dialog')&&!(page==='documents'&&docDraft)}
 document.addEventListener('input',e=>{const el=e.target;if(drawer?.type==='products'&&el.name==='name'){const code=$('#editForm [name="code"]'),label=$('#editForm [name="label"]'),old=drawer.lastAutoProductName??drawer.original.name??'';if(code&&(!code.value||code.value===old))code.value=el.value;if(label&&(!label.value||label.value===old))label.value=el.value;drawer.lastAutoProductName=el.value}if(el.matches?.('[data-df],[data-di],[data-ci]'))handleDocInput(el);if(el.dataset.v37Alloc!==undefined&&docDraft)updateAllocation(el);if(el.dataset.allocContainer!==undefined&&docDraft){const x=docDraft.containers[Number(el.dataset.allocContainer)];if(x){x.allocations=x.allocations||{};x.allocations[el.dataset.allocItem]=el.value;updateDocCalc()}}if(drawer?.type==='orders'&&el.name==='transitDays')updateTransit('transitDays');if(el.name==='country_custom'&&drawer){updateComboList('port',portsFor(getCombo('country'),''),'',drawer.type!=='quotes');updateQuoteChoice()}});
 document.addEventListener('change',async e=>{
@@ -1357,7 +1388,7 @@ const isNigeria=d=>['nigeria','nijerya','ng'].includes(countryKey(d.country))||/
 const langOf=d=>d.documentLanguage==='tr'?'tr':'en';
 const ui=(tr,en)=>window.BKI18n?.lang()==='en'?en:tr;
 function countrySettings(){return state.doc_settings.find(x=>x.id==='country-doc-rules-v35')||{id:'country-doc-rules-v35',rules:[]}}
-function isBirsenSeller(d){const p=sellerProfileFor(d);return p?.key==='birsen'||(!p&&canonSeller(d.sellerName)===canonSeller('BIRSEN KIMYA SAN. A.S.'))}
+function isBirsenSeller(d){const p=sellerProfileFor(d);if(p)return p.key==='birsen';const name=canonSeller(String(d.sellerName||'').replace(/ı/g,'i').replace(/İ/g,'I'));return /^birsenkimya(?:san(?:ayi)?(?:tic(?:aret)?)?(?:as|anonimsirketi)?|as)?$/.test(name)||(!name&&(!d.sellerKey||d.sellerKey==='birsen'))}
 function countryRule(d){const found=(countrySettings().rules||[]).find(r=>countryKey(r.country)===countryKey(d.country));return found||{country:d.country,docs:docTypes.map(([k])=>k),formM:isNigeria(d),baNumber:isNigeria(d),health:true}}
 function availableTypes(d){const rule=countryRule(d);return docTypes.filter(([k])=>k==='pi'||!Array.isArray(rule.docs)||rule.docs.includes(k))}
 function accountFor(profile,cur){return (profile?.accounts||[]).find(a=>a.currency===cur)||null}
@@ -1565,5 +1596,5 @@ function openCalculator(sale=false){
  }
  el.showModal();el.querySelector('input')?.focus();
 }
-window.BK={documentHTML,healthDocumentHTML,previewHTML,showDocPreview,closeDocPreview,autoSaveProforma,reservationPreview,reservationPanel,documentLanguageFor,proformaAmounts,packingModeOf,isBulk,packageDescription,calculateExpression,reviewPriceScope,countryPrice,countryHasProduct,docModeControl,requestDocExit,sellerProfileFor,accountFor,fillBank,countryRule,availableTypes,warningsForDoc,localizeModel,initSeller,helpContext:()=>({page,drawerType:drawer?.type||null,hasDraft:!!docDraft,purpose:docDraft?.purpose||'order',docTab,crmTab,quotesTab}),outputCellFmt,goDocTab,startPageGuide,itemsEditorV33,packagingFor,productForItem,matchPackaging,requiredStage,pageGuideSteps,helpPage,maybeGuide,startGuide,healthModel,makeHealthDocx,healthModelToBook,warrantyModel,healthData,warrantyFor,healthPrint,openExample,crmPage,productsPage,shortcutsPage,documentsPage,normalizeRecord,beforeNavigate,canRefresh,clear,usdDisplay:v=>numeric(v)===null?text(v):amt(numeric(v),'USD'),calcDoc,docModel,makeDocBook,makeDocSheet,amountWords,dateFromExcel,isoPlus,portsFor,defaultDoc,openDoc,updateTransit};
+window.BK={paintDocumentIssues,documentHTML,healthDocumentHTML,previewHTML,showDocPreview,closeDocPreview,autoSaveProforma,reservationPreview,reservationPanel,documentLanguageFor,proformaAmounts,packingModeOf,isBulk,packageDescription,calculateExpression,reviewPriceScope,countryPrice,countryHasProduct,docModeControl,requestDocExit,sellerProfileFor,accountFor,fillBank,countryRule,availableTypes,warningsForDoc,localizeModel,initSeller,helpContext:()=>({page,drawerType:drawer?.type||null,hasDraft:!!docDraft,purpose:docDraft?.purpose||'order',docTab,crmTab,quotesTab}),outputCellFmt,goDocTab,startPageGuide,itemsEditorV33,packagingFor,productForItem,matchPackaging,requiredStage,pageGuideSteps,helpPage,maybeGuide,startGuide,healthModel,makeHealthDocx,healthModelToBook,warrantyModel,healthData,warrantyFor,healthPrint,openExample,crmPage,productsPage,shortcutsPage,documentsPage,normalizeRecord,beforeNavigate,canRefresh,clear,usdDisplay:v=>numeric(v)===null?text(v):amt(numeric(v),'USD'),calcDoc,docModel,makeDocBook,makeDocSheet,amountWords,dateFromExcel,isoPlus,portsFor,defaultDoc,openDoc,updateTransit};
 })();
