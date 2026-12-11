@@ -744,7 +744,7 @@ function updateAllocation(el){
  const d=docDraft,i=Number(el.dataset.v37Alloc),id=el.dataset.v37Item,c=d?.containers[i];if(!d||!c||d.allocationMode!=='manual')return;
  const bulk=isBulk(d),pack=numeric(d.packageKg),v=numeric(el.value);
  const paired=el.closest('.bk-v37-alloc-row')?.querySelector(`[data-v37-unit="${el.dataset.v37Unit==='mt'?'bag':'mt'}"]`);
- if(v===null&&el.value===''){el.setCustomValidity('');return}if(v===null||v<0||(!bulk&&(!pack||pack<=0))){el.setCustomValidity(ui('Geçerli miktar girin.','Enter valid quantity.'));return}
+ if(v===null&&el.value===''){const k=bulk?'bulkAllocationsKg':'allocations';c[k]=c[k]||{};c[k][id]=0;if(paired)paired.value='0';el.setCustomValidity('');updateDocCalc();return}if(v===null||v<0||(!bulk&&(!pack||pack<=0))){el.setCustomValidity(ui('Geçerli miktar girin.','Enter valid quantity.'));return}
  if(bulk){c.bulkAllocationsKg=c.bulkAllocationsKg||{};c.bulkAllocationsKg[id]=round(v*1000,3);el.setCustomValidity('')}
  else{
   const raw=el.dataset.v37Unit==='mt'?v*1000/pack:v,bags=Math.round(raw);
