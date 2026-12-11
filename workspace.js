@@ -6,7 +6,7 @@ const bagChoices=['Birsen Enzim','Birsen Kırmızı Tavuk','Birsen Mavi','Birsen
 const stages=['Yeni aday','İletişim kuruldu','Numune / teknik görüşme','Teklif hazırlanıyor','Teklif gönderildi','Pazarlık','Kazanıldı','Kaybedildi','Beklemede'];
 const currencies=['USD','EUR','GBP','TRY'];
 const terms=['EXW','FCA','FOB','CFR','CIF','CPT','CIP','DAP','DPU','DDP','FAS'];
-const units=['20 FT','40 FT','40 HC','45 HC','TIR','LCL','AIR'];
+const units=['20 DC','40 DC','20 FT','40 FT','40 HC','45 HC','TIR','LCL','AIR'];
 const isSales=()=>['admin','editor'].includes(memberRole);
 const canWrite=isSales;
 const clean=v=>String(v??'').trim();
@@ -43,7 +43,7 @@ function logisticsFormField(f,o){
    if(k==='port'&&kind!=='ports')return fieldWrap(label,combo(k,portsFor(o.country,o.port,kind==='quotes'),o[k],'Önce ülke / liman seçiniz',kind==='orders',kind==='quotes'));
    if(k==='line')return fieldWrap('Denizyolu hattı / taşıyıcı',combo(k,carriers(),o[k],'Hat seçiniz',true));
    if(k==='forwarder'||k==='company'&&kind==='quotes')return fieldWrap('Forwarder',combo(k,forwarders(),o[k],'Forwarder seçiniz',true,!!req));
-   if(k==='size'&&kind==='quotes')return fieldWrap('Konteyner tipi',combo(k,units,o[k],'Tip seçiniz',true));
+   if(k==='size'&&kind==='quotes')return fieldWrap('Konteyner tipi',combo(k,distinct([...units,...state.quotes.map(q=>quoteParts(q).type)]),o[k],'Tip seçiniz',true));
    if(k==='price'&&kind!=='ports')return fieldWrap('Navlun fiyatı (USD)',`<div class="bk-suffix"><input name="price" inputmode="decimal" value="${esc(o.price??'')}" placeholder="3500"><span>USD</span></div>`);
    if(k==='quoteId'&&kind==='orders')return fieldWrap('Mevcut navlun teklifinden doldur',customSelect(k,selectedQuotes(o.country,o.port).map(q=>[q.id,`${q.company||''} · ${q.line||''} · ${amt(numeric(q.price))}`]),o.quoteId,'Manuel giriş / teklif seç','data-order-quote'));
  }
@@ -52,7 +52,15 @@ function logisticsFormField(f,o){
    if(k==='country')return fieldWrap(label,combo(k,countryList(),o[k],'Ülke seçiniz',true,!!req));
    if(k==='port')return fieldWrap(label,combo(k,portsFor(o.country,o.port),o[k],'Liman seçiniz',true));
  }
- if(kind==='products'&&k==='bag')return fieldWrap('Genel çuval (ülke kuralı yoksa)',combo(k,allBagNames(),o[k],'Çuval seçiniz',true));
+ if(kind==='products'){
+   const pack=packagingFor(o,'');
+   if(k==='bag')return fieldWrap(ui('Çuval','Bag'),`<select name="bag">${bagOptions(o.bag||pack.bag)}</select><div id="bkGeneralBagPreview" class="bk-general-bag-preview">${bagPreview(o.bag||pack.bag)}</div>`);
+   if(k==='code')return oldFormField(f,{...o,code:o.code||o.name||''});
+   if(k==='hs')return oldFormField(f,{...o,hs:o.hs||DEFAULT_HS_CODE});
+   if(k==='currency')return oldFormField(f,{...o,currency:o.currency||'USD'});
+   if(k==='label')return oldFormField(f,{...o,label:o.label||o.name||''});
+   if(k==='labelColor')return oldFormField(f,{...o,labelColor:o.labelColor||pack.labelColor||''});
+ }
  if(k==='notes'||k==='address'||k==='description'||k==='payment')return fieldWrap(label,`<textarea name="${esc(k)}" rows="3"${req?' required':''}>${esc(o[k])}</textarea>`);
  return oldFormField(f,o);
 }
@@ -82,6 +90,8 @@ function normalizeRecord(kind,o,form){
  for(const key of ['country','port','line','company','forwarder','size','bag']){
   if(o[key]==='__custom__'){o[key]=clean(form.get(key+'_custom'));if(!o[key])throw Error('Yeni '+key+' değerini girin.')}
  }
+ if(kind==='products'){o.code=clean(o.code)||clean(o.name);o.hs=clean(o.hs)||DEFAULT_HS_CODE;o.label=clean(o.label)||clean(o.name);o.currency=o.currency||'USD'}
+ if(kind==='quotes'){const q=quoteParts(o);o.size=q.type;o.containerCount=q.count??'';if(o.containerCount!==''&&(!Number.isSafeInteger(o.containerCount)||o.containerCount<1))throw Error(ui('Konteyner adedi pozitif tam sayı olmalı.','Container quantity must be a positive integer.'))}
  if(kind==='orders'||kind==='quotes'){
   if(clean(o.price)!==''&&numeric(o.price)===null){
     const legacy=drawer?.original?.price;
@@ -130,9 +140,9 @@ function updateTransit(changed){
 function selectQuote(el){
  const q=state.quotes.find(x=>x.id===el.value);if(!q)return;
  setDrawerValue('forwarder',q.company);setDrawerValue('line',q.line);setDrawerValue('price',q.price);
- if(q.size)setDrawerValue('containerType',q.size);
+ if(q.size)setDrawerValue('containerType',quoteParts(q).type);
  if(/^\s*\d+\s*(gün|day|days)?\s*$/i.test(String(q.tt??''))){setDrawerValue('transitDays',parseInt(q.tt,10));updateTransit('transitDays')}
- toast('Navlun teklifindeki bilgiler dolduruldu. Tarihleri ve fiyatı kontrol edin.');
+ toast(quoteParts(q).count?ui('Navlun teklifi '+quoteParts(q).count+' konteyner için alınmış. Sipariş adedi ve fiyatı kontrol edin.','This quote covers '+quoteParts(q).count+' containers. Verify order quantity and price.'):ui('Navlun teklifindeki bilgiler dolduruldu. Tarihleri ve fiyatı kontrol edin.','Freight quote filled in. Verify dates and price.'));
 }
 const newCustomer=()=>({id:id(),status:'Yeni aday',lastContact:'',nextContact:''});
 function openSeeded(kind,values){
@@ -187,7 +197,7 @@ function openDoc(record=null,seed={}){
  docDraft=record?{...defaultDoc(),...deep(record)}:defaultDoc();docRev=record?revisionMap.get(rk('documents',record.id)):null;
  if(seed.customer)chooseCustomer(docDraft,seed.customer);if(seed.order)chooseOrder(docDraft,seed.order);
  if(seed.opportunity){const o=seed.opportunity;chooseCustomer(docDraft,customerById(o.customerId));docDraft.opportunityId=o.id;docDraft.reference=o.reference||'';docDraft.currency=o.currency||'USD';docDraft.notes=o.notes||''}
- initSeller(docDraft,!record);if(!record)docDraft.purpose=seed.order?'order':'proforma';fillDefaultHS(docDraft);
+ initSeller(docDraft,!record);if(!record)docDraft.purpose=seed.order?'order':'proforma';fillDefaultHS(docDraft);matchPackaging(docDraft,false);
  fitContainers(docDraft);ensureManualContainers(docDraft);docDraft.health=healthData(docDraft);docDirty=!record&&!!(seed.customer||seed.order||seed.opportunity);docTab='main';containerOpen=new Set([0]);docOpenSections=new Set(['main','items']);page='documents';render();window.scrollTo(0,0);
 }
 function packingModeOf(d){if(['loose','pallet','bulk'].includes(d.packingMode))return d.packingMode;const p=clean(d.pallet).toLowerCase();return p&&!/no|yok|paletsiz|without|dökme|loose/.test(p)&&(/palet|pallet/.test(p)||numeric(d.unitCount)>0)?'pallet':/^bulk$/i.test(clean(d.packageType))?'bulk':'loose'}
@@ -293,7 +303,7 @@ function copyArchiveDraft(source=null){
  for(const k of ['customerId','company','country','city','address','taxId','person','email','website','phone','mobile','port','packingPort','currency','payment','incoterm','validity','shipmentTime','packageKg','packageType','packingMode','pallet','grossFactor','origin','loadingPort','shippingMethod','shippingIncoterm','containerType','netLimitMt','blType','freightTerm','notifyCompany','notifyAddress','notifyPhone','secondNotifyCompany','secondNotifyAddress','secondNotifyPhone','placeReceipt','placeDelivery','invoiceUnit','documentLanguage','docLanguages','sellerKey','sellerName','includeStandardDocs','commercialNote'])if(d[k]!==undefined)n[k]=deep(d[k]);
  initSeller(n,true);n.purpose='proforma';n.reference='';n.sourceOrderId='';n.copiedFromRef=d.reference||'';n.copiedFromDate=d.invoiceDate||d.orderDate||'';
  n.items=(d.items||[]).filter(itemHasData).map(x=>({...blankItem(),productId:x.productId||'',name:x.name||'',hs:clean(x.hs)||clean(productForItem(x)?.hs)||DEFAULT_HS_CODE,bag:x.bag||'',labelColor:x.labelColor||'',label:x.label||'',qty:x.qty??'',price:x.price??'',priceScope:clean(d.country)?{country:d.country,currency:d.currency,customer:d.company}:null,cost:'',batch:''}));
- n.containers=[];n.containerCount=0;n.labelsReleased=false;n.signatureApproved=false;docDraft=n;docRev=null;docDirty=true;docHistoryTab='active';docOpenSections=new Set(['main','items']);containerOpen=new Set([0]);docTab='main';render();window.scrollTo(0,0);
+ matchPackaging(n,false);n.containers=[];n.containerCount=0;n.labelsReleased=false;n.signatureApproved=false;docDraft=n;docRev=null;docDirty=true;docHistoryTab='active';docOpenSections=new Set(['main','items']);containerOpen=new Set([0]);docTab='main';render();window.scrollTo(0,0);
 }
 function copiedOrderNotice(d){
  return d.copiedFromRef?`<div class="callout bk-warn"><b>${esc(ui('Önceki siparişten aktarıldı','Copied from previous order'))}: </b><span data-no-i18n>${esc(d.copiedFromRef)}</span>${d.copiedFromDate?' · '+esc(dateFmt(d.copiedFromDate)):''} · ${esc(ui('Miktar ve satış fiyatları önceki siparişten geldi; yeni fiyatları, navlunu ve güncel bilgileri doğrulayın.','Quantities and selling prices are from the previous order; confirm new prices, freight and current details.'))}</div>`:'';
@@ -371,7 +381,7 @@ function validateSave(d){
  if(d.status==='Hazır'&&(d.purpose==='proforma'?warningsForDoc(d,'pi'):calcDoc(d).warnings).length)throw Error('Hazır durumuna almak için çıktı kontrollerini tamamlayın. Taslak olarak kaydedebilirsiniz.');
 }
 async function saveDoc(){
- if(!isSales()||!docDraft||saveBusy||docDraft.archivedAt)return;const d=docDraft;if(d.__example){toast('Bu geçmiş sipariş yalnızca test içindir; kaydedilmez.');return;}fillDefaultHS(d);d.health=healthData(d);
+ if(!isSales()||!docDraft||saveBusy||docDraft.archivedAt)return;const d=docDraft;if(d.__example){toast('Bu geçmiş sipariş yalnızca test içindir; kaydedilmez.');return;}fillDefaultHS(d);matchPackaging(d,false);d.health=healthData(d);
  try{if([...document.querySelectorAll('[data-v37-alloc]')].some(x=>!x.validity.valid))throw Error('Konteyner miktarını kontrol edin.');validateSave(d);saveBusy=true;fitContainers(d);const isNew=docRev===null;const rp=reservationPreview(d);if(d.purpose==='order'&&!rp.released&&(rp.missing||!rp.ready||rp.rows.some(x=>x.available===null||x.shortage>0))&&!confirm(ui('Etiket stoğunda eksik veya doğrulanmamış bilgiler var. Siparişi kaydedip etiket ihtiyacını ayırmak istiyor musunuz?','Label stock is insufficient or unverified. Save the order and reserve its label requirement?'))){saveBusy=false;return}await saveRecord('documents',deep(d),isNew,docRev);docRev=revisionMap.get(rk('documents',d.id));docDirty=false;render();toast(d.purpose==='order'&&!state.labelReservationsReady?ui('Sipariş kaydedildi; etiket rezervasyonlarını görmek için Güncelle düğmesine basın.','Order saved; refresh to view label reservations.'):d.purpose==='order'&&!rp.released&&rp.rows.some(x=>x.shortage>0)?ui('Sipariş kaydedildi. Etiket stoğunda eksik var.','Order saved. Label stock shortage detected.'):'Evrak dosyası ortak veri tabanına kaydedildi.')}catch(err){toast(err.message)}finally{saveBusy=false}
 }
 async function saveDefaults(){
@@ -392,7 +402,7 @@ function reviewPriceScope(d){
 function applyProduct(i,p){
  const d=docDraft,x=d?.items[i];if(!p||!x)return;
  const pack=packagingFor(p,d.country);
- Object.assign(x,{productId:p.id,name:p.name,hs:clean(p.hs)||DEFAULT_HS_CODE,bag:pack.bag,label:p.label||p.name,labelColor:pack.labelColor,priceReference:null});
+ Object.assign(x,{productId:p.id,name:p.name,hs:clean(p.hs)||DEFAULT_HS_CODE,bag:pack.bag,label:p.label||p.name,labelColor:pack.labelColor,batch:'',priceReference:null});
  if(numeric(p.pack)!==null&&numeric(p.pack)!==numeric(d.packageKg))toast('Ürün kartının paket ağırlığı farklı. Nakliye & paket sekmesini kontrol edin.');
  const cp=countryPrice(p,d.country,d.currency);x.price=cp?.price??'';x.cost='';x.priceReference=null;x.costReference=null;x.priceScope=cp?{country:cp.country,currency:cp.currency}:null;x.costScope=null;if(!cp)toast(ui('Bu ülke ve para birimi için onaylı fiyat tanımlı değil. Fiyatı elle girin.','No approved price for this country and currency. Enter it manually.'));
  if(!pack.bag)toast('Bu ülke için çuval kuralı tanımlanmamış. Çuval ve etiket rengini seçin.');
@@ -634,7 +644,7 @@ async function importLegacy(file){
  const hs=desc.match(/HS\s*CODE\s*:\s*([^\r\n]+)/i)?.[1]?.trim()||'';
  d.items.push({...blankItem(),name:title,hs:hs||DEFAULT_HS_CODE,qty:quantity,price,bag:of['E'+(7+i)]||'',label:of['G'+(7+i)]||title,batch:of['H'+(7+i)]||''})
  }
- if(!d.items.length)d.items=[blankItem()];fillDefaultHS(d);fitContainers(d);d.containers=d.containers.map((x,i)=>({...x,number:cl['B'+(9+i)]||'',seal:cl['C'+(9+i)]||'',limit:cl['D'+(9+i)]||''}));
+ if(!d.items.length)d.items=[blankItem()];fillDefaultHS(d);matchPackaging(d,false);fitContainers(d);d.containers=d.containers.map((x,i)=>({...x,number:cl['B'+(9+i)]||'',seal:cl['C'+(9+i)]||'',limit:cl['D'+(9+i)]||''}));
  if(docDirty&&!confirm('Kaydedilmemiş değişikliklerin yerine XLSM taslağı açılsın mı?'))return;
  docDraft=d;docRev=null;docDirty=true;docTab='main';page='documents';render();toast('XLSM bilgileri taslak olarak açıldı. Ürün adları, miktarlar, banka ve taşıma bilgilerini doğrulamadan kaydetmeyin.');
 }
@@ -654,9 +664,10 @@ function beforeNavigate(p){
 }
 function clear(){window.BKHelp?.closeAll();endGuide(false);document.getElementById?.('bkV33Dialog')?.remove();document.getElementById?.('bkExitDialog')?.remove();document.getElementById?.('bkCalcDialog')?.remove();docDraft=null;docDirty=false;docRev=null;docQuery='';docHistoryTab='active';docHistoryCountry='';crmQuery='';productQuery='';catalogCountry=''}
 function canRefresh(){return !document.getElementById('bkCalcDialog')&&!document.getElementById('bkExitDialog')&&!window.BKHelp?.isOpen()&&guideStep<0&&!document.getElementById?.('bkV33Dialog')&&!(page==='documents'&&docDraft)}
-document.addEventListener('input',e=>{const el=e.target;if(el.matches?.('[data-df],[data-di],[data-ci]'))handleDocInput(el);if(el.dataset.v37Alloc!==undefined&&docDraft)updateAllocation(el);if(el.dataset.allocContainer!==undefined&&docDraft){const x=docDraft.containers[Number(el.dataset.allocContainer)];if(x){x.allocations=x.allocations||{};x.allocations[el.dataset.allocItem]=el.value;updateDocCalc()}}if(drawer?.type==='orders'&&el.name==='transitDays')updateTransit('transitDays');if(el.name==='country_custom'&&drawer){updateComboList('port',portsFor(getCombo('country'),''),'',drawer.type!=='quotes');updateQuoteChoice()}});
+document.addEventListener('input',e=>{const el=e.target;if(drawer?.type==='products'&&el.name==='name'){const code=$('#editForm [name="code"]'),label=$('#editForm [name="label"]'),old=drawer.lastAutoProductName??drawer.original.name??'';if(code&&(!code.value||code.value===old))code.value=el.value;if(label&&(!label.value||label.value===old))label.value=el.value;drawer.lastAutoProductName=el.value}if(el.matches?.('[data-df],[data-di],[data-ci]'))handleDocInput(el);if(el.dataset.v37Alloc!==undefined&&docDraft)updateAllocation(el);if(el.dataset.allocContainer!==undefined&&docDraft){const x=docDraft.containers[Number(el.dataset.allocContainer)];if(x){x.allocations=x.allocations||{};x.allocations[el.dataset.allocItem]=el.value;updateDocCalc()}}if(drawer?.type==='orders'&&el.name==='transitDays')updateTransit('transitDays');if(el.name==='country_custom'&&drawer){updateComboList('port',portsFor(getCombo('country'),''),'',drawer.type!=='quotes');updateQuoteChoice()}});
 document.addEventListener('change',e=>{
  const el=e.target;
+ if(drawer?.type==='products'&&el.name==='bag'){const holder=$('#bkGeneralBagPreview');if(holder)holder.innerHTML=bagPreview(el.value)}
  if(el.id==='bkLabelsReleased'&&docDraft){if(el.checked&&!confirm(ui('Etiketlerin fiziksel sayımdan düşüldüğünü doğruladınız mı?','Have you confirmed that used labels were deducted from the physical count?'))){el.checked=false;return}docDraft.labelsReleased=el.checked;docDirty=!docDraft.__example;render();return}
  if(el.id==='docHistoryCountry'){docHistoryCountry=el.value;docQuery=$('#docSearch')?.value||docQuery;render();return}
  if(el.dataset.docLanguage&&docDraft){docDraft.docLanguages={...(docDraft.docLanguages||{}),[el.dataset.docLanguage]:el.value};docDraft.signatureApproved=false;docDirty=!docDraft.__example&&!docDraft.archivedAt;render();return}
@@ -666,12 +677,12 @@ document.addEventListener('change',e=>{
  if(el.id==='bkSellerProfile'&&docDraft){if(el.value)switchSeller(el.value);return}
  if(el.dataset.df==='currency'&&docDraft){switchCurrency(el.value);return}
  if(el.id==='bkSignApproved'&&docDraft){docDraft.signatureApproved=el.checked;docDirty=!docDraft.__example;return}
- if(el.dataset.df==='country'&&docDraft){handleDocInput(el);reviewPriceScope(docDraft);render();return}
+ if(el.dataset.df==='country'&&docDraft){handleDocInput(el);reviewPriceScope(docDraft);matchPackaging(docDraft,false);render();return}
  if(el.dataset.combo!==undefined)changeCombo(el);
  if(el.matches?.('[data-order-quote]'))selectQuote(el);
  if(drawer?.type==='orders'&&['etd','eta','transitDays'].includes(el.name))updateTransit(el.name);
- if(el.id==='docCustomer'&&docDraft){chooseCustomer(docDraft,customerById(el.value));reviewPriceScope(docDraft);if(!el.value)docDraft.customerId='';docDirty=true;render()}
- else if(el.id==='docOrder'&&docDraft){chooseOrder(docDraft,state.orders.find(x=>x.id===el.value));reviewPriceScope(docDraft);if(!el.value)docDraft.sourceOrderId='';docDirty=true;render()}
+ if(el.id==='docCustomer'&&docDraft){chooseCustomer(docDraft,customerById(el.value));reviewPriceScope(docDraft);matchPackaging(docDraft,false);if(!el.value)docDraft.customerId='';docDirty=true;render()}
+ else if(el.id==='docOrder'&&docDraft){chooseOrder(docDraft,state.orders.find(x=>x.id===el.value));reviewPriceScope(docDraft);matchPackaging(docDraft,false);if(!el.value)docDraft.sourceOrderId='';docDirty=true;render()}
  else if(el.dataset.ik==='productId'&&docDraft){const i=Number(el.dataset.di);if(el.value)applyProduct(i,products().find(x=>x.id===el.value));else if(docDraft.items[i])docDraft.items[i].productId='';if(docDraft.health){docDraft.health.reviewed=false;docDraft.health.warranties={}}docDirty=!docDraft.__example;render()}
  else if(el.id==='salesCurrency'){salesCurrency=el.value;render()}else if(el.dataset.df==='allocationMode'&&docDraft){if(el.value==='manual'&&docDraft.allocationMode!=='manual'){copyAutoAllocation()}else{docDraft.allocationMode=el.value;fitContainers(docDraft);docDirty=true;render()}}
  else if(el.matches?.('[data-df],[data-di],[data-ci]')){if(el.dataset.ik==='hs'&&!clean(el.value)&&docDraft){const x=docDraft.items[Number(el.dataset.di)];if(x)el.value=clean(productForItem(x)?.hs)||DEFAULT_HS_CODE}handleDocInput(el);if(el.dataset.df==='containerCount')fitContainers(docDraft);if(el.dataset.ik==='bag'||el.dataset.ik==='labelColor'||el.dataset.df==='containerCount'||el.dataset.df==='packageKg')render()}
@@ -682,6 +693,7 @@ document.addEventListener('click',async e=>{
  if(!session)return;
  try{
  switch(a){
+ case 'bag-image':showBagImage(k);break;
  case 'calculator':openCalculator();break;
  case 'sales-calculator':openCalculator(true);break;
  case 'crm-tab':crmTab=k;render();break;
@@ -962,8 +974,13 @@ const labelColors=['Beyaz','Sarı','Turuncu','Kırmızı','Yeşil','Mor','Pembe'
 const labelSwatches={Beyaz:'#fff',Sarı:'#f6d747',Turuncu:'#ef9341',Kırmızı:'#d94b46',Yeşil:'#44a873',Mor:'#9173b7',Pembe:'#e6a0bd',Mavi:'#6095d5'};
 const canonicalProduct=v=>String(v??'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('en-US').replace(/[^a-z0-9]/g,'');
 function productForItem(x){if(x.productId){const p=products().find(p=>p.id===x.productId);if(p)return p}const k=canonicalProduct(x.name);return k?products().find(p=>[p.name,...(p.aliases||[])].some(a=>canonicalProduct(a)===k)):null}
-function packagingFor(p,c){const rules=Array.isArray(p?.packagingRules)?p.packagingRules:[],r=clean(c)?rules.find(x=>countryKey(x.country)===countryKey(c)):null;return {bag:r?.bag||p?.bag||'',labelColor:r?.labelColor||p?.labelColor||'',source:r?.source||'',country:r?.country||''}}
+function packagingFor(p,c){
+ const rules=Array.isArray(p?.packagingRules)?p.packagingRules:[],r=clean(c)?rules.find(x=>countryKey(x.country)===countryKey(c)):null;
+ const unanimous=k=>{const a=distinct(rules.map(x=>x[k]));return a.length===1?a[0]:''};
+ return {bag:r?.bag||p?.bag||unanimous('bag'),labelColor:r?.labelColor||p?.labelColor||unanimous('labelColor'),source:r?.source||'',country:r?.country||''};
+}
 function allBagNames(){const a=state.doc_settings.find(x=>x.id==='document-assets')?.bags||{},b=state.doc_settings.find(x=>x.id==='bag-catalog-v33')?.aliases||{};return distinct([...bagChoices,...Object.keys(a),...Object.keys(b),...products().flatMap(p=>[p.bag,...(p.packagingRules||[]).map(x=>x.bag)])])}
+function bagOptions(value='',required=false){return `<option value=""${required?' disabled':''}${!clean(value)?' selected':''}>${esc(ui('Çuval seçiniz','Select bag'))}</option>${distinct([...allBagNames(),value]).map(v=>`<option value="${esc(v)}" data-no-i18n${v===clean(value)?' selected':''}>${esc(v)}</option>`).join('')}`}
 function colorChip(c){return c?`<span class="bk-color-chip"><i style="background:${labelSwatches[c]||'#fff'}"></i>${esc(c)}</span>`:'—'}
 function matchPackaging(d,interactive){
  if(!d)return;
@@ -975,14 +992,22 @@ function itemSelect(i,key,vals,value,placeholder){
  const color=key==='labelColor'?labelSwatches[value]:null;return `<select ${color?`class="bk-label-select" style="background-color:${esc(color)};color:${['Kırmızı','Mor','Mavi'].includes(value)?'#fff':'#172b39'}"`:key==='labelColor'?'class="bk-label-select"':''} data-di="${i}" data-ik="${esc(key)}" title="${esc(placeholder)}"><option value="">${esc(placeholder)}</option>${distinct([...vals,value]).map(v=>`<option value="${esc(v)}"${v===clean(value)?' selected':''}>${esc(v)}</option>`).join('')}</select>`
 }
 function itemsEditorV33(d,c){
- const opts=[...products()].sort((a,b)=>String(a.name).localeCompare(String(b.name),'tr')),bags=allBagNames();
+ const opts=[...products()].sort((a,b)=>String(a.name).localeCompare(String(b.name),'tr'));
+ const tr=ui;
  const numInput=(i,k,v,label)=>`<input aria-label="${esc(label)}" data-di="${i}" data-ik="${k}" type="number" min="0" step="any" value="${esc(v)}" inputmode="decimal">`;
- return `<div class="card bk-form bk-item-editor"><div class="panel-head"><div><h2>Ürün satırları</h2><small>Katalogdan seç, miktarı ve fiyatı gir. Çuval ve etiket ülke kuralından gelir.</small></div><div class="bk-inline">${action('match-packaging','Boş çuval / etiketleri doldur','','','title="Katalogdaki ülke kuralından yalnızca eksik çuval ve etiket bilgilerini tamamlar; miktar ve fiyat değişmez."')}${action('doc-add-item','Ürün satırı ekle','primary')}</div></div><div class="tablewrap bk-product-wrap"><table class="bk-products"><colgroup>${[26,11,11,12,12,15,10,3].map(v=>`<col style="width:${v}%">`).join('')}</colgroup><thead><tr><th>Ürün kataloğu / adı</th><th>HS Code</th><th>Net kg</th><th>Satış / kg (${esc(d.currency)})</th><th>Tutar</th><th>Çuval / görsel</th><th>Etiket / parti</th><th></th></tr></thead><tbody>${d.items.map((x,i)=>{
- const p=productForItem(x),a=assetForBag(x.bag);
- return `<tr><td><div class="bk-cell-stack"><select aria-label="Ürün kataloğu" data-di="${i}" data-ik="productId"><option value="">Katalog / manuel</option>${opts.map(p=>`<option value="${esc(p.id)}" data-no-i18n${x.productId===p.id?' selected':''}>${esc(p.name)}</option>`).join('')}</select>${x.productId&&p?`<span class="bk-full-product-name" data-no-i18n>${esc(x.name||p.name)}</span>`:`<input data-di="${i}" data-ik="name" value="${esc(x.name)}" title="${esc(x.name)}" placeholder="Ürün adı" aria-label="Ürün adı">`}</div></td><td><input aria-label="HS Code" data-di="${i}" data-ik="hs" value="${esc(x.hs)}" placeholder="HS Code"></td><td>${numInput(i,'qty',x.qty,'Net kg')}</td><td>${numInput(i,'price',x.price,'Satış / kg')}</td><td class="num bk-item-total" id="itemAmount${i}">${amt(numeric(x.qty)!==null&&numeric(x.price)!==null?round(n0(x.qty)*n0(x.price)):null,d.currency)}</td><td><div class="bk-cell-stack"><input aria-label="Çuval adı" data-di="${i}" data-ik="bag" list="bagNames" value="${esc(x.bag)}" placeholder="Çuval seç / yaz"><div class="bk-bag-preview" id="bagPreview${i}">${assetURI(a)?`<img src="${esc(assetURI(a))}" alt="${esc(x.bag)}"><small>${esc(x.bag)}</small>`:x.bag?'<small>Görsel bulunamadı</small>':'<small>Çuval seçin</small>'}</div></div></td><td><div class="bk-cell-stack">${itemSelect(i,'labelColor',labelColors,x.labelColor,'Etiket rengi')}<input data-di="${i}" data-ik="label" value="${esc(x.label)}" placeholder="Etiket adı" aria-label="Etiket adı" title="${esc(x.label)}"><input data-di="${i}" data-ik="batch" value="${esc(x.batch)}" placeholder="Parti no" aria-label="Parti no"></div></td><td class="bk-remove-cell">${action('doc-remove-item','×','bk-remove',String(i),'aria-label="Ürün satırını sil" title="Satırı sil"')}</td></tr>`;
- }).join('')}</tbody></table></div><datalist id="bagNames">${bags.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>`;
+ return `<div class="card bk-form bk-item-editor"><div class="panel-head"><div><h2>${esc(tr('Ürün satırları','Products'))}</h2><small>${esc(tr('Ürünü seçin; kayıtlı çuval ve etiket bilgileri otomatik gelir.','Select the product; saved bag and label details fill in automatically.'))}</small></div><div class="bk-inline">${action('doc-add-item',tr('Ürün satırı ekle','Add product line'),'primary')}</div></div><div class="tablewrap bk-product-wrap"><table class="bk-products bk-compact-products"><colgroup>${[24,13,10,10,10,18,8,5,2].map(v=>`<col style="width:${v}%">`).join('')}</colgroup><thead><tr><th>${esc(tr('Ürün','Product'))}</th><th>HS Code</th><th>${esc(tr('Net kg','Net kg'))}</th><th>${esc(d.currency)}/kg</th><th>${esc(tr('Tutar','Amount'))}</th><th>${esc(tr('Çuval','Bag'))}</th><th>${esc(tr('Etiket','Label'))}</th><th>${esc(tr('Parti no','Batch no.'))}</th><th></th></tr></thead><tbody>${d.items.map((x,i)=>{
+ const p=productForItem(x),selected=p?.id||'',src=assetURI(assetForBag(x.bag)),oldName=clean(x.name);
+ const optionName=v=>v.id===selected&&oldName?oldName:v.name;
+ const productSelect=`<select class="bk-product-select" aria-label="${esc(tr('Ürün','Product'))}" title="${esc(oldName)}" data-di="${i}" data-ik="productId"><option value="" disabled${!selected&&!oldName?' selected':''}>${esc(tr('Ürün seçiniz','Select product'))}</option>${!selected&&oldName?`<option value="__existing__" selected data-no-i18n>${esc(oldName)}</option>`:''}${opts.map(v=>`<option value="${esc(v.id)}" data-no-i18n${v.id===selected?' selected':''}>${esc(optionName(v))}</option>`).join('')}</select>`;
+ const thumb=src?`<button class="bk-bag-thumb" type="button" data-bk="bag-image" data-bkid="${esc(x.bag)}" title="${esc(tr('Çuvalı büyüt','Enlarge bag'))}" aria-label="${esc(tr('Çuvalı büyüt','Enlarge bag'))}"><img src="${esc(src)}" alt="${esc(x.bag)}"></button>`:`<span class="bk-bag-no-image" title="${esc(tr('Görsel bulunamadı','No image available'))}">—</span>`;
+ return `<tr><td>${productSelect}</td><td><input aria-label="HS Code" data-di="${i}" data-ik="hs" value="${esc(x.hs||DEFAULT_HS_CODE)}"></td><td>${numInput(i,'qty',x.qty,'Net kg')}</td><td>${numInput(i,'price',x.price,d.currency+'/kg')}</td><td class="num bk-item-total" id="itemAmount${i}">${amt(numeric(x.qty)!==null&&numeric(x.price)!==null?round(n0(x.qty)*n0(x.price)):null,d.currency)}</td><td><div class="bk-compact-bag"><select aria-label="${esc(tr('Çuval','Bag'))}" title="${esc(x.bag)}" data-di="${i}" data-ik="bag">${bagOptions(x.bag)}</select>${thumb}</div></td><td>${itemSelect(i,'labelColor',labelColors,x.labelColor,tr('Renk','Colour'))}</td><td><input data-di="${i}" data-ik="batch" value="${esc(x.batch)}" title="${esc(x.batch)}" aria-label="${esc(tr('Parti no','Batch no.'))}"></td><td class="bk-remove-cell">${action('doc-remove-item','×','bk-remove',String(i),'aria-label="'+esc(tr('Ürün satırını sil','Remove product line'))+'"')}</td></tr>`;
+ }).join('')}</tbody></table></div></div>`;
 }
-function bagPreview(name,withName=true){const a=assetForBag(name);return `<div class="bk-catalog-bag">${assetURI(a)?`<img src="${esc(assetURI(a))}" alt="${esc(name)}">`:''}${withName?`<span>${esc(name||'—')}</span>`:''}</div>`}
+function showBagImage(name){
+ const src=assetURI(assetForBag(name));if(!src){toast(ui('Bu çuval için görsel bulunamadı.','No image found for this bag.'));return}
+ const el=document.createElement('dialog');el.className='bk-v33-dialog';el.innerHTML=`<div class="bk-dialog-head"><h2 data-no-i18n>${esc(name)}</h2><button type="button" class="btn" aria-label="${esc(ui('Kapat','Close'))}">×</button></div><img class="bk-bag-large" src="${esc(src)}" alt="${esc(name)}">`;document.body.appendChild(el);el.querySelector('button').onclick=()=>el.close();el.addEventListener('close',()=>el.remove(),{once:true});el.showModal();
+}
+function bagPreview(name,withName=true){const src=assetURI(assetForBag(name));return `<div class="bk-catalog-bag">${src?`<button class="bk-bag-thumb" type="button" data-bk="bag-image" data-bkid="${esc(name)}" title="${esc(ui('Çuvalı büyüt','Enlarge bag'))}"><img src="${esc(src)}" alt="${esc(name)}"></button>`:''}${withName?`<span data-no-i18n>${esc(name||'—')}</span>`:''}${name&&!src?`<small>${esc(ui('Görsel yok','No image'))}</small>`:''}</div>`}
 function catalogueCountries(){
  const vals=[...products().flatMap(p=>[p.referencePrices?.country,...(p.packagingRules||[]).map(x=>x.country),...(p.countryPrices||[]).map(x=>x.country)]),...countryList()];
  const map=new Map();for(const c of vals){if(clean(c)&&!map.has(countryKey(c)))map.set(countryKey(c),c)}
@@ -1002,8 +1027,8 @@ function catalogPageV33(){
   const pr=(p.packagingRules||[]).filter(q=>countryKey(q.country)===countryKey(catalogCountry));
   const cp=(p.countryPrices||[]).filter(q=>countryKey(q.country)===countryKey(catalogCountry));
   const countries=distinct([p.referencePrices?.country,...(p.packagingRules||[]).map(x=>x.country),...(p.countryPrices||[]).map(x=>x.country)]);
-  const base=`<td class="cell-title">${text(p.name)}${p.code?`<small>${text(p.code)}</small>`:''}</td><td class="bk-category-cell"><b>${text(p.category)}</b></td><td>${text(p.hs)}<small>${numeric(p.pack)!==null?fnum(numeric(p.pack))+' kg':tr('Paket teyidi','Verify packaging')}</small></td>`;
-  if(!catalogCountry)return `<tr data-row="products" data-id="${esc(p.id)}">${base}<td>${countries.length?countries.map(c=>`<small>${esc(c)}</small>`).join(''):'—'}</td><td>${bagPreview(p.bag)}<small>${colorChip(p.labelColor)}</small></td><td>${action('catalog-country','Ülke ayarı','tiny',p.id)}</td></tr>`;
+  const base=`<td class="cell-title">${text(p.name)}${p.code&&p.code!==p.name?`<small>${text(p.code)}</small>`:''}</td><td class="bk-category-cell"><b>${text(p.category)}</b></td><td>${text(p.hs||DEFAULT_HS_CODE)}<small>${numeric(p.pack)!==null?fnum(numeric(p.pack))+' kg':tr('Paket teyidi','Verify packaging')}</small></td>`;
+  if(!catalogCountry){const pk=packagingFor(p,'');return `<tr data-row="products" data-id="${esc(p.id)}">${base}<td>${countries.length?countries.map(c=>`<small>${esc(c)}</small>`).join(''):'—'}</td><td>${bagPreview(pk.bag)}<small>${colorChip(pk.labelColor)}</small></td><td>${action('catalog-country','Ülke ayarı','tiny',p.id)}</td></tr>`}
   return `<tr data-row="products" data-id="${esc(p.id)}">${base}<td>${cp.length?cp.map(x=>`<div><b>${amt(numeric(x.price),x.currency)}</b><small>${tr('Maliyet','Cost')}: ${amt(numeric(x.cost),x.currency)}</small></div>`).join(''):'—'}</td><td>${refFmt(r?.cost)}${r?.cost!=null?`<small>${esc(r.costDate||'')} · ${tr('Kaynak','Source')}</small>`:''}</td><td>${refFmt(r?.newPrice??r?.sale??r?.sept)}${r?`<small>${esc(r.customer||'')} · ${tr('Referans','Reference')}</small>`:''}</td><td>${pr.map(q=>`<div class="bk-pack-rule">${bagPreview(q.bag)}<small>${colorChip(q.labelColor)}</small></div>`).join('')||'—'}</td><td>${action('catalog-country',tr('Ülke ayarı','Country settings'),'tiny',p.id)}</td></tr>`;
  });
  return heading('Ürün Kataloğu','',action('products-export','Excel indir')+action('new-product','Yeni ürün','primary'))+`<div class="card bk-catalog-table">${toolbar}${table(headers,rows,tr('Bu ülke için henüz ürün tanımlanmadı. Ülkeye ürün ekle ile başlayın.','No products configured for this country. Add a product to begin.'))}<p class="bk-catalog-note">${esc(catalogCountry?tr('Kaynak fiyatlar tarihli referanstır. Onaylı kg fiyatları yalnızca bu ülke ve para birimi için geçerlidir.','Source prices are historical references. Approved kg prices apply only to this country and currency.'):tr('Tüm ürünler genel ürün kartlarıdır. Ülke seçerek ülkeye özel fiyat, maliyet ve ambalajı görün.','All products lists master product records. Select a country to view country-specific prices, costs and packaging.'))}</p></div>`;
@@ -1014,16 +1039,16 @@ function countryProductPicker(){
 }
 function countryProductEditor(p,country=''){
  if(!canWrite()||!p)return;
- const el=makeV33Dialog(ui('Ülke ürün ayarları','Country product settings'),`<form><p><b>${esc(p.name)}</b></p><div class="field"><label>${esc(ui('Ülke','Country'))}</label><select name="country" required><option value="">${esc(ui('Seçiniz','Select'))}</option>${catalogueCountries().map(c=>`<option value="${esc(c)}"${countryKey(c)===countryKey(country)?' selected':''}>${esc(c)}</option>`).join('')}</select></div><div class="field"><label>${esc(ui('Para birimi','Currency'))}</label><select name="currency">${currencies.map(c=>`<option>${esc(c)}</option>`).join('')}</select></div><div class="field"><label>${esc(ui('Onaylı satış / kg','Approved selling / kg'))}</label><input name="price" type="number" min="0" step="any"></div><div class="field"><label>${esc(ui('Onaylı maliyet / kg','Approved cost / kg'))}</label><input name="cost" type="number" min="0" step="any"></div><div class="field"><label>${esc(ui('Çuval adı','Bag name'))}</label><input name="bag" list="bkV36Bags"><div id="bkCountryBagPreview"></div><datalist id="bkV36Bags">${allBagNames().map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div><div class="field"><label>${esc(ui('Etiket rengi','Label colour'))}</label><select name="labelColor"><option value="">—</option>${labelColors.map(x=>`<option>${esc(x)}</option>`).join('')}</select><div id="bkCountryColorPreview"></div></div><p class="table-note">${esc(ui('Fiyatlar kg başınadır ve yalnızca seçilen ülke/para birimine uygulanır. Boş alanlar fiyat tanımlamaz. Geçmiş kaynaklar korunur.','Prices are per kg and apply only to the selected country and currency. Blank fields do not set prices. Historical references are preserved.'))}</p><button type="submit" class="btn primary">${esc(ui('Kaydet','Save'))}</button></form>`);
- const form=el.querySelector('form'),draw=()=>{const c=form.elements.country.value,a=countryPrice(p,c,form.elements.currency.value),b=(p.packagingRules||[]).find(x=>countryKey(x.country)===countryKey(c));form.elements.price.value=a?.price??'';form.elements.cost.value=a?.cost??'';form.elements.bag.value=b?.bag||'';form.elements.labelColor.value=b?.labelColor||'';preview();};
- const preview=()=>{el.querySelector('#bkCountryBagPreview').innerHTML=bagPreview(form.elements.bag.value);el.querySelector('#bkCountryColorPreview').innerHTML=colorChip(form.elements.labelColor.value)};form.elements.bag.addEventListener('input',preview);form.elements.labelColor.addEventListener('change',preview);
+ const el=makeV33Dialog(ui('Ülke ürün ayarları','Country product settings'),`<form><p><b>${esc(p.name)}</b></p><div class="field"><label>${esc(ui('Ülke','Country'))}</label><select name="country" required><option value="">${esc(ui('Seçiniz','Select'))}</option>${catalogueCountries().map(c=>`<option value="${esc(c)}"${countryKey(c)===countryKey(country)?' selected':''}>${esc(c)}</option>`).join('')}</select></div><div class="field"><label>${esc(ui('Para birimi','Currency'))}</label><select name="currency">${currencies.map(c=>`<option>${esc(c)}</option>`).join('')}</select></div><div class="field"><label>${esc(ui('Onaylı satış / kg','Approved selling / kg'))}</label><input name="price" type="number" min="0" step="any"></div><div class="field"><label>${esc(ui('Onaylı maliyet / kg','Approved cost / kg'))}</label><input name="cost" type="number" min="0" step="any"></div><div class="field"><label>${esc(ui('Çuval adı','Bag name'))}</label><select name="bag">${bagOptions(p.bag)}</select><div id="bkCountryBagPreview" class="bk-general-bag-preview"></div></div><div class="field"><label>${esc(ui('Etiket rengi','Label colour'))}</label><select name="labelColor"><option value="">—</option>${labelColors.map(x=>`<option>${esc(x)}</option>`).join('')}</select><div id="bkCountryColorPreview"></div></div><p class="table-note">${esc(ui('Fiyatlar kg başınadır ve yalnızca seçilen ülke/para birimine uygulanır. Boş alanlar fiyat tanımlamaz. Geçmiş kaynaklar korunur.','Prices are per kg and apply only to the selected country and currency. Blank fields do not set prices. Historical references are preserved.'))}</p><button type="submit" class="btn primary">${esc(ui('Kaydet','Save'))}</button></form>`);
+ const form=el.querySelector('form'),draw=()=>{const c=form.elements.country.value,a=countryPrice(p,c,form.elements.currency.value),b=(p.packagingRules||[]).find(x=>countryKey(x.country)===countryKey(c));form.elements.price.value=a?.price??'';form.elements.cost.value=a?.cost??'';const pk=packagingFor(p,c);form.elements.bag.value=b?.bag||pk.bag||'';form.elements.labelColor.value=b?.labelColor||pk.labelColor||'';preview();};
+ const preview=()=>{el.querySelector('#bkCountryBagPreview').innerHTML=bagPreview(form.elements.bag.value);el.querySelector('#bkCountryColorPreview').innerHTML=colorChip(form.elements.labelColor.value)};form.elements.bag.addEventListener('change',preview);form.elements.labelColor.addEventListener('change',preview);
  form.elements.country.addEventListener('change',draw);form.elements.currency.addEventListener('change',draw);draw();
  form.addEventListener('submit',async e=>{e.preventDefault();if(saveBusy)return;const f=new FormData(form),c=clean(f.get('country')),currency=clean(f.get('currency')),price=clean(f.get('price')),cost=clean(f.get('cost')),bag=clean(f.get('bag')),labelColor=clean(f.get('labelColor'));if(!c||!currencies.includes(currency)||[price,cost].some(x=>x!==''&&(numeric(x)===null||numeric(x)<0)))return;const rev=revisionMap.get(rk('products',p.id));if(rev==null){toast('Ürün kaydı güncel değil. Yenileyin.');return}const next={...p,countryPrices:[...(p.countryPrices||[]).filter(x=>!(countryKey(x.country)===countryKey(c)&&x.currency===currency)),{country:c,currency,price:price===''?'':numeric(price),cost:cost===''?'':numeric(cost),updatedAt:localDate()}],packagingRules:[...(p.packagingRules||[]).filter(x=>countryKey(x.country)!==countryKey(c)),{...(p.packagingRules||[]).find(x=>countryKey(x.country)===countryKey(c)),country:c,bag,labelColor,updatedAt:localDate(),source:'Panelde manuel doğrulandı'}]};try{saveBusy=true;await saveRecord('products',next,false,rev);el.close();render();toast(ui('Ülke ürün ayarları kaydedildi.','Country product settings saved.'))}catch(err){toast(err.message)}finally{saveBusy=false}});
 }
 function exportCatalogV33(){
  if(!isSales())return;
  const a=products(),sheets={
- 'Ürünler':[['Kod','Ürün','HS','Kategori','Paket kg','Genel çuval','Etiket adı','Genel etiket rengi','Para birimi','Onaylı maliyet / kg','Onaylı satış / kg'],...a.map(p=>[p.code,p.name,p.hs,p.category,numeric(p.pack),p.bag,p.label,p.labelColor,p.currency,numeric(p.cost),numeric(p.price)])],
+ 'Ürünler':[['Kod','Ürün','HS','Kategori','Paket kg','Genel çuval','Etiket adı','Genel etiket rengi','Para birimi','Onaylı maliyet / kg','Onaylı satış / kg'],...a.map(p=>[p.code||p.name,p.name,p.hs||DEFAULT_HS_CODE,p.category,numeric(p.pack),p.bag,p.label,p.labelColor,p.currency,numeric(p.cost),numeric(p.price)])],
  'Tarihli fiyatlar':[['Ürün','Ülke','Müşteri','Para birimi','Birim açıklaması','Maliyet tarihi','Maliyet','Nakliye','Satış (maliyet tablosu)','Eski fiyat','Yeni fiyat','Eylül fiyatı','Eylül tarihi','Teslim şartı / kontrol','Kasım kaynak','Eylül kaynak'],...a.filter(p=>p.referencePrices).map(p=>{const r=p.referencePrices;return[p.name,r.country,r.customer,r.currency,r.unit,r.costDate,r.cost,r.freight,r.sale,r.old,r.newPrice,r.sept,r.septDate,r.terms,r.costSource,r.septSource]})],
  'Ülke fiyatları':[['Ürün','Ülke','Para birimi','Onaylı satış/kg','Onaylı maliyet/kg','Güncelleme'],...a.flatMap(p=>(p.countryPrices||[]).map(r=>[p.name,r.country,r.currency,numeric(r.price),numeric(r.cost),r.updatedAt]))],
  'Ülke ambalaj kuralları':[['Ürün','Ülke','Çuval','Etiket rengi','Kaynak','Not'],...a.flatMap(p=>(p.packagingRules||[]).map(r=>[p.name,r.country,r.bag,r.labelColor,r.source,r.scopeNote]))]
@@ -1044,8 +1069,8 @@ function openRefDialog(i){
 }
 function openRuleDialog(p,c='',bag='',color=''){
  if(!canWrite()||!p)return;const rules=p.packagingRules||[],country=c||rules[0]?.country||'',initial=packagingFor(p,country);
- const el=makeV33Dialog('Ülkeye özel çuval ve etiket',`<form><p><b>${esc(p.name)}</b></p><div class="field"><label>Ülke</label><input name="country" list="bkRuleCountries" value="${esc(country)}" required><datalist id="bkRuleCountries">${countryList().map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div><div class="field"><label>Çuval adı</label><input name="bag" list="bkRuleBags" value="${esc(bag||initial.bag)}" required><datalist id="bkRuleBags">${allBagNames().map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div><div class="field"><label>Etiket rengi</label><select name="labelColor" required><option value="">Seçiniz</option>${labelColors.map(v=>`<option value="${v}"${v===(color||initial.labelColor)?' selected':''}>${v}</option>`).join('')}</select></div><div class="callout">Bu kural yalnızca seçtiğiniz ülke için geçerli olur. Mevcut siparişlerin kayıtlı bilgileri değiştirilmez.</div><button class="btn primary" type="submit">Ülke kuralını kaydet</button></form>`);
- const form=el.querySelector('form');form.querySelector('[name="country"]').addEventListener('change',e=>{const r=packagingFor(p,e.target.value);form.elements.bag.value=r.bag;form.elements.labelColor.value=r.labelColor});
+ const el=makeV33Dialog('Ülkeye özel çuval ve etiket',`<form><p><b>${esc(p.name)}</b></p><div class="field"><label>Ülke</label><input name="country" list="bkRuleCountries" value="${esc(country)}" required><datalist id="bkRuleCountries">${countryList().map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div><div class="field"><label>Çuval adı</label><select name="bag" required>${bagOptions(bag||initial.bag,true)}</select><div id="bkRuleBagPreview" class="bk-general-bag-preview">${bagPreview(bag||initial.bag)}</div></div><div class="field"><label>Etiket rengi</label><select name="labelColor" required><option value="">Seçiniz</option>${labelColors.map(v=>`<option value="${v}"${v===(color||initial.labelColor)?' selected':''}>${v}</option>`).join('')}</select></div><div class="callout">Bu kural yalnızca seçtiğiniz ülke için geçerli olur. Mevcut siparişlerin kayıtlı bilgileri değiştirilmez.</div><button class="btn primary" type="submit">Ülke kuralını kaydet</button></form>`);
+ const form=el.querySelector('form'),preview=()=>{el.querySelector('#bkRuleBagPreview').innerHTML=bagPreview(form.elements.bag.value)};form.elements.bag.addEventListener('change',preview);form.querySelector('[name="country"]').addEventListener('change',e=>{const r=packagingFor(p,e.target.value);form.elements.bag.value=r.bag;form.elements.labelColor.value=r.labelColor;preview()});
  form.addEventListener('submit',async e=>{e.preventDefault();if(saveBusy)return;const f=new FormData(form),country=clean(f.get('country')),bag=clean(f.get('bag')),labelColor=clean(f.get('labelColor'));if(!country||!bag||!labelColors.includes(labelColor)){toast('Ülke, çuval ve etiket rengini seçin.');return}const rev=revisionMap.get(rk('products',p.id));if(rev==null){toast('Ürün kaydı güncel değil. Yenileyin.');return}try{saveBusy=true;const next={...p,packagingRules:[...rules.filter(r=>countryKey(r.country)!==countryKey(country)),{country,bag,labelColor,source:'Panelde manuel doğrulandı',updatedAt:localDate()}]};await saveRecord('products',next,false,rev);el.close();render();toast('Ülkeye özel ambalaj kuralı kaydedildi.')}catch(err){toast(err.message)}finally{saveBusy=false}});
 }
 const docStepKeys=['main','items','shipping','profit','output','health'];
