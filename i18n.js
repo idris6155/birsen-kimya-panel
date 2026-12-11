@@ -2,6 +2,24 @@
 'use strict';
 let current='tr';try{current=localStorage.getItem('bk-ui-language')==='en'?'en':'tr'}catch{}
 const raw=`Genel Bakış|Overview
+Aydınlık|Light
+Karanlık|Dark
+Renkli|Colorful
+Tema|Theme
+Tema / Theme|Theme
+Proforma / Taslaklar|Quotations / Drafts
+Kesin siparişler|Confirmed orders
+Kesin siparişe dönüştür|Convert to confirmed order
+Evrak kontrolü|Check documents
+Otomatik evrak kontrolü|Automatic document check
+Taslak otomatik kaydedildi|Draft autosaved
+Ana parolayı unuttum|Forgot master password
+Kurtarma kodunu yenile|Rotate recovery code
+Kurtarmayı etkinleştir|Enable recovery
+Kurtarma kodu|Recovery code
+Son kayıttan sonraki değişiklikleri at|Discard changes since last save
+Onayla ve devam et|Confirm and continue
+Sürüm 3.10.0 · Dış Ticaret Merkezi|Version 3.10.0 · Foreign Trade Centre
 Teklif konteyner adedi|Quoted container quantity
 Adet|Quantity
 Ürün seçiniz|Select product
