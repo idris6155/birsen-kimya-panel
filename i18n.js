@@ -18,7 +18,7 @@ Antetli kâğıt / boş alanlar|Preprinted letterhead / blank slots
 Görselsiz çıktı onayı|Confirm omitted artwork
 Görselsiz devam et|Continue without selected artwork
 Çıktı al|Export
-Sürüm 3.10.2 · Dış Ticaret Merkezi|Version 3.10.2 · Foreign Trade Centre
+Sürüm 3.10.3 · Dış Ticaret Merkezi|Version 3.10.3 · Foreign Trade Centre
 Aydınlık|Light
 Karanlık|Dark
 Renkli|Colorful
