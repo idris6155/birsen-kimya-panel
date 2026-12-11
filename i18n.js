@@ -2,6 +2,12 @@
 'use strict';
 let current='tr';try{current=localStorage.getItem('bk-ui-language')==='en'?'en':'tr'}catch{}
 const raw=`Genel Bakış|Overview
+Teklif konteyner adedi|Quoted container quantity
+Adet|Quantity
+Ürün seçiniz|Select product
+Çuvalı büyüt|Enlarge bag
+Görsel yok|No image
+Konteyner adedi pozitif tam sayı olmalı.|Container quantity must be a positive integer.
 Lojistik Kontrol|Logistics
 Navlun Teklifleri|Freight Quotes
 Etiket Stok|Label Inventory
