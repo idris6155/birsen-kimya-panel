@@ -517,7 +517,7 @@ function compactPageHeader(){
   if((x.dataset.bk||x.dataset.action)&&seen.has(key))continue;seen.add(key);host.append(x);
  }}
  const c=window.BK?.helpContext?.(),detail=c?.page==='documents'&&c.hasDraft;
- if(page==='home'||detail){head.classList.add('bk-detail-heading');return}
+ if(detail){head.classList.add('bk-detail-heading');return}
  head.remove();
 }
 function heading(t,s,act=''){return `<div class="heading"><div><h1>${esc(t)}</h1><p class="sub">${esc(s)}</p></div><div class="actions">${act}<button type="button" class="btn bk-page-help" data-bk="page-help" title="Bu sayfanın ayrıntılı kullanım kılavuzu" aria-label="Bu sayfanın kullanım kılavuzunu aç"><span aria-hidden="true" class="bkh-guide-icon">?</span><span>İşlem sırası / Kılavuz</span></button></div></div>`}
