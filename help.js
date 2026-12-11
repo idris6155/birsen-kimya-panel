@@ -150,7 +150,7 @@ quotes:guide('Navlun teklifi · kayıt formu','Seçilen limana bir taşıma fiya
 labels:guide('Etiket stoku · kayıt formu','Sayımları ve açık etiket siparişlerini doğru birimle güncelle.',[
  step('Paket bilgisi','Paket içi adet ve minimum paket sayısını doğrula.','[name="pack"]'),
  step('İki katı say','Tam paket ve açık adetleri ayrı gir. Saydıysan 0, saymadıysan boş.','[name="lowerFull"]'),
- step('Rezervasyon ve sipariş','Ayrılan adet, bekleyen paket, sipariş ve beklenen tarihleri gir.','[name="pending"]'),
+ step('Rezervasyon ve sipariş','Panel siparişleri etiketleri otomatik ayırır. Manuel ayrılan adet alanını yalnızca panel dışı siparişler için kullan. Bekleyen paket ve teslim tarihlerini gir.','[name="pending"]'),
  step('Teslimi işle','Alınan paket/tarihi kaydet. Fiziksel stokta ilgili katı artır ve bekleyeni azalt; Kaydet.','[name="receivedPackages"]')
 ],['Teslim alınan paket alanı stoku otomatik artırmaz.'],'Sonuç: güncel stok ve ihtiyaç hesabı.'),
 customers:guide('Müşteri · kayıt formu','Bir firmanın temel bilgilerini gelecekteki evraklarda kullanmak için kaydet.',[
