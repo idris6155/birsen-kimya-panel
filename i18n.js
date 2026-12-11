@@ -2,6 +2,20 @@
 'use strict';
 let current='tr';try{current=localStorage.getItem('bk-ui-language')==='en'?'en':'tr'}catch{}
 const raw=`Genel Bakış|Overview
+Genel arama|Global search
+Bildirimler|Notifications
+Bildirim merkezi|Notification centre
+Görünüm|View
+Görünümü düzenle|Customize view
+Önizle|Preview
+Sayfaya sığdır|Fit width
+Kompakt|Compact
+Normal|Normal
+Kayıt görünümü|Record density
+Genel bakış göstergeleri|Overview widgets
+Yazılım geri dönüş noktası|Software restore point
+Geri dönüş noktasını aç|Open restore point
+Sürüm 3.11.0 · Dış Ticaret Merkezi|Version 3.11.0 · Foreign Trade Centre
 Logo / GMP / Kaşe|Logo / GMP / Stamp
 Dikey A4 çıktı ayarları|A4 portrait export options
 Excel doğrudan indirilir. PDF dikey A4 yazdırma ekranını açar. Sağdaki işareti kaldırarak antetli kâğıt için görselsiz çıktı alabilirsiniz. Tüm evraklar seçeneği tek Excel dosyasında ayrı sekmeler oluşturur.|Excel downloads directly. PDF opens the portrait A4 print dialog. Uncheck the right-hand box for artwork-free letterhead output. All documents creates one Excel workbook with separate sheets.
