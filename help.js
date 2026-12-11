@@ -377,8 +377,8 @@ function addInfo(host,data,style=''){
 }
 function fieldData(el,c){
  if(el.dataset.health!==undefined)return healthFields[el.dataset.health];
- if(el.dataset.df!==undefined)return docFields[el.dataset.df]||sharedFields[el.dataset.df];
- if(el.id==='docCustomer'||el.id==='docOrder')return docFields[el.id];
+ if(el.dataset.df!==undefined){const k=el.dataset.df;const more={documentLanguage:f('Belge dili','Ticari belgelerde Türkçe veya İngilizce şablon seç. Müşteriye özel serbest metinleri hedef dilde gir.','English'),invoiceUnit:f('Fatura miktar birimi','KG seçilirse kg fiyatı, MT seçilirse ton fiyatı ve ton miktarı gösterilir. Toplam tutar değişmez.','1.000 kg × 1,15 = 1 MT × 1.150'),bankBranch:f('Banka şubesi','Hesabın doğrulanmış şubesi. Gerekmiyorsa boş bırak.'),includeStandardDocs:f('Standart evrak notu','Müşteri evrakına standart belge listesini ve ek belge masraf notunu ekler. Yalnızca anlaşmada varsa Evet seç.'),commercialNote:f('Müşteriye özel belge notu','Proforma ve ticari faturada yer alacak ek ticari açıklama. Dahili notları buraya yazma.')};return more[k]||docFields[k]||sharedFields[k]}
+ if(el.id==='docCustomer'||el.id==='docOrder')return docFields[el.id];if(el.id==='bkSellerProfile')return f('Satıcı şirket','Belgenin düzenlendiği şirket. Şirket değişirse resmî firma ve banka hesabı da değişir.','Birsen Kimya veya Bregan Gıda');
  if(el.id==='vaultPass')return f('Ana parola','Şifre kasasını açmak için kullanılan ayrı ana parola. Unutulursa kasa kurtarılamaz.');
  const name=el.name;if(!name)return null;
  return fields[c.drawerType]?.[name]||sharedFields[name];
@@ -389,10 +389,10 @@ function decorate(){
  for(const node of [root(),document.getElementById('drawerRoot'),document.getElementById('bkV33Dialog')].filter(Boolean)){
   for(const field of qa('.field',node)){const label=q('label',field),el=q('input,select,textarea',field);if(!label||!el)continue;const data=fieldData(el,c);addInfo(label,data,'bkh-field-label')}
   for(const th of qa('th',node)){
-   const label=norm(th.dataset.helpOriginal||th.textContent);let d=(headerInfo[c.page]||{})[label];if(c.page==='documents'&&!d){if(label.startsWith('satış / kg'))d=itemFields.price;else if(label.startsWith('maliyet / kg'))d=itemFields.cost;}
+   const label=norm(window.BKI18n?.original(th.dataset.helpOriginal||th.textContent)||th.dataset.helpOriginal||th.textContent);let d=(headerInfo[c.page]||{})[label];if(c.page==='documents'&&!d){if(label.startsWith('satış / kg'))d=itemFields.price;else if(label.startsWith('maliyet / kg'))d=itemFields.cost;}
    if(d){th.dataset.helpOriginal=th.dataset.helpOriginal||th.textContent;addInfo(th,d,'bkh-table-label')}
   }
-  for(const lab of qa('.stat-label,.port-metrics small',node)){const d=statInfo[norm(lab.dataset.helpOriginal||lab.textContent)];if(d){lab.dataset.helpOriginal=lab.dataset.helpOriginal||lab.textContent;addInfo(lab,d,'bkh-stat-label')}}
+  for(const lab of qa('.stat-label,.port-metrics small',node)){const d=statInfo[norm(window.BKI18n?.original(lab.dataset.helpOriginal||lab.textContent)||lab.dataset.helpOriginal||lab.textContent)];if(d){lab.dataset.helpOriginal=lab.dataset.helpOriginal||lab.textContent;addInfo(lab,d,'bkh-stat-label')}}
   for(const card of qa('.bk-doc-output .setting',node)){
    const h=q('h2',card),b=q('[data-bk="doc-xlsx"],[data-bk="health-docx"]',card),d=b&&docsInfo[b.dataset.bkid];addInfo(h,d,'bkh-card-label')
   }
@@ -415,7 +415,7 @@ function placeInfo(){
  const x=Math.max(g,Math.min(a.left,w-v.width-g));let y=a.bottom+8;if(y+v.height>h-g)y=a.top-v.height-8;if(y<g)y=Math.max(g,h-v.height-g);pop.style.left=x+'px';pop.style.top=y+'px';
 }
 function openInfo(el,data,showTarget=false){
- if(!data)return;if(anchor===el&&pop&&!showTarget){closeInfo(true);return}closeInfo();anchor=el;
+ if(!data)return;data=window.BKI18n?.infoText(data)||data;if(anchor===el&&pop&&!showTarget){closeInfo(true);return}closeInfo();anchor=el;
  if(el.classList.contains('bkh-info'))el.setAttribute('aria-expanded','true');
  if(showTarget){highlight=el;el.classList.add('bkh-highlight')}
  pop=document.createElement('aside');pop.id='bkhInfoBox';pop.className='bkh-pop';pop.setAttribute('role','dialog');pop.setAttribute('aria-label',data.title);
@@ -423,27 +423,28 @@ function openInfo(el,data,showTarget=false){
  document.body.append(pop);placeInfo();if(!showTarget)q('.bkh-close',pop)?.focus();
 }
 function selectedGuide(c){
+ if(c.page==='documents'&&c.hasDraft&&c.purpose==='proforma'&&!c.drawerType)return guide('Hızlı Proforma','Tam lojistik siparişi açmadan müşteriye teklif hazırla.',[step('Müşteri ve banka hesabı','Satıcı şirket, para birimi, belge dili ve müşteriyi seç. Referans, tarih, teslim ve ödeme şartlarını gir. Banka profili seçilen para birimine bağlıdır.','#bkSellerProfile'),step('Ürün ve fiyat','Katalogdan ürün seç; HS, net kg ve satış/kg gir. Fatura miktar birimini KG veya MT seçebilirsin. Toplam otomatik hesaplanır.','.bk-products'),step('Excel veya PDF al','Paket, liman ve varsa ek navlunu gir. Bilgileri kontrol et. Proforma Excel veya Proforma PDF düğmesiyle belge al. Kaydet veya daha sonra tam siparişe dönüştür.','.bk-v35-quick-output')],['Teklif fiyatını, ödeme koşulunu ve banka hesabını teyit et.','Proforma gerçek satış veya lojistik kaydı değildir.'],'Sonuç: bağımsız proforma dosyası.');
  if(c.drawerType&&drawerGuides[c.drawerType])return drawerGuides[c.drawerType];
  return pageGuides[c.page]||pageGuides.home;
 }
 function renderManual(mode='all'){
- if(!manual)return;const c=ctx(),g=selectedGuide(c),docMode=c.page==='documents'&&!c.drawerType;
+ if(!manual)return;const c=ctx(),g=selectedGuide(c),docMode=c.page==='documents'&&!c.drawerType&&!(c.hasDraft&&c.purpose==='proforma');
  const options=docMode?['all',...Object.keys(docGuides)]:[];
  if(!options.includes(mode))mode='all';manualKey=mode;
- const active=docMode&&mode!=='all'?docGuides[mode]:g;
+ const original=docMode&&mode!=='all'?docGuides[mode]:g;const active=window.BKI18n?.englishGuide(c,original,mode)||original;
  activeSteps=active.steps.map(x=>({...x,section:docMode&&mode!=='all'?mode:x.section||''}));
  const tabs=docMode?`<div class="bkh-manual-tabs">${[['all','Tüm süreç'],['main','1 · Müşteri'],['items','2 · Ürün'],['shipping','3 · Nakliye'],['profit','4 · Maliyet'],['output','5 · Çıktı'],['health','6 · Sağlık']].map(([k,t])=>`<button type="button" data-help-action="manual-tab" data-help-mode="${k}" aria-pressed="${mode===k}">${t}</button>`).join('')}</div>`:'';
- manual.innerHTML=`<div class="bkh-manual-header"><div><small>KULLANIM KILAVUZU</small><h2 id="bkhManualTitle">${escH(g.title)}</h2></div><button type="button" class="bkh-close" data-help-action="close-manual" aria-label="Kapat">×</button></div>${tabs}<div class="bkh-manual-body"><div class="bkh-manual-intro">${mode!=='all'?`<strong>${escH(active.title)}</strong>`:''}<p>${escH(active.intro)}</p></div>${docMode&&mode==='all'&&!c.hasDraft?'<div class="bkh-manual-hint">Belge dosyası henüz açık değil. Önce Yeni sipariş / evrak oluştur veya örnek siparişi aç. Aşamaların ayrıntıları yukarıdaki sekmelerde.</div>':''}<div class="bkh-steps">${activeSteps.map((s,i)=>`<div class="bkh-step"><span class="bkh-num">${i+1}</span><div class="bkh-step-body"><h3>${escH(s.title)}</h3><p>${escH(s.body)}</p>${s.example?`<div class="bkh-example"><b>Örnek</b><span>${escH(s.example)}</span></div>`:''}<div class="bkh-step-actions">${s.target&&(!docMode||c.hasDraft||!s.section||s.section==='main')?`<button type="button" class="bkh-show" data-help-action="show-step" data-help-index="${i}">Ekranda göster <span aria-hidden="true">↗</span></button>`:''}${docMode&&mode==='all'&&s.section?`<button type="button" class="bkh-show" data-help-action="manual-tab" data-help-mode="${s.section}">Adımı ayrıntılı öğren</button>`:''}</div></div></div>`).join('')}</div><section class="bkh-check"><h3>Bitirmeden önce</h3><ul>${active.check.map(v=>`<li>${escH(v)}</li>`).join('')}</ul></section><p class="bkh-finish">${escH(active.finish)}</p></div><div class="bkh-manual-footer"><span>Yardım açmak kayıtları değiştirmez.</span><div>${!c.drawerType?'<button type="button" class="btn" data-help-action="tour">Ekran turu</button>':''}<button type="button" class="btn primary" data-help-action="close-manual">Tamam</button></div></div>`;
+ manual.innerHTML=`<div class="bkh-manual-header"><div><small>KULLANIM KILAVUZU</small><h2 id="bkhManualTitle">${escH((window.BKI18n?.englishGuide(c,g,'all')||g).title)}</h2></div><button type="button" class="bkh-close" data-help-action="close-manual" aria-label="Kapat">×</button></div>${tabs}<div class="bkh-manual-body"><div class="bkh-manual-intro">${mode!=='all'?`<strong>${escH(active.title)}</strong>`:''}<p>${escH(active.intro)}</p></div>${docMode&&mode==='all'&&!c.hasDraft?'<div class="bkh-manual-hint">Belge dosyası henüz açık değil. Önce Yeni sipariş / evrak oluştur veya örnek siparişi aç. Aşamaların ayrıntıları yukarıdaki sekmelerde.</div>':''}<div class="bkh-steps">${activeSteps.map((s,i)=>`<div class="bkh-step"><span class="bkh-num">${i+1}</span><div class="bkh-step-body"><h3>${escH(s.title)}</h3><p>${escH(s.body)}</p>${s.example?`<div class="bkh-example"><b>Örnek</b><span>${escH(s.example)}</span></div>`:''}<div class="bkh-step-actions">${s.target&&(!docMode||c.hasDraft||!s.section||s.section==='main')?`<button type="button" class="bkh-show" data-help-action="show-step" data-help-index="${i}">Ekranda göster <span aria-hidden="true">↗</span></button>`:''}${docMode&&mode==='all'&&s.section?`<button type="button" class="bkh-show" data-help-action="manual-tab" data-help-mode="${s.section}">Adımı ayrıntılı öğren</button>`:''}</div></div></div>`).join('')}</div><section class="bkh-check"><h3>Bitirmeden önce</h3><ul>${active.check.map(v=>`<li>${escH(v)}</li>`).join('')}</ul></section><p class="bkh-finish">${escH(active.finish)}</p></div><div class="bkh-manual-footer"><span>Yardım açmak kayıtları değiştirmez.</span><div>${!c.drawerType&&c.purpose!=='proforma'?'<button type="button" class="btn" data-help-action="tour">Ekran turu</button>':''}<button type="button" class="btn primary" data-help-action="close-manual">Tamam</button></div></div>`;
 }
 function closeManual(){const el=manual;manual=null;activeSteps=[];if(el){try{el.close()}catch{}el.remove()}}
 function openManual(mode){
- closeInfo();closeManual();const c=ctx();if(c.page==='documents'&&c.hasDraft&&!c.drawerType&&!mode)mode=c.docTab;
+ closeInfo();closeManual();const c=ctx();if(c.page==='documents'&&c.hasDraft&&c.purpose!=='proforma'&&!c.drawerType&&!mode)mode=c.docTab;
  manual=document.createElement('dialog');manual.id='bkhManual';manual.className='bkh-manual';manual.setAttribute('aria-labelledby','bkhManualTitle');document.body.append(manual);renderManual(mode||'all');
  manual.addEventListener('cancel',e=>{e.preventDefault();closeManual()});manual.showModal();q('[data-help-action="close-manual"]',manual)?.focus();
 }
 function showStep(index){
  const s=activeSteps[index],c=ctx();if(!s)return;closeManual();
- if(c.page==='documents'&&!c.drawerType&&s.section&&c.hasDraft&&s.section!==c.docTab){window.BK.goDocTab(s.section);if(ctx().docTab!==s.section){toast('Önce bu adımdan önceki zorunlu alanları tamamla.');return}}
+ if(c.page==='documents'&&!c.drawerType&&s.section&&c.hasDraft&&c.purpose!=='proforma'&&s.section!==c.docTab){window.BK.goDocTab(s.section);if(ctx().docTab!==s.section){toast('Önce bu adımdan önceki zorunlu alanları tamamla.');return}}
  if(c.page==='crm'&&s.section&&c.crmTab!==s.section){q(`[data-bk="crm-tab"][data-bkid="${s.section}"]`)?.click()}
  if(c.page==='quotes'&&s.section&&c.quotesTab!==s.section){q(`[data-action="tab-${s.section}"]`)?.click()}
  requestAnimationFrame(()=>{const current=ctx();const searchRoot=current.drawerType?document.getElementById('drawerRoot'):root();let el=searchRoot&&q(s.target,searchRoot);if(!el&&current.page==='documents'&&current.hasDraft&&s.section==='main')el=q('#docCustomer',root())||q('[data-df="reference"]',root());
