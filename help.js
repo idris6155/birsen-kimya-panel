@@ -9,10 +9,10 @@ const step=(title,body,target='',example='',section='')=>({title,body,target,exa
 const guide=(title,intro,steps,check,finish)=>({title,intro,steps,check,finish});
 const pageGuides={
 home:guide('Genel Bakış','İşe nereden başlayacağını ve güncel operasyonu tek ekranda gör.',[
- step('Özet kartları kontrol et','Sipariş, fiyat alınan navlun ve stok uyarıları kayıtların anlık özetidir. Açık / ETA geçmemiş kartı tahmini durumu gösterir; teslim kanıtı değildir.','.stats'),
+ step('Özet kartları kontrol et','Yoldaki siparişler, yaklaşan varışlar ve stok uyarıları çalışma alanlarının altında gösterilir. Tahmini tarihler gerçek teslim kanıtı değildir.','.bk-home-status'),
  step('Yeni satışa başla','Önce CRM’de müşteri kartı aç. Ürün Kataloğunda ürün bilgilerini doğrula; ardından Evrak Hazırlama ile teklif ve sipariş dosyasını oluştur.','.module-grid'),
  step('Operasyonu takip et','Lojistik Kontrol’de sevkiyat ve belge durumlarını, Navlun Teklifleri’nde taşıma seçeneklerini, Etiket Stok’ta üretim öncesi ihtiyacı izle.','.module-grid'),
- step('Son siparişleri incele','Alt bölümde son yükleme tarihli kayıtları aç. Değişiklik için ilgili sipariş satırına tıkla ve Kaydet.','#content table')
+ step('Son siparişleri incele','Yoldaki veya yaklaşan varış kartından lojistik ekranını aç; sipariş satırına tıklayarak güncelle.','.bk-home-status')
 ],['Bugünkü takipleri ve uyarıları kontrol et.','Gerçek teslim durumunu taşıyıcıdan teyit et.'],'Bu ekran izleme içindir. Yeni kayıtları ilgili modülden oluştur.'),
 orders:guide('Lojistik Kontrol','Siparişin üretimden sevkiyata ve evrak teslimine kadar tüm durumunu tek kayıtta takip et.',[
  step('Yeni sipariş oluştur','Yeni sipariş düğmesine bas. Firma, sipariş no ve ülkeyi gir; ilgili limanı seç. Mevcut evrak dosyası varsa Excel / PDF adımındaki Lojistik siparişine aktar seçeneğini de kullanabilirsin.','[data-action="add-order"]','Örnek: DEMO-01 · Nijerya · APAPA'),
@@ -24,8 +24,8 @@ orders:guide('Lojistik Kontrol','Siparişin üretimden sevkiyata ve evrak teslim
 ],['Booking ve navlun fiyatını forwarder ile teyit et.','ETA geçti ifadesi teslim edildi anlamına gelmez.','Yeni değişikliklerde Kaydet’e bas.'],'Sonuç: güncel lojistik kaydı ve gerekirse ona bağlı evrak dosyası.'),
 quotes:guide('Navlun Teklifleri','Ülke ve liman bazında taşıma tekliflerini topla; aynı koşullardaki fiyatları karşılaştır.',[
  step('Ülke ve liman seç','Üstteki ülke ve liman kutularından hedefi seç. Liman listede yoksa Yeni liman ile önce ülkesini ve liman adını tanımla.','.bk-geography','Örnek: Nijerya → APAPA','quotes'),
- step('Teklif kaydet','Yeni teklif ile forwarder, konteyner tipi, denizyolu hattı ve USD fiyatını gir. TT, FT, cut-off ve teklif tarihini mümkünse doldur.','[data-action="add-quote"]','Örnek: 40 HC · 3.500 USD · TT 25 gün · FT 14 gün','quotes'),
- step('Doğru koşulları karşılaştır','Konteyner tipini filtrele. Aynı tip içindeki en düşük kayıtlı fiyat vurgulanır. Hat, transit süre, FT, fiyatın kapsadığı masraflar ve geçerlilik de kararı etkiler.','#quoteTable','En düşük tutar her zaman en uygun toplam teklif değildir.','quotes'),
+ step('Teklif kaydet','Yeni teklif ile forwarder, konteyner tipi, denizyolu hattı ve USD fiyatını gir. TT, FT, cut-off, ardiyesiz tarih ve teklif tarihini mümkünse doldur.','[data-action="add-quote"]','Örnek: 40 HC · 3.500 USD · TT 25 gün · FT 14 gün','quotes'),
+ step('Doğru koşulları karşılaştır','Konteyner tipini filtrele. Aynı tip içindeki fiyatlar düşükten yükseğe yeşilden kırmızıya renklenir. Kaynak sırası korunur. Hat, transit süre, FT, fiyatın kapsadığı masraflar ve geçerlilik de kararı etkiler.','#quoteTable','En düşük tutar her zaman en uygun toplam teklif değildir.','quotes'),
  step('Teklif değiştiğinde yeni kayıt oluştur','Yeni tarihli fiyatı ayrı teklif olarak ekle. Yazım hatası varsa mevcut satıra tıklayıp düzenle. Teklif tarihi en sağdadır.','#quoteTable','','quotes'),
  step('Forwarder rehberini doldur','Forwarder rehberi sekmesinden firma, ilgili kişi ve e-posta ekle; tekrar fiyat istediğinde bu bilgileri kullan.','[data-action="tab-contacts"]','','contacts'),
  step('Lojistikte seç','Lojistik Kontrol’de ilgili siparişi aç; ülke/liman eşleşen tekliflerden seç ve booking öncesi fiyatı yeniden teyit et.','.tabs','','quotes')
@@ -36,7 +36,7 @@ labels:guide('Etiket Stok','Her renk için muhasebe ve laboratuvar sayımların�
  step('Ayrılan etiketleri gir','Müşteriye ayrılan adetleri sayı olarak kaydet. Boştaki stok otomatik hesaplanır. Son sayım tarihini güncelle.','.bk-label-table','Toplam 6.300 − ayrılan 1.200 = 5.100 adet'),
  step('Yeni etiket siparişi kaydet','Bekleyen paket sayısı, sipariş tarihi ve beklenen teslim tarihini gir. Sipariş gelmeden fiziksel stoka ekleme.','.bk-label-table'),
  step('Teslim alınan etiketi işle','Teslim alınan paket ve teslim tarihini kaydet. İlgili katın tam paket sayımını artır, bekleyen paketi azalt; bu iki işlem otomatik yapılmaz.','.bk-label-table','5 paket bekliyor, 2 geldi → ilgili kata +2 paket, bekleyen 3'),
- step('Uyarı ve ihtiyaç kontrolü yap','Kullanılabilir stok minimumun altına düştüğünde uyarıya bak. Alınacak paket alanı bekleyen siparişi de hesaba katar. Kaydet.','.stats')
+ step('Uyarı ve ihtiyaç kontrolü yap','Kullanılabilir stok minimumun altına düştüğünde uyarıya bak. Alınacak paket alanı bekleyen siparişi de hesaba katar. Kaydet.','#bkContextActions')
 ],['Birimleri karıştırma: açık adet ve ayrılan miktar adet; tam/bekleyen paket paket cinsidir.','İki kat da sayılmadan toplam kesinleşmez.','Teslimi iki kez fiziksel stoka ekleme.'],'Sonuç: gerçek stok, boştaki adet ve ilave sipariş ihtiyacı.'),
 crm:guide('CRM & Satış','Müşteri kartı, satış fırsatı, görüşme geçmişi ve takip tarihlerini birbirinden ayırarak yönet.',[
  step('Müşteri kartı aç','Müşteriler sekmesinde Yeni müşteri ile resmî firma adı, ülke, adres ve iletişimi gir. Mevcut firmayı aramadan ikinci kart açma.','[data-bk="new-customer"]','Yeni aday → aktif müşteri veya takipte','customers'),
@@ -49,12 +49,12 @@ crm:guide('CRM & Satış','Müşteri kartı, satış fırsatı, görüşme geçm
 products:guide('Ürün Kataloğu','Ürün kartını doğrula, ülkeye özel ambalajı tanımla ve güncel fiyatlarla geçmiş referansları ayrı tut.',[
  step('Ürünü bul veya ekle','Arama ile mevcut ürünleri kontrol et. Yeni ürün ile ad, kategori, HS kodu ve varsa ürün kodunu gir. Aynı ürünün farklı reçetelerini karıştırma.','#productSearch'),
  step('Ambalaj ağırlığı ve birimi gir','Ürün kartında ambalaj kg, genel çuval ve etiket adını gir. Bunlar ülkeye özel kural yoksa kullanılabilir; gerçek sevkiyatla kontrol et.','[data-bk="new-product"]','Örnek: 25 kg çuval'),
- step('Ülkeye özel kural tanımla','Ambalaj kuralı düğmesiyle ülke, çuval adı ve etiket rengini seç. Yeni kural eski sipariş kayıtlarını değiştirmez.','[data-bk="catalog-rule"]','Aynı ürün: Nijerya için bir çuval, başka ülke için başka çuval'),
- step('Onaylı fiyatı belirle','Ürün kartına yalnızca doğrulanan maliyet/kg ve satış/kg değerini ilgili para biriminde gir. Tarihli fiyatlar referanstır; sipariş ekranında ayrıca onaylanır.','#content table','USD/ton doğrulandıysa 1.150 USD/ton = 1,15 USD/kg'),
+ step('Ülkeye özel kural tanımla','Ambalaj kuralı düğmesiyle ülke, çuval adı ve etiket rengini seç. Yeni kural eski sipariş kayıtlarını değiştirmez.','[data-bk="catalog-country"]','Aynı ürün: Nijerya için bir çuval, başka ülke için başka çuval'),
+ step('Onaylı fiyatı belirle','Ülke ayarından doğrulanan maliyet/kg ve satış/kg değerini seçilen ülke ve para birimine kaydet. Tarihli fiyatlar referanstır; sipariş ekranında ayrıca onaylanır.','#content table','USD/ton doğrulandıysa 1.150 USD/ton = 1,15 USD/kg'),
  step('Siparişte kullan ve dışa aktar','Evrak hazırlamada katalogdan ürün seç. Ad, doğrulanmış fiyat, HS ve uygun ambalaj bilgilerini kontrol et. Excel indir ile ürünleri ve referansları ayrı sekmelerde al.','[data-bk="products-export"]')
 ],['HS kodunu ürün ve ülke için doğrula.','Geçmiş maliyet ve fiyatı güncel kabul etme.','Çuval kuralını ülke bazında kontrol et.'],'Sonuç: tekrar kullanılabilir ürün kartları ve daha hızlı sipariş girişi.'),
 documents:guide('Evrak Hazırlama','Bir sipariş kaydından ticari ve sağlık evraklarını üret. Aşağıdaki altı adımın her biri ayrı açıklanır.',[
- step('1 · Müşteri ve belge bilgileri','Yeni sipariş / evrak aç. CRM müşterisini veya lojistik siparişini seç; referans, tarihler, ülke, para birimi, teslim ve ödeme şartlarını tamamla.','[data-bk="doc-new"]','Örnek: DEMO-01, USD, CFR','main'),
+ step('1 · Müşteri ve belge bilgileri','Yeni sipariş / evrak aç. Teklif ya da kesin sipariş aşamasını seç; CRM müşterisini veya lojistik siparişini seç; referans, tarihler, ülke, para birimi, teslim ve ödeme şartlarını tamamla.','[data-bk="doc-new"]','Örnek: DEMO-01, USD, CFR','main'),
  step('2 · Ürünler ve fiyatlar','Ürünleri katalogdan seç; HS, net kg ve satış/kg değerlerini kontrol et. Çuval, etiket rengi ve parti numarasını doğrula.','.bk-products','1.000 kg × 0,80 USD/kg = 800 USD','items'),
  step('3 · Nakliye ve paket','Yükleme/varış limanı, ambalaj kg, brüt faktör, taşıma koşulları ve gerekiyorsa konteyner dağıtımını gir.','[data-df="packageKg"]','26.000 kg / 25 kg = 1.040 paket','shipping'),
  step('4 · Maliyet ve ödeme','İsteğe bağlı olarak gerçek ürün maliyetleri, navlun, sigorta, diğer giderler ve tahsilatı gir. Faturaya eklenen navlun ile taşıma maliyetini ayır.','#profitSummary','Satış − toplam maliyet = tahmini kâr','profit'),
@@ -327,7 +327,7 @@ const itemFields={
  bag:sharedFields.bag,labelColor:sharedFields.labelColor,label:sharedFields.label,hs:sharedFields.hs
 };
 const headerInfo={
- quotes:{'forwarder':fields.orders.forwarder,'hat':fields.orders.line,'konteyner':fields.quotes.size,'teklif (usd)':fields.quotes.price,'tt':fields.quotes.tt,'ft':fields.quotes.ft,'cut-off':fields.quotes.cutoff,'teklif tarihi':fields.quotes.date},
+ quotes:{'forwarder':fields.orders.forwarder,'hat':fields.orders.line,'konteyner':fields.quotes.size,'teklif (usd)':fields.quotes.price,'tt':fields.quotes.tt,'ft':fields.quotes.ft,'cut-off':fields.quotes.cutoff,'rds / ardiyesiz':fields.quotes.freeUntil,'teklif tarihi':fields.quotes.date},
  orders:{'hat':fields.orders.line,'navlun (usd)':fields.orders.price,'eta':fields.orders.eta,'evrak':f('Evrak durumu','Sağlık sertifikası, BL ve menşe kayıtlarına göre hazırlık özeti.'),'durum':f('Sevkiyat durumu','Yükleme ve ETA tarihleri ile üretim durumundan türetilir. ETA geçti, teslim edildi demek değildir.')},
  labels:{'toplam stok':f('Toplam stok','Muhasebe ve laboratuvar adetlerinin toplamı. İki katın sayımı da gerekli.','3150 + 2100 = 5250 adet'),'boştaki stok':f('Boştaki stok','Toplam fiziksel stoktan müşteriye ayrılan adet düşülür. Bekleyen sipariş henüz dahil değildir.','5250 − 1200 = 4050 adet'),'minimum':fields.labels.minPack,'bekleyen / alınan':f('Bekleyen / alınan paket','Bekleyen: henüz gelmeyen. Alınan: son teslim kaydı. Teslim alındığında fiziksel sayımı ayrıca güncelle.'),'sipariş / teslim tarihi':f('Tarihler','Siparişin verildiği gün, planlanan teslim ve fiilî teslim ayrı kaydedilir.'),'alınacak paket':f('Alınacak paket','Minimum adetten, boştaki stok ve bekleyen siparişin karşılayacağı adet düşülür. Kalan ihtiyaç paket başı adede bölünüp yukarı yuvarlanır.','Eksik 1200 / 1050 → 2 paket'),'durum':f('Stok durumu','Yeterli, sipariş bekleniyor, sipariş gerekli, stok tükendi veya sayım bekleniyor. Minimum ve mevcut sayımlara bağlıdır.')},
  crm:{'aşama':fields.opportunities.stage,'tahmini tutar':fields.opportunities.amount,'sonraki takip':sharedFields.nextContact,'takip':sharedFields.nextContact,'durum':fields.customers.status},
@@ -423,7 +423,7 @@ function openInfo(el,data,showTarget=false){
  document.body.append(pop);placeInfo();if(!showTarget)q('.bkh-close',pop)?.focus();
 }
 function selectedGuide(c){
- if(c.page==='documents'&&c.hasDraft&&c.purpose==='proforma'&&!c.drawerType)return guide('Hızlı Proforma','Tam lojistik siparişi açmadan müşteriye teklif hazırla.',[step('Müşteri ve banka hesabı','Satıcı şirket, para birimi, belge dili ve müşteriyi seç. Referans, tarih, teslim ve ödeme şartlarını gir. Banka profili seçilen para birimine bağlıdır.','#bkSellerProfile'),step('Ürün ve fiyat','Katalogdan ürün seç; HS, net kg ve satış/kg gir. Fatura miktar birimini KG veya MT seçebilirsin. Toplam otomatik hesaplanır.','.bk-products'),step('Excel veya PDF al','Paket, liman ve varsa ek navlunu gir. Bilgileri kontrol et. Proforma Excel veya Proforma PDF düğmesiyle belge al. Kaydet veya daha sonra tam siparişe dönüştür.','.bk-v35-quick-output')],['Teklif fiyatını, ödeme koşulunu ve banka hesabını teyit et.','Proforma gerçek satış veya lojistik kaydı değildir.'],'Sonuç: bağımsız proforma dosyası.');
+ if(c.page==='documents'&&c.hasDraft&&c.purpose==='proforma'&&!c.drawerType)return guide('Hızlı Proforma','Tek giriş ekranında müşteriye teklif hazırla; kabul edildiğinde aynı kaydı kesin sipariş yap.',[step('Müşteri ve banka hesabı','Satıcı şirket, para birimi, belge dili ve müşteriyi seç. Referans, tarih, teslim ve ödeme şartlarını gir. Banka profili seçilen para birimine bağlıdır.','#bkSellerProfile'),step('Ürün ve fiyat','Katalogdan ürün seç; HS, net kg ve satış/kg gir. Fatura miktar birimini KG veya MT seçebilirsin. Toplam otomatik hesaplanır.','.bk-products'),step('Excel veya PDF al','Paket, liman ve varsa ek navlunu gir. Bilgileri kontrol et. Proforma Excel veya Proforma PDF düğmesiyle belge al. Kaydet; müşteri onaylayınca İşlem aşaması alanından Kesin sipariş seç.','.bk-v35-quick-output')],['Teklif fiyatını, ödeme koşulunu ve banka hesabını teyit et.','Proforma gerçek satış veya lojistik kaydı değildir.'],'Sonuç: bağımsız proforma dosyası.');
  if(c.drawerType&&drawerGuides[c.drawerType])return drawerGuides[c.drawerType];
  return pageGuides[c.page]||pageGuides.home;
 }
@@ -444,13 +444,13 @@ function openManual(mode){
 }
 function showStep(index){
  const s=activeSteps[index],c=ctx();if(!s)return;closeManual();
- if(c.page==='documents'&&!c.drawerType&&s.section&&c.hasDraft&&c.purpose!=='proforma'&&s.section!==c.docTab){window.BK.goDocTab(s.section);if(ctx().docTab!==s.section){toast('Önce bu adımdan önceki zorunlu alanları tamamla.');return}}
+ if(c.page==='documents'&&!c.drawerType&&s.section&&c.hasDraft&&c.purpose!=='proforma' ){window.BK.goDocTab(s.section);if(ctx().docTab!==s.section){toast('Önce bu adımdan önceki zorunlu alanları tamamla.');return}}
  if(c.page==='crm'&&s.section&&c.crmTab!==s.section){q(`[data-bk="crm-tab"][data-bkid="${s.section}"]`)?.click()}
  if(c.page==='quotes'&&s.section&&c.quotesTab!==s.section){q(`[data-action="tab-${s.section}"]`)?.click()}
- requestAnimationFrame(()=>{const current=ctx();const searchRoot=current.drawerType?document.getElementById('drawerRoot'):root();let el=searchRoot&&q(s.target,searchRoot);if(!el&&current.page==='documents'&&current.hasDraft&&s.section==='main')el=q('#docCustomer',root())||q('[data-df="reference"]',root());
-  if(!el&&current.page==='documents'&&!current.hasDraft&&s.section==='main')el=q('[data-bk="doc-new"]',root());
+ requestAnimationFrame(()=>{const current=ctx();const searchRoot=current.drawerType?document.getElementById('drawerRoot'):root();let el=searchRoot&&q(s.target,searchRoot);if(!el&&!current.drawerType)el=q(s.target,document.getElementById('bkContextActions')||document);if(!el&&current.page==='documents'&&current.hasDraft&&s.section==='main')el=q('#docCustomer',root())||q('[data-df="reference"]',root());
+  if(!el&&current.page==='documents'&&!current.hasDraft&&s.section==='main')el=q('[data-bk="doc-new"]',document);
   if(!el){toast('Bu alan henüz görünmüyor. Önce gerekli kaydı aç veya oluştur.');return}
-  el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});openInfo(el,s,true)
+  if(el.closest('details.bk-doc-block'))el.closest('details.bk-doc-block').open=true;el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});openInfo(el,s,true)
  })
 }
 function dispatch(e){
