@@ -1,5 +1,14 @@
 # Dış Ticaret Merkezi — sürüm ve geri dönüş kayıtları
 
+## Sürüm 3.11.4
+- Değişiklik öncesi ana dal: `0d24561123f0767b9c259e328b6244ff54e13d64`, geri dönüş noktası: `restore/before-v3.11.4`.
+- Proforma, kesin sipariş ve arşiv evrakları için düşük görünürlüklü silme işlemi ve geri getirilebilir silinen kayıtlar listesi eklendi.
+- Arşiv düzeltmeleri kayıtlı tarihsel veriyi günceller; arşiv statüsü ve kapalı etiket rezervasyonu korunur.
+- Eski lojistik geçmişi satırı yalnızca Evrak Hazırlama geçmişinden kaldırılır; asıl lojistik kaydı korunur.
+- Yeni bir veritabanı tablosu veya politika eklenmedi. Mevcut yönetici silme kontrolü arayüzde korunur; kayıt güncellemesi mevcut revizyonlu API ile yapılır. Silme bilgisi payload içinde saklanır.
+- ÖNEMLİ GERİ DÖNÜŞ NOTU: 3.11.4'ten eski kod, silinmiş evrak işaretini ve gizlenmiş lojistik geçmişini tanımaz. Eski sürüme dönülürken bu filtreler ve rezervasyon güvenliği korunmalıdır; aksi halde silinen kayıtlar listelerde yeniden görünebilir.
+- 13 işlevsel test, kaynak sözdizimi ve veritabanı rezervasyon hesaplama fonksiyonunun sentetik verilerle testi başarılı. Gerçek müşteri kayıtlarına silme veya düzenleme testi uygulanmadı. Canlı tarayıcı testi yapılmadı.
+
 ## Sürüm 3.11.0
 - Önceki kararlı kaynak kodu: `restore/v3.10.5`
 - Önceki ana dal commit'i: `b3d62e36f206db10e12ed0de77a3738af66263f4`
