@@ -2,6 +2,16 @@
 'use strict';
 let current='tr';try{current=localStorage.getItem('bk-ui-language')==='en'?'en':'tr'}catch{}
 const raw=`Genel Bakış|Overview
+Silinen kayıtlar|Deleted records
+Kaydı sil|Delete record
+Arşiv kaydını düzenle|Edit archive record
+Arşiv kaydı düzeltme|Archive record correction
+Geri getir|Restore
+Kaydı geri getir|Restore record
+Geçmiş satırını kaldır|Remove history row
+Geçmiş satırını geri getir|Restore history row
+Arşiv düzeltmesini kaydet|Save archive correction
+Sürüm 3.11.4 · Dış Ticaret Merkezi|Version 3.11.4 · Foreign Trade Centre
 Sürüm 3.11.3 · Dış Ticaret Merkezi|Version 3.11.3 · Foreign Trade Centre
 Sürüm 3.11.2 · Dış Ticaret Merkezi|Version 3.11.2 · Foreign Trade Centre
 Genel arama|Global search
