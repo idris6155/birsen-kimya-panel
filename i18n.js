@@ -2,6 +2,13 @@
 'use strict';
 let current='tr';try{current=localStorage.getItem('bk-ui-language')==='en'?'en':'tr'}catch{}
 const raw=`Genel Bakış|Overview
+Rapor al|Get report
+PDF raporu|PDF report
+Yeni kişi / e-posta|Add contact / email
+E-posta adresleri|Email addresses
+Firma, kişi veya e-posta ara…|Search company, person or email…
+E-posta eksik|Email missing
+Sürüm 3.10.4 · Dış Ticaret Merkezi|Version 3.10.4 · Foreign Trade Centre
 Ay Işığı|Moonlight
 Kuzey Işıkları|Northern Lights
 Gökkuşağı|Rainbow
