@@ -108,7 +108,7 @@ shipping:guide('Nakliye ve paket','Üçüncü adım: doğru taşıma ve paket ve
  step('Liman ve nakliye türü','Menşe, yükleme/varış limanı, taşıma türü ve booking bilgilerini gir. Packing list limanı yalnızca farklıysa doldur.','[data-df="loadingPort"]'),
  step('Paket ve brüt ağırlık','Paket kg, tür ve brüt faktörü gerçek ambalaj ağırlığına göre gir. Üretim tarihi, SKT ve parti numaralarını kontrol et.','[data-df="grossFactor"]','Net 26.000 kg × 1,0125 = 26.325 kg brüt'),
  step('Konşimento talimatı','BL türü ve freight term alanlarını forwarder ile teyit et. Notify party, place of receipt ve place of delivery bilgilerini taşıma anlaşmasından al.','[data-df="blType"]'),
- step('Konteyner planı','Konteyner tipi, sayısı ve net ton limitini belirle. Gerekli konteyner sayısını hesapla düğmesi ile planı oluştur.','[data-action="unused"],[data-bk="auto-container-count"]','260 ton / 26 ton = 10 konteyner'),
+ step('Konteyner planı','Konteyner tipi, sayısı ve net ton limitini belirle. Gerekli konteyner sayısını hesapla düğmesi ile planı oluştur.','[data-bk="auto-container-count"]','260 ton / 26 ton = 10 konteyner'),
  step('Dağıtımı doğrula','Auto ile sırayla dağıt; manual ile konteyner başına ürün/paket adedini düzenle. Konteyner ve mühür numarası bilindiğinde eklenir.','#containerEditor')
 ],['Gerçek brüt limit, dara ve VGM taşıyıcıdan teyit edilmeli.','Paket adedi tam sayı olmalı.','Konteyner planı net miktarla eşleşmeli.'],'Sonuç: sevkiyat ve packing list bilgileri hazır.'),
 profit:guide('Maliyet ve ödeme','Dördüncü adım: ticari toplamı, dahili kârlılığı ve tahsilatı ayrı hesapla.',[
@@ -446,7 +446,7 @@ function showStep(index){
  if(c.page==='documents'&&!c.drawerType&&s.section&&c.hasDraft&&s.section!==c.docTab){window.BK.goDocTab(s.section);if(ctx().docTab!==s.section){toast('Önce bu adımdan önceki zorunlu alanları tamamla.');return}}
  if(c.page==='crm'&&s.section&&c.crmTab!==s.section){q(`[data-bk="crm-tab"][data-bkid="${s.section}"]`)?.click()}
  if(c.page==='quotes'&&s.section&&c.quotesTab!==s.section){q(`[data-action="tab-${s.section}"]`)?.click()}
- requestAnimationFrame(()=>{const current=ctx();const searchRoot=current.drawerType?document.getElementById('drawerRoot'):root();let el=searchRoot&&q(s.target,searchRoot);
+ requestAnimationFrame(()=>{const current=ctx();const searchRoot=current.drawerType?document.getElementById('drawerRoot'):root();let el=searchRoot&&q(s.target,searchRoot);if(!el&&current.page==='documents'&&current.hasDraft&&s.section==='main')el=q('#docCustomer',root())||q('[data-df="reference"]',root());
   if(!el&&current.page==='documents'&&!current.hasDraft&&s.section==='main')el=q('[data-bk="doc-new"]',root());
   if(!el){toast('Bu alan henüz görünmüyor. Önce gerekli kaydı aç veya oluştur.');return}
   el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});openInfo(el,s,true)
@@ -469,7 +469,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pop){e.preventDefau
 window.addEventListener('resize',placeInfo);
 window.addEventListener('scroll',placeInfo,true);
 function start(){
- for(const el of [root(),document.getElementById('drawerRoot')].filter(Boolean))new MutationObserver(schedule).observe(el,{childList:true,subtree:true});
+ for(const el of [root(),document.getElementById('drawerRoot')].filter(Boolean))new MutationObserver(schedule).observe(el,{childList:true,subtree:true});new MutationObserver(schedule).observe(document.body,{childList:true});
  schedule();
 }
 window.BKHelp={openManual,decorate,schedule,closeAll:()=>{closeInfo();closeManual()},isOpen:()=>!!(manual||pop),pageGuides,docGuides,drawerGuides,fieldData};
