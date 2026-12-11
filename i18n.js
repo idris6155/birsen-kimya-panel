@@ -513,7 +513,7 @@ const extra={
 'Maliyet, gerçek navlun, sigorta, diğer masraflar ve tahsilatı girin. Ticari evrak için bu alanları doldurmak zorunlu değil.':'Enter costs, actual freight, insurance, other expenses and receipts. These are optional for commercial documents.',
 'Fatura, proforma, packing list ve sipariş formunu kontrol edin. Excel ayrı indirilir; PDF tarayıcı baskı önizlemesinden kaydedilir.':'Review invoice, proforma, packing list and order form. Download Excel or save PDF from print preview.',
 'Değişken bilgileri ve ürün reçetelerini doğrulayın; Ek-4, Ek-5, ön izin, ekli liste ve garanti belgelerini alın.':'Verify variable fields and product formulations, then prepare Annex 4, Annex 5, pre-authorization, annex list and warranty certificates.',
-'Dış ticaret operasyonlarını tek çalışma alanından yönet.':'Manage foreign trade operations in one workspace.',
+'Dış ticaret operasyonlarını tek çalışma alanından yönet.':'Manage foreign trade operations in one workspace.','Nasıl kullanılır?':'How to use','Çalışma alanı /':'Workspace /','Excel\'e aktar':'Export Excel','Yeni sipariş / evrak':'New order / documents','Proforma':'Proforma','Satıcı şirket':'Seller company','Banka şubesi':'Bank branch','Standart evrak notu':'Standard documents note','Müşteriye özel belge notu':'Customer-facing document note',
 'Siparişin tüm bilgileri tek kayıt altında. Düzenlemek için satıra tıkla.':'Manage each shipment in one record. Click a row to edit.',
 'Ülkeyi ve limanı seç; eski ve yeni teklifleri aynı yerde karşılaştır.':'Select a country and port; compare historic and current quotes.',
 'Muhasebe ve laboratuvar stokları, sipariş ve teslim takibi.':'Accounting and laboratory stock, order and receipt tracking.',
@@ -633,20 +633,20 @@ const info={
 'İçerik teyidi':['Content verification','Compare actual formulation and claims with the current verified product record.','']
 };
 function infoText(d){
- if(current!=='en')return d;const a=info[d.title];return a?{...d,title:a[0],body:a[1],example:a[2]}:{...d,title:t(d.title)}
+ if(current!=='en')return d;const a=info[d.title]||({'Satıcı şirket':['Seller company','Select the issuing company. Company details and the matching currency account change with the selected profile.','Birsen Kimya or Bregan Gıda'],'Banka şubesi':['Bank branch','The verified branch of the account, if needed.',''],'Standart evrak notu':['Standard documents note','Include the list and extra-document costs note only if agreed with the customer.',''],'Müşteriye özel belge notu':['Customer-facing document note','Additional text shown on the customer proforma or invoice; do not enter internal notes here.','']}[d.title]);return a?{...d,title:a[0],body:a[1],example:a[2]}:{...d,title:t(d.title)}
 }
-let pending=false;
+let pending=false;const textOriginal=new WeakMap(),optionOriginal=new WeakMap(),placeholderOriginal=new WeakMap();
 function apply(){
  pending=false;document.documentElement.lang=current;
- if(current==='en'){
+ {
  const selectors='#nav button,#crumb,.heading h1,.heading .sub,.btn,.tab,.field label,.form-section h3,.drawer-head h2,.drawer-head small,th,.stat-label,.stat-foot,.module h3,.module p,.badge,.callout,.table-note,.sub,h2,h3,.bk-stage-note,.bk-progress button,.bk-stage-footer>span,.bkh-manual-header small,.bkh-manual-tabs button,.bkh-step-actions button,.bkh-check h3,.bkh-manual-footer span,.bkh-pop-footer,.bkh-example b,.port-metrics small,.panel-head small,.bkh-manual button,.bk-v35-details summary,.auth-card label';
  const roots=[...document.querySelectorAll(selectors)];
  for(const el of roots){
  if(el.closest('td.cell-title,.bk-v35-bank-summary')||el.classList.contains('bkh-info'))continue;
- for(const node of [...el.childNodes])if(node.nodeType===3){const next=t(node.nodeValue);if(next!==node.nodeValue)node.nodeValue=next}
+ for(const node of [...el.childNodes])if(node.nodeType===3){if(current==='tr'){if(textOriginal.has(node)){node.nodeValue=textOriginal.get(node);textOriginal.delete(node)}}else{const next=t(node.nodeValue);if(next!==node.nodeValue){if(!textOriginal.has(node))textOriginal.set(node,node.nodeValue);node.nodeValue=next}}}
  }
- for(const el of document.querySelectorAll('input[placeholder],textarea[placeholder]')){const next=t(el.placeholder);if(next!==el.placeholder)el.placeholder=next}
- for(const el of document.querySelectorAll('select option')){const next=t(el.textContent);if(next!==el.textContent){if(!el.hasAttribute('value'))el.value=el.value;el.textContent=next}}
+ for(const el of document.querySelectorAll('input[placeholder],textarea[placeholder]')){if(current==='tr'&&placeholderOriginal.has(el)){el.placeholder=placeholderOriginal.get(el);placeholderOriginal.delete(el)}else if(current==='en'){const next=t(el.placeholder);if(next!==el.placeholder){placeholderOriginal.set(el,el.placeholder);el.placeholder=next}}}
+ for(const el of document.querySelectorAll('select option')){if(current==='tr'&&optionOriginal.has(el)){el.textContent=optionOriginal.get(el);optionOriginal.delete(el)}else if(current==='en'){const next=t(el.textContent);if(next!==el.textContent){if(!el.hasAttribute('value'))el.value=el.value;optionOriginal.set(el,el.textContent);el.textContent=next}}}
  }
  for(const el of document.querySelectorAll('[data-ui-lang]')){el.setAttribute('aria-pressed',el.dataset.uiLang===current?'true':'false')}
  addOverview();
@@ -659,6 +659,6 @@ function setLang(v){
 }
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-ui-lang]');if(b){e.preventDefault();e.stopImmediatePropagation();setLang(b.dataset.uiLang)}},true);
 new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true});
-window.BKI18n={lang:()=>current,t,apply,schedule,englishGuide,infoText,overview};
+window.BKI18n={lang:()=>current,t,original:v=>{const s=String(v??'');return [...dict].find(([k,x])=>x===s.trim())?.[0]||s},apply,schedule,englishGuide,infoText,overview};
 schedule();
 })();
