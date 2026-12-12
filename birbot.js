@@ -122,7 +122,7 @@ function knowledgeData(){
  const permitted=!!activeUser(),sales=permitted&&['admin','editor'].includes(memberRole);
  if(!permitted)return {sales:false};
  const only=a=>Array.isArray(a)?a:[];
- return {sales,documents:sales?only(state.documents):[],products:sales?only(state.products):[],customers:sales?only(state.customers):[],warranties:sales?only(state.doc_settings).filter(x=>typeof x.id==='string'&&x.id.startsWith('warranty-')&&Array.isArray(x.rows)):[],orders:only(state.orders),quotes:only(state.quotes),ports:only(state.ports),contacts:only(state.contacts),shortcuts:only(state.shortcuts),calc:d=>window.BK.calcDoc(d)};
+ return {sales,documents:sales?only(state.documents):[],products:sales?only(state.products):[],customers:sales?only(state.customers):[],warranties:sales?only(state.doc_settings).filter(x=>typeof x.id==='string'&&x.id.startsWith('warranty-')&&Array.isArray(x.rows)):[],orders:only(state.orders),quotes:only(state.quotes),ports:only(state.ports),contacts:only(state.contacts),shortcuts:only(state.shortcuts),labels:only(state.labels),tasks:sales?only(state.dashboard_tasks):[],stock:x=>stock(x),quoteParts:x=>quoteParts(x),quoteGroup:x=>quoteGroup(x),today:localDate(),calc:d=>window.BK.calcDoc(d)};
 }
 function feedbackIntent(value){
  const q=String(value||'').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
@@ -155,7 +155,7 @@ function findArticle(id){return allArticles().find(a=>a.id===id)}
 function openArticle(id,from){if(!findArticle(id))return;articleId=id;articleBack=from;view='article';draw()}
 function articleRows(ids,from){const list=make('div','bk-bot-list');for(const id of ids){const a=findArticle(id);if(a)list.append(menuRow(a.title,()=>openArticle(id,from)))}body.append(list)}
 async function openRecord(r){
- const user=activeUser(),kind=r.kind;const p={documents:'documents',products:'products',customers:'crm',orders:'orders',contacts:'quotes'}[kind];
+ const user=activeUser(),kind=r.kind;const p={documents:'documents',products:'products',customers:'crm',orders:'orders',contacts:'quotes',quotes:'quotes',labels:'labels'}[kind];
  if(!user||!p||!panelPageAllowed(p))return;
  if($b('#drawerRoot .drawer')&&!await requestDrawerClose())return;
  if(user!==activeUser()||!panelPageAllowed(p))return;
@@ -169,7 +169,7 @@ function answerView(){
  let result;try{result=k.search(question,knowledgeData())}catch{body.append(make('p','',t('Sorgu tamamlanamadı. Kayıtları yenileyip tekrar deneyin.','Query failed. Refresh records and try again.')));return}
  const box=make('article','bk-bot-answer');box.append(make('h3','',result.title));for(const p of result.paragraphs||[])box.append(make('p','',p));
  appendLinks(box,result.links);body.append(box);
- if(result.records?.length){sectionTitle(t('Kaynak kayıtlar','Source records'));for(const r of result.records){const card=make('div','bk-bot-record');const p={documents:'documents',products:'products',customers:'crm',orders:'orders',contacts:'quotes'}[r.kind],canOpen=!!(r.id&&p&&panelPageAllowed(p));const summary=canOpen?button('',()=>void openRecord(r),'bk-record-content-click'):make('div','bk-record-content');summary.append(make('b','',r.title||t('Kayıt','Record')),make('span','bk-record-detail',r.detail));card.append(summary);const tools=make('div','bk-bot-toolbar');const a=linkButton(t('Kayıtlı web sitesi','Saved website'),r.link);if(a)tools.append(a);if(tools.childElementCount)card.append(tools);body.append(card)}}
+ if(result.records?.length){sectionTitle(t('Kaynak kayıtlar','Source records'));for(const r of result.records){const card=make('div','bk-bot-record');const p={documents:'documents',products:'products',customers:'crm',orders:'orders',contacts:'quotes',quotes:'quotes',labels:'labels'}[r.kind],canOpen=!!(r.id&&p&&panelPageAllowed(p));const summary=canOpen?button('',()=>void openRecord(r),'bk-record-content-click'):make('div','bk-record-content');summary.append(make('b','',r.title||t('Kayıt','Record')),make('span','bk-record-detail',r.detail));card.append(summary);const tools=make('div','bk-bot-toolbar');const a=linkButton(t('Kayıtlı web sitesi','Saved website'),r.link);if(a)tools.append(a);if(tools.childElementCount)card.append(tools);body.append(card)}}
  if(result.articleIds?.length){sectionTitle(t('Ayrıntılı rehberler','Detailed guides'));articleRows(result.articleIds,'answer')}
  body.append(button(t('Bilgi kütüphanesini aç','Open knowledge library'),()=>{view='library';draw()}),button(t('Yardım menüsüne dön','Back to help menu'),back));
 }
