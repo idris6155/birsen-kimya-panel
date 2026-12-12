@@ -324,3 +324,20 @@
  html[data-bk-mobile-ready="true"] #content [data-bk-record-list] td[data-bk-record-field="actions"] .bk-inline{justify-content:stretch}
  html[data-bk-mobile-ready="true"] #content [data-bk-record-list] .bk-mobile-cell-label{overflow-wrap:normal;word-break:normal}
 }
+
+/* 3.14.2 — uncluttered header; theme and appearance are in Settings. */
+.bk-home-quick-actions{display:none}
+html[data-panel-page="home"] .top.bk-header .bk-home-quick-actions:not(:empty){display:flex;align-items:center;justify-content:flex-start;gap:6px;flex:0 0 auto;min-width:0}
+html[data-panel-page="home"] .top.bk-header .bk-home-quick-actions .btn{font-size:12px;min-height:34px;height:auto;max-height:none;padding:6px 11px;line-height:1.25;white-space:normal}
+html[data-panel-page="home"] .top.bk-header .bk-header-secondary:has(.bk-context-actions:empty){display:none!important}
+html[data-panel-page="home"] .top.bk-header .bk-header-identity{flex:1 1 auto;min-width:0}
+html[data-panel-page="home"] .top.bk-header .bk-global-actions{flex:0 1 auto;min-width:0}
+@media screen and (min-width:781px) and (max-width:1150px){
+ html[data-panel-page="home"] .top.bk-header .bk-header-primary{flex-wrap:wrap;gap:6px 9px}
+ html[data-panel-page="home"] .top.bk-header .bk-global-actions{flex-wrap:wrap;justify-content:flex-end}
+}
+@media screen and (max-width:780px){
+ html[data-bk-mobile-ready="true"][data-panel-page="home"] .top.bk-header .bk-home-quick-actions:not(:empty){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:6px}
+ html[data-bk-mobile-ready="true"][data-panel-page="home"] .top.bk-header .bk-home-quick-actions>.btn{min-width:0;width:100%;height:auto;min-height:44px;max-height:none;padding:7px 8px;font-size:13px;white-space:normal;line-height:1.3}
+ html[data-bk-mobile-ready="true"][data-panel-page="home"] .top.bk-header .bk-home-quick-actions>.btn svg{width:17px;height:17px;flex:0 0 17px}
+}
