@@ -1906,25 +1906,84 @@ function calculateExpression(input){
  function expr(){let v=term();while(s[i]==='+'||s[i]==='-'){const op=s[i++],r=term();v=op==='+'?v+r:v-r}return v}
  const value=expr();if(i!==s.length||!Number.isFinite(value))throw Error('Invalid result');return Number(value.toPrecision(13));
 }
+function costSaleCalculation(v){
+ const parse=x=>{const raw=String(x??'').trim();if(!/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(raw))return null;const n=Number(raw.replace(',','.'));return Number.isFinite(n)?n:null};
+ const cost=parse(v.cost),qty=parse(v.qty),extra=String(v.extra??'').trim()===''?0:parse(v.extra),freight=String(v.freight??'').trim()===''?0:parse(v.freight),target=parse(v.target);
+ if(cost===null||cost<0||qty===null||qty<=0||extra===null||extra<0||freight===null||freight<0||target===null||!['kg','mt'].includes(v.unit))return null;
+ const totalCost=cost*qty+extra+freight,unitCost=totalCost/qty;
+ let sale;
+ if(v.mode==='markup'){if(target< -100)return null;sale=unitCost*(1+target/100)}
+ else if(v.mode==='margin'){if(target>=100||unitCost<=0)return null;sale=unitCost/(1-target/100)}
+ else if(v.mode==='factor'){if(target<0)return null;sale=unitCost*target}
+ else if(v.mode==='price'){if(target<0)return null;sale=target}
+ else return null;
+ const kg=sale/(v.unit==='mt'?1000:1),revenue=sale*qty,profit=revenue-totalCost;
+ if(![totalCost,unitCost,sale,kg,kg*1000,revenue,profit].every(Number.isFinite))return null;
+ const margin=revenue>0?profit/revenue*100:null,markup=totalCost>0?profit/totalCost*100:null;
+ if((margin!==null&&!Number.isFinite(margin))||(markup!==null&&!Number.isFinite(markup)))return null;
+ return {totalCost,unitCost,sale,kg,revenue,profit,margin,markup};
+}
 function openCalculator(sale=false){
- const tr=(a,b)=>ui(a,b);if(sale&&(!docDraft||page!=='documents'||!isSales()))return;
- const old=document.getElementById('bkCalcDialog');if(old){old.remove()}
- const el=document.createElement('dialog');el.id='bkCalcDialog';el.className='bk-calc-dialog';el.setAttribute('aria-labelledby','bkCalcTitle');
- el.innerHTML=`<div class="bk-dialog-head"><h2 id="bkCalcTitle">${esc(sale?tr('Satış fiyatı hesapla','Calculate selling price'):tr('Hesap makinesi','Calculator'))}</h2><button type="button" class="btn tiny" data-calc="close" aria-label="${esc(tr('Kapat','Close'))}">×</button></div>${sale?`<div class="bk-sale-calc"><p>${esc(tr('Satış fiyatı = maliyet × katsayı. Maliyet ve katsayı evrakta veya veri tabanında saklanmaz.','Selling price = cost × multiplier. Cost and multiplier are not saved to the document or database.'))}</p><div class="bk-v35-settings-grid"><div class="field"><label>${esc(tr('Maliyet','Cost'))} (${esc(docDraft.currency)})</label><input id="bkCalcCost" inputmode="decimal" type="number" min="0" step="any" placeholder="800"></div><div class="field"><label>${esc(tr('Birim','Unit'))}</label><select id="bkCalcUnit"><option value="mt">USD / MT</option><option value="kg">USD / KG</option></select></div><div class="field"><label>${esc(tr('Katsayı','Multiplier'))}</label><input id="bkCalcMultiplier" type="number" min="0" step="any" value="1.25"></div><div class="field"><label>${esc(tr('Ürün satırı','Product line'))}</label><select id="bkCalcItem"><option value="">${esc(tr('Sadece hesapla','Calculate only'))}</option>${docDraft.items.map((x,i)=>`<option value="${i}">${i+1} · ${esc(x.name||tr('Boş satır','Empty line'))}</option>`).join('')}</select></div></div><div class="bk-calc-result"><small>${esc(tr('Satış fiyatı','Selling price'))}</small><b id="bkSaleKg">—</b><span id="bkSaleMt">—</span></div><button class="btn primary" data-calc="apply" type="button" disabled>${esc(tr('Satış fiyatını seçili satıra aktar','Apply selling price to selected line'))}</button></div>`:`<input id="bkCalcExpr" class="bk-calc-display" aria-label="${esc(tr('Hesaplama','Expression'))}" placeholder="0" inputmode="decimal"><output id="bkCalcAnswer">0</output><div class="bk-calc-keys">${['AC','(',')','⌫','7','8','9','÷','4','5','6','×','1','2','3','−','0','.','%','+','='].map(k=>`<button type="button" data-calc="${esc(k)}"${k==='='?' class="equals"':''}>${esc(k)}</button>`).join('')}</div>`}`;
+ const tr=(a,b)=>ui(a,b),owner=session?.user?.id;if(!owner)return;
+ const current=()=>session?.user?.id===owner,doc=page==='documents'&&canWrite()&&docDraft&&(!docDraft.archivedAt||archiveEditMode&&mayTrashDocs())?docDraft:null;
+ const old=document.getElementById('bkCalcDialog');if(old){if(old.open)old.close();old.remove()}
+ const el=document.createElement('dialog');el.id='bkCalcDialog';el.className='bk-calc-dialog bk-calc-dual';el.setAttribute('aria-labelledby','bkCalcTitle');
+ const currencies=[...new Set(['USD','EUR','TRY','GBP',...(doc?.currency?[doc.currency]:[])])],cur=doc?.currency||'USD';
+ const field=(label,id,html)=>'<div class="field"><label for="'+id+'">'+esc(label)+'</label>'+html+'</div>';
+ const amount=(id,value='',placeholder='')=>'<input id="'+id+'" inputmode="decimal" autocomplete="off" value="'+esc(value)+'" placeholder="'+esc(placeholder)+'">';
+ const select=(id,options,val)=>'<select id="'+id+'">'+options.map(([v,label])=>'<option value="'+esc(v)+'"'+(v===val?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>';
+ const metrics=[[tr('Toplam maliyet','Total cost'),'bkCostTotal'],[tr('Birim maliyet','Unit cost'),'bkCostUnit'],[tr('Toplam satış','Total sales'),'bkSaleTotal'],[tr('Toplam kâr','Total profit'),'bkSaleProfit'],[tr('Kâr marjı','Profit margin'),'bkSaleMargin'],[tr('Maliyet üzerine kâr','Markup on cost'),'bkSaleMarkup']];
+ const buttons=['AC','(',')','⌫','7','8','9','÷','4','5','6','×','1','2','3','−','0','.','%','+','='].map(k=>'<button type="button" data-calc="'+esc(k)+'"'+(k==='='?' class="equals"':'')+'>'+esc(k)+'</button>').join('');
+ const docItems=doc?select('bkCalcItem',[['',tr('Sadece hesapla','Calculate only')],...doc.items.map((x,i)=>[String(i),(i+1)+' · '+(x.name||tr('Boş satır','Empty line'))])],''):'';
+ const modes=[['markup',tr('Maliyet üzerine kâr (%)','Markup on cost (%)')],['margin',tr('Hedef kâr marjı (%)','Target profit margin (%)')],['factor',tr('Satış katsayısı','Sales multiplier')],['price',tr('Satış fiyatından kâr hesabı','Profit from selling price')]];
+ el.innerHTML='<div class="bk-dialog-head"><h2 id="bkCalcTitle">'+esc(tr('Hesaplama araçları','Calculation tools'))+'</h2><button type="button" class="btn tiny" data-calc="close" aria-label="'+esc(tr('Kapat','Close'))+'">×</button></div>'+
+ '<div class="bk-calc-switch"><button type="button" class="btn" data-calc-tab="normal" aria-pressed="true">'+esc(tr('Hesap makinesi','Calculator'))+'</button><button type="button" class="btn" data-calc-tab="sale" aria-pressed="false">'+esc(tr('Maliyet / Satış','Cost / Sales'))+'</button></div>'+
+ '<section data-calc-panel="normal"><input id="bkCalcExpr" class="bk-calc-display" aria-label="'+esc(tr('Hesaplama','Expression'))+'" placeholder="0" inputmode="decimal"><output id="bkCalcAnswer" aria-live="polite">0</output><div class="bk-calc-keys">'+buttons+'</div><button class="btn bk-calc-transfer" data-calc="to-cost" type="button">'+esc(tr('Sonucu maliyet hesabına aktar','Use result as cost'))+'</button></section>'+
+ '<section class="bk-sale-calc" data-calc-panel="sale" hidden><div class="bk-calc-form">'+
+ field(tr('Para birimi','Currency'),'bkCalcCurrency',select('bkCalcCurrency',currencies.map(c=>[c,c]),cur))+
+ field(tr('Maliyet / satış birimi','Cost / sale unit'),'bkCalcUnit',select('bkCalcUnit',[['mt','MT'],['kg','KG']],'mt'))+
+ field(tr('Ürün birim maliyeti','Product unit cost'),'bkCalcCost',amount('bkCalcCost','','800'))+
+ field(tr('Miktar (seçilen birim)','Quantity (selected unit)'),'bkCalcQty',amount('bkCalcQty','1'))+
+ field(tr('Toplam navlun (isteğe bağlı)','Total freight (optional)'),'bkCalcFreight',amount('bkCalcFreight','','0'))+
+ field(tr('Diğer toplam giderler','Other total expenses'),'bkCalcExtra',amount('bkCalcExtra','','0'))+
+ field(tr('Hesaplama yöntemi','Calculation method'),'bkCalcMode',select('bkCalcMode',modes,'markup'))+
+ field(tr('Kâr oranı (%)','Markup (%)'),'bkCalcTarget',amount('bkCalcTarget','25'))+
+ '</div><div class="bk-calc-result" aria-live="polite"><small>'+esc(tr('Satış fiyatı','Selling price'))+'</small><b id="bkSaleMt">—</b><span id="bkSaleKg">—</span></div><div class="bk-calc-metrics">'+metrics.map(([label,id])=>'<div><small>'+esc(label)+'</small><strong id="'+id+'">—</strong></div>').join('')+'</div><p id="bkCalcHint" class="bk-calc-hint" role="status"></p>'+
+ (doc?'<div class="bk-calc-apply">'+field(tr('Evrak ürün satırı','Document product line'),'bkCalcItem',docItems)+'<button class="btn primary" data-calc="apply" type="button" disabled>'+esc(tr('Satış fiyatını satıra aktar','Apply selling price to line'))+'</button></div>':'')+
+ '<div class="bk-calc-footer"><small>'+esc(tr('Maliyetler kaydedilmez. Tüm tutarlar aynı para biriminde olmalıdır. Kur dönüşümü ve otomatik vergi hesabı yapılmaz.','Costs are not saved. All amounts must use the same currency. No exchange-rate conversion or automatic tax calculation.'))+'</small><button class="btn" type="button" data-calc="reset-sale">'+esc(tr('Temizle','Reset'))+'</button></div></section>';
  document.body.append(el);
- const close=()=>{el.close();el.remove()};el.addEventListener('cancel',e=>{e.preventDefault();close()});
- if(sale){
-  const q=k=>el.querySelector('#'+k),cur=docDraft.currency,unit=q('bkCalcUnit');unit.options[0].textContent=cur+' / MT';unit.options[1].textContent=cur+' / KG';
-  const result=()=>{const c=numeric(q('bkCalcCost').value),factor=numeric(q('bkCalcMultiplier').value);if(c===null||factor===null||c<0||factor<=0)return null;const n=c*factor/(unit.value==='mt'?1000:1);return Number.isFinite(n)?round(n,6):null};
-  const draw=()=>{const v=result();q('bkSaleKg').textContent=v===null?'—':fnum(v)+' '+cur+'/kg';q('bkSaleMt').textContent=v===null?'—':fnum(v*1000)+' '+cur+'/MT';el.querySelector('[data-calc="apply"]').disabled=v===null||q('bkCalcItem').value===''};
-  el.addEventListener('input',draw);el.addEventListener('change',draw);
-  el.addEventListener('click',e=>{const a=e.target.closest('[data-calc]')?.dataset.calc;if(a==='close')close();if(a==='apply'){const v=result(),i=Number(q('bkCalcItem').value),x=docDraft?.items[i];if(!x||v===null||q('bkCalcItem').value==='')return;x.price=v;x.priceScope=null;x.priceReference=null;docDraft.signatureApproved=false;docDirty=!docDraft.__example;close();render();toast(tr('Satış fiyatı aktarıldı.','Selling price applied.'))}});draw();
- }else{
-  const input=el.querySelector('#bkCalcExpr'),out=el.querySelector('#bkCalcAnswer');const compute=()=>{try{const v=calculateExpression(input.value);out.textContent=String(v);input.value=String(v)}catch{out.textContent=tr('Geçersiz işlem','Invalid calculation')}};
-  el.addEventListener('click',e=>{const a=e.target.closest('[data-calc]')?.dataset.calc;if(!a)return;if(a==='close'){close();return}if(a==='AC'){input.value='';out.textContent='0'}else if(a==='⌫'){input.value=input.value.slice(0,-1)}else if(a==='=')compute();else input.value+=a;input.focus()});
-  input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();compute()}});
+ const q=id=>el.querySelector('#'+id),close=()=>{if(el.open)el.close();el.remove()},input=q('bkCalcExpr'),out=q('bkCalcAnswer');
+ const locale=window.BKI18n?.locale?.()||'tr-TR',number=(n,d=2)=>n===null||!Number.isFinite(n)?'—':new Intl.NumberFormat(locale,{maximumFractionDigits:d}).format(n);
+ const value=()=>costSaleCalculation({cost:q('bkCalcCost').value,qty:q('bkCalcQty').value,freight:q('bkCalcFreight').value,extra:q('bkCalcExtra').value,target:q('bkCalcTarget').value,unit:q('bkCalcUnit').value,mode:q('bkCalcMode').value});
+ const canApply=()=>current()&&doc&&docDraft===doc&&page==='documents'&&canWrite()&&(!doc.archivedAt||archiveEditMode&&mayTrashDocs())&&q('bkCalcItem')?.value!==''&&q('bkCalcCurrency').value===doc.currency;
+ function draw(){
+  const v=value(),c=q('bkCalcCurrency').value,u=q('bkCalcUnit').value==='mt'?'MT':'KG',mode=q('bkCalcMode').value,fmt=(n,d=2)=>n===null?'—':number(n,d)+' '+c;
+  const labels={markup:tr('Kâr oranı (%)','Markup (%)'),margin:tr('Hedef kâr marjı (%)','Target margin (%)'),factor:tr('Katsayı','Multiplier'),price:tr('Satış fiyatı','Selling price')+' ('+c+'/'+u+')'};
+  el.querySelector('label[for="bkCalcTarget"]').textContent=labels[mode];
+  q('bkSaleMt').textContent=v?fmt(v.kg*1000,4)+'/MT':'—';q('bkSaleKg').textContent=v?fmt(v.kg,6)+'/kg':'—';
+  for(const [id,n,d,suffix] of [['bkCostTotal',v?.totalCost??null,2,''],['bkCostUnit',v?.unitCost??null,6,'/'+u],['bkSaleTotal',v?.revenue??null,2,''],['bkSaleProfit',v?.profit??null,2,'']])q(id).textContent=n===null?'—':fmt(n,d)+suffix;
+  q('bkSaleMargin').textContent=v&&v.margin!==null?number(v.margin,2)+'%':'—';q('bkSaleMarkup').textContent=v&&v.markup!==null?number(v.markup,2)+'%':'—';
+  q('bkSaleProfit').classList.toggle('bk-calc-loss',!!v&&v.profit<0);
+  const info=mode==='margin'?tr('Marj = kâr / satış. Hedef marj %100’den küçük olmalıdır.','Margin = profit / sales. Target margin must be below 100%.'):mode==='markup'?tr('Kâr oranı = kâr / maliyet. %25 eklemek, %20 satış marjı verir.','Markup = profit / cost. A 25% markup gives a 20% sales margin.'):mode==='factor'?tr('Örnek: 1,25 katsayı, maliyete %25 ekler.','Example: factor 1.25 adds 25% to cost.'):tr('Satış fiyatını girerek kâr ve marjı hesaplayın.','Enter the selling price to calculate profit and margin.');
+  q('bkCalcHint').textContent=(v||!q('bkCalcCost').value?'':tr('Maliyet, miktar ve hesaplama değerlerini kontrol edin. ','Check cost, quantity and calculation values. '))+info+(doc&&q('bkCalcCurrency').value!==doc.currency?' '+tr('Evraka aktarmak için evrak para birimini seçin.','Select the document currency to apply a price.'):'');
+  const apply=el.querySelector('[data-calc="apply"]');if(apply)apply.disabled=!v||!canApply();
  }
- el.showModal();el.querySelector('input')?.focus();
+ function switchTab(tab){for(const p of el.querySelectorAll('[data-calc-panel]'))p.hidden=p.dataset.calcPanel!==tab;for(const x of el.querySelectorAll('[data-calc-tab]'))x.setAttribute('aria-pressed',String(x.dataset.calcTab===tab));el.classList.toggle('bk-calc-sale-open',tab==='sale');if(tab==='sale')draw();(tab==='sale'?q('bkCalcCost'):input).focus()}
+ function compute(){try{const v=calculateExpression(input.value);out.textContent=String(v);input.value=String(v);return v}catch{out.textContent=tr('Geçersiz işlem','Invalid calculation');return null}}
+ el.addEventListener('cancel',e=>{e.preventDefault();close()});
+ el.addEventListener('input',e=>{if(e.target.closest('[data-calc-panel="sale"]'))draw()});
+ el.addEventListener('change',e=>{if(e.target.id==='bkCalcMode'){q('bkCalcTarget').value=({markup:'25',margin:'20',factor:'1.25',price:''})[q('bkCalcMode').value]}if(e.target.closest('[data-calc-panel="sale"]'))draw()});
+ input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();compute()}});
+ el.addEventListener('click',e=>{
+  const tab=e.target.closest('[data-calc-tab]')?.dataset.calcTab;if(tab){switchTab(tab);return}
+  const a=e.target.closest('[data-calc]')?.dataset.calc;if(!a)return;
+  if(a==='close'){close();return}
+  if(a==='to-cost'){const v=compute();if(v!==null&&v>=0){q('bkCalcCost').value=String(v);switchTab('sale')}return}
+  if(a==='reset-sale'){q('bkCalcCurrency').value=cur;q('bkCalcUnit').value='mt';q('bkCalcCost').value='';q('bkCalcQty').value='1';q('bkCalcFreight').value='';q('bkCalcExtra').value='';q('bkCalcMode').value='markup';q('bkCalcTarget').value='25';if(q('bkCalcItem'))q('bkCalcItem').value='';draw();return}
+  if(a==='apply'){const v=value(),i=Number(q('bkCalcItem')?.value),x=doc?.items[i];if(!canApply()||!x||!v)return;const price=round(v.kg,6);if(!Number.isFinite(price))return;x.price=price;x.priceScope=null;x.priceReference=null;doc.signatureApproved=false;docDirty=!doc.__example;close();render();toast(tr('Satış fiyatı aktarıldı.','Selling price applied.'));return}
+  if(a==='AC'){input.value='';out.textContent='0'}else if(a==='⌫')input.value=input.value.slice(0,-1);else if(a==='=')compute();else input.value+=a;input.focus()
+ });
+ el.showModal();switchTab(sale?'sale':'normal')
 }
 // Only navigation metadata is remembered, never editable document contents or passwords.
 function getViewState(){
