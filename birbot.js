@@ -30,7 +30,7 @@ function settingsHTML(){
 function setOpen(next){
  if(next&&root.hidden)return;
  opened=!!next;panel.hidden=!opened;root.dataset.open=String(opened);launcher.setAttribute('aria-expanded',String(opened));
- hideSpeech();if(opened)draw();
+ hideSpeech();if(opened){draw();window.BKCompanyKnowledge?.refresh().then(()=>{if(opened&&['answer','library','article'].includes(view))draw()}).catch(()=>{})}
 }
 function hideSpeech(){clearTimeout(noticeTimer);if(speech.textContent)speech.textContent='';greeting.hidden=true;root.dataset.notice='false'}
 function say(message,kind='info',duration=8500){
@@ -136,7 +136,8 @@ function openFeedback(mode='new',text='',category='bug'){
  const subject=text.trim().slice(0,160);
  feedback.open(mode,context,text?{category,subject,description:text}:null);
 }
-function ask(value){question=String(value||'').trim().slice(0,300);if(!question)return;if(/evrak denetimi|evrak kontrolü|evrakları kontrol et|belgeleri kontrol et/i.test(question)){view='audit';draw();return}const category=feedbackIntent(question);if(category&&window.BKFeedback){openFeedback('new',question,category);question='';return}view='answer';draw()}
+function openOperations(kind){if(!window.BKOperations)return;setOpen(false);window.BKOperations.open(kind)}
+function ask(value){question=String(value||'').trim().slice(0,300);if(!question)return;const opq=question.toLocaleLowerCase('tr');if(/günlük (?:iş|çalışma) özeti|bugün ne yapmalıyım|günlük özet/.test(opq)){openOperations('daily');return}if(/navlun (?:tekliflerini |fiyatlarını )?karşılaştır|navlun karşılaştırması/.test(opq)){openOperations('compare');return}if(/satış analizi|satış analisti|satış raporu/.test(opq)&&['admin','editor'].includes(memberRole)){openOperations('sales');return}if(/personel eğitimi|eğitim merkezi/.test(opq)){openOperations('training');return}if(/(?:e-posta|email|outlook|mail) (?:hazırla|oluştur)|(?:fiyat|navlun) (?:talebi|iste)/.test(opq)&&['admin','editor'].includes(memberRole)){setOpen(false);window.BKOperations?.open('mail',{kind:/ürün|tedarikçi|hammadde/.test(opq)?'product':'freight'});return}if(/evrak denetimi|evrak kontrolü|evrakları kontrol et|belgeleri kontrol et/i.test(question)){view='audit';draw();return}const category=feedbackIntent(question);if(category&&window.BKFeedback){openFeedback('new',question,category);question='';return}view='answer';draw()}
 function questionBox(){
  const f=make('form','bk-bot-question'),label=make('label','',''+t('BİRBot’a sor','Ask BİRBot'));label.htmlFor='bkBotQuestion';
  const input=make('input');input.id='bkBotQuestion';input.type='search';input.maxLength=300;input.autocomplete='off';input.placeholder=t('Örn. Konşimento nedir?','E.g. What is a bill of lading?');input.value=question;
@@ -205,6 +206,12 @@ function draw(){
   if(window.BKFeedback){const feedback=make('div','bk-bot-feedback-actions');feedback.append(button(t('Sorun bildir / Öneri gönder','Report an issue / Suggestion'),()=>openFeedback('new'),'btn primary'),button(t('Bildirimlerim','My reports'),()=>openFeedback('list'),'btn'));body.append(feedback)}
   body.append(button(t('Evrak denetçisi','Document auditor'),()=>{view='audit';draw()}));
   questionBox();
+  if(window.BKOperations){
+   sectionTitle(t('İş araçları','Work tools'));const tools=make('div','bk-bot-list');
+   if(['admin','editor'].includes(memberRole))tools.append(menuRow(t('Outlook · E-posta hazırla','Outlook · Compose email'),()=>openOperations('mail')),menuRow(t('Satış analizi','Sales analysis'),()=>openOperations('sales')));
+   tools.append(menuRow(t('Günlük çalışma özeti','Daily work summary'),()=>openOperations('daily')),menuRow(t('Navlun karşılaştırması','Freight comparison'),()=>openOperations('compare')),menuRow(t('Gelişmiş kayıt arama','Advanced record search'),()=>{setOpen(false);window.BKEnhance?.openSearch()}),menuRow(t('Personel eğitim merkezi','Staff training'),()=>openOperations('training')));
+   body.append(tools)
+  }
   const quick=make('div','bk-bot-suggestions');for(const example of ['Konşimento nedir?','Nijerya evrakları nasıl hazırlanır?','Nijerya’ya en son kaç ton sattık?','Bacillus subtilis hangi üründe var?'])quick.append(button(example,()=>ask(example),'bk-bot-chip'));body.append(quick);
   body.append(button(t('Bilgi kütüphanesi · tüm rehberler','Knowledge library · all guides'),()=>{view='library';draw()}));
   const menu=make('div','bk-bot-list');
