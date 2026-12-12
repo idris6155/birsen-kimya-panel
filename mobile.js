@@ -1,50 +1,102 @@
-/* Online-first mobile navigation. No new storage or API credentials. */
+/* v3.13.2 - Phone navigation, compact dashboard and original brand mark. */
 (function(){
  'use strict';
- const root=document.documentElement, mq=window.matchMedia('(max-width:780px)'), bar=document.getElementById('bkMobileNav'), sidebar=document.getElementById('bkPanelSidebar'), backdrop=document.getElementById('bkMobileBackdrop'), closeButton=document.getElementById('bkMobileClose'), sync=document.getElementById('bkMobileSync'), source=document.getElementById('saveStatus'), nav=document.getElementById('nav');
- if(!bar||!sidebar||!backdrop||!closeButton||!nav)return;
- let open=false,lastFocus=null;
+ const root=document.documentElement,mq=window.matchMedia('(max-width:780px)'),bar=document.getElementById('bkMobileNav'),sidebar=document.getElementById('bkPanelSidebar'),backdrop=document.getElementById('bkMobileBackdrop'),closeButton=document.getElementById('bkMobileClose'),sync=document.getElementById('bkMobileSync'),source=document.getElementById('saveStatus'),nav=document.getElementById('nav'),tools=document.getElementById('bkMobileTools'),header=document.querySelector('.bk-header'),global=header?.querySelector('.bk-global-actions'),actionPanel=document.getElementById('bkMobileActionPanel'),context=document.getElementById('bkContextActions');
+ if(!bar||!sidebar||!backdrop||!closeButton||!nav||!tools||!header||!global||!actionPanel||!context)return;
+ let open=false,actionsOpen=false,activeSection='',lastPage='',lastFocus=null;
  const translate=(a,b)=>typeof panelTr==='function'?panelTr(a,b):a;
  const isMobile=()=>mq.matches;
- const iconMenu='<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke-linecap="round"/></svg>';
+ const make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
+ const button=(cls,text)=>{const e=make('button',cls,text);e.type='button';return e};
+ const svg=path=>'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';
+ const menuIcon=svg('<path d="M4 6h16M4 12h16M4 18h16"/>');
+ const sectionIcons={tasks:svg('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="m8 10 2 2 4-4M8 16h8"/>'),calendar:svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M7 14h2m3 0h2m3 0h1M7 17h2m3 0h2"/>'),alerts:svg('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>'),shipments:svg('<path d="M3 5h12v12H3zM15 9h4l3 4v4h-7"/><circle cx="7" cy="19" r="2"/><circle cx="18" cy="19" r="2"/>'),recent:svg('<path d="M3 12a9 9 0 1 1 3 7M3 5v7h7M12 7v5l4 2"/>'),notes:svg('<path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h5"/>')};
  const labels={home:['Özet','Home'],orders:['Lojistik','Logistics'],documents:['Evraklar','Docs'],crm:['CRM','CRM'],quotes:['Navlun','Freight'],labels:['Stok','Stock']};
+ const sidebarTitle=make('h3','bk-mobile-tools-title');tools.append(sidebarTitle);
+ // Move the actual existing controls, never duplicate IDs or event listeners.
+ const movable=['.bk-calc-button','.bk-ui-language','.bk-page-help','.bk-header-logout','.bk-header-preferences'].map(sel=>{
+  const el=header.querySelector(sel);if(!el)return null;const marker=document.createComment('mobile-control-home');el.parentNode.insertBefore(marker,el);return{el,marker};
+ }).filter(Boolean);
+ const actionToggle=button('btn bk-mobile-actions-toggle');actionToggle.dataset.mobileActions='true';actionToggle.setAttribute('aria-controls','bkMobileActionPanel');actionToggle.innerHTML=svg('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12h8m-4-4v8"/>');const actionLabel=make('span','bk-mobile-tool-label');actionToggle.append(actionLabel);global.append(actionToggle);
+ const shortLabels=[['.bk-global-search','Ara','Search'],['.bk-global-bell','Bildirim','Alerts'],['[data-action="refresh"]','Yenile','Refresh']].map(([sel,tr,en])=>{
+  const el=global.querySelector(sel);if(!el)return null;const label=make('span','bk-mobile-tool-label');el.append(label);return{label,tr,en};
+ }).filter(Boolean);
+ function refreshLabels(){
+  sidebarTitle.textContent=translate('Araçlar','Tools');actionLabel.textContent=translate('İşlemler','Actions');
+  for(const x of shortLabels)x.label.textContent=translate(x.tr,x.en);
+ }
+ function placeControls(){
+  for(const {el,marker} of movable){if(isMobile()){if(el.parentNode!==tools)tools.append(el)}else if(marker.nextSibling!==el)marker.parentNode.insertBefore(el,marker.nextSibling)}
+ }
+ function setActions(next){
+  const available=isMobile()&&context.childElementCount>0;actionsOpen=!!next&&available;
+  root.dataset.bkMobileActions=actionsOpen?'open':'closed';actionToggle.hidden=!available;actionToggle.setAttribute('aria-expanded',String(actionsOpen));
+  global.dataset.mobileToolCount=available?'4':'3';
+ }
  function setOpen(next,focus=false){
-  open=!!next&&isMobile();
-  root.dataset.bkMobileMenu=open?'open':'closed';
-  backdrop.hidden=!open;
-  sidebar.inert=isMobile()&&!open;
-  const more=bar.querySelector('[data-mobile-menu]');
-  if(more)more.setAttribute('aria-expanded',String(open));
-  if(open&&focus){lastFocus=document.activeElement;closeButton.focus();}
-  else if(!open&&focus&&lastFocus?.isConnected){lastFocus.focus();lastFocus=null;}
+  open=!!next&&isMobile();root.dataset.bkMobileMenu=open?'open':'closed';backdrop.hidden=!open;sidebar.inert=isMobile()&&!open;
+  const main=header.closest('main');if(main)main.inert=open;
+  const more=bar.querySelector('[data-mobile-menu]');if(more)more.setAttribute('aria-expanded',String(open));
+  if(open){setActions(false);if(focus){lastFocus=document.activeElement;closeButton.focus()}}
+  else if(focus&&lastFocus?.isConnected){lastFocus.focus();lastFocus=null}
  }
  function close(focus=false){setOpen(false,focus)}
- function syncStatus(){if(sync&&source)sync.textContent=source.textContent.trim();}
+ function syncStatus(){if(sync&&source){const value=source.textContent.trim();if(sync.textContent!==value)sync.textContent=value;sync.title=value}}
  function render(){
+  const active=root.dataset.panelPage;
+  if(lastPage!==active){activeSection='';actionsOpen=false;lastPage=active}
   const available=new Map([...nav.querySelectorAll('button[data-page]')].map(b=>[b.dataset.page,b]));
   const picks=['home','orders','documents','crm','quotes','labels'].filter(k=>available.has(k)).slice(0,4);
-  const active=root.dataset.panelPage;
   bar.replaceChildren();
   for(const k of picks){
-   const original=available.get(k),b=document.createElement('button'),icon=original.querySelector('svg'),label=document.createElement('span');
-   b.type='button';b.dataset.page=k;b.className='bk-mobile-tab'+(active===k?' active':'');b.setAttribute('aria-label',original.textContent.trim());
-   if(active===k)b.setAttribute('aria-current','page');
-   if(icon)b.append(icon.cloneNode(true));
-   label.textContent=translate(...labels[k]);b.append(label);bar.append(b);
+   const original=available.get(k),b=button('bk-mobile-tab'+(active===k?' active':'')),icon=original.querySelector('svg');
+   b.dataset.page=k;b.setAttribute('aria-label',original.textContent.trim());if(active===k)b.setAttribute('aria-current','page');if(icon)b.append(icon.cloneNode(true));b.append(make('span','',translate(...labels[k])));bar.append(b);
   }
-  const more=document.createElement('button');
-  more.type='button';more.dataset.mobileMenu='true';more.className='bk-mobile-tab'+(!picks.includes(active)?' active':'');
-  more.setAttribute('aria-controls','bkPanelSidebar');more.setAttribute('aria-expanded',String(open));more.setAttribute('aria-label',translate('Tüm bölümler','All sections'));
-  more.innerHTML=iconMenu;const label=document.createElement('span');label.textContent=translate('Menü','Menu');more.append(label);bar.append(more);
-  syncStatus();setOpen(open);
+  const more=button('bk-mobile-tab'+(!picks.includes(active)?' active':''));more.dataset.mobileMenu='true';more.setAttribute('aria-controls','bkPanelSidebar');more.setAttribute('aria-expanded',String(open));more.setAttribute('aria-label',translate('Tüm bölümler','All sections'));more.innerHTML=menuIcon;more.append(make('span','',translate('Menü','Menu')));bar.append(more);
+  refreshLabels();placeControls();syncStatus();setOpen(open);
  }
- bar.addEventListener('click',e=>{if(e.target.closest('[data-mobile-menu]'))setOpen(!open,true);else if(e.target.closest('[data-page]'))close(false)});
- nav.addEventListener('click',e=>{if(isMobile()&&e.target.closest('[data-page]'))close(false)});
+ function summary(card,k){
+  if(k==='tasks')return card.querySelector('[data-dash="task-mode"][data-value="open"]')?.textContent.trim()||translate('Görev listesi','Task list');
+  if(k==='calendar')return translate('Aylık plan','Monthly plan');
+  if(k==='alerts')return (card.querySelector('.bk-dash-count')?.textContent.trim()||'0')+' '+translate('uyarı','alerts');
+  if(k==='shipments')return card.querySelectorAll('.bk-dash-shipment').length+' '+translate('kayıt · 14 gün','events · 14 days');
+  if(k==='recent')return card.querySelectorAll('.bk-dash-event').length+' '+translate('son kayıt','recent records');
+  return translate('Notları aç','Open notes');
+ }
+ function applyDetail(key='',focus=false){
+  const dash=document.getElementById('bkOperationsDashboard'),cards=dash?[...dash.querySelectorAll('[data-dash-section]')]:[];
+  activeSection=isMobile()&&cards.some(c=>c.dataset.dashSection===key)?key:'';
+  root.dataset.bkMobileDetail=activeSection?'open':'closed';if(!dash)return;
+  dash.dataset.mobileDetail=activeSection;
+  for(const c of cards)c.classList.toggle('bk-mobile-detail-active',c.dataset.dashSection===activeSection);
+  const tiles=dash.querySelector('.bk-mobile-dashboard-tiles'),back=dash.querySelector('.bk-mobile-detail-back');
+  if(tiles)tiles.hidden=!!activeSection;if(back)back.hidden=!activeSection;
+  if(focus){window.scrollTo(0,0);if(activeSection&&back)back.focus({preventScroll:true});else tiles?.querySelector('button')?.focus({preventScroll:true})}
+ }
+ function dashboard(){
+  const dash=document.getElementById('bkOperationsDashboard');if(!isMobile()||root.dataset.panelPage!=='home'||!dash){activeSection='';root.dataset.bkMobileDetail='closed';return}
+  const cards=[...dash.querySelectorAll('[data-dash-section]')];if(!cards.length){activeSection='';root.dataset.bkMobileDetail='closed';return}
+  dash.querySelector('.bk-mobile-dashboard-tiles')?.remove();dash.querySelector('.bk-mobile-detail-back')?.remove();
+  const tiles=make('div','bk-mobile-dashboard-tiles');
+  for(const c of cards){const k=c.dataset.dashSection,title=c.querySelector('h2')?.textContent.trim()||k,b=button('bk-mobile-section-tile');b.dataset.mobileSection=k;b.innerHTML=sectionIcons[k]||sectionIcons.notes;const copy=make('span','bk-mobile-tile-copy');copy.append(make('strong','',title),make('small','',summary(c,k)));b.append(copy);const arrow=make('span','bk-mobile-tile-arrow','›');arrow.setAttribute('aria-hidden','true');b.append(arrow);tiles.append(b)}
+  const back=button('bk-mobile-detail-back');back.dataset.mobileBack='true';back.innerHTML=svg('<path d="m14 6-6 6 6 6M8 12h12"/>');back.append(make('span','',translate('Genel Bakış','Overview')));
+  dash.prepend(tiles,back);dash.classList.add('bk-mobile-dashboard-ready');applyDetail(activeSection);
+ }
+ function afterRender(){
+  placeControls();setActions(actionsOpen);dashboard();
+  if(isMobile())for(const w of document.querySelectorAll('#content .tablewrap')){if(w.scrollWidth>w.clientWidth+2){w.tabIndex=0;w.setAttribute('role','region');w.setAttribute('aria-label',translate('Tablo — yatay kaydırılabilir','Table — scroll horizontally'))}}
+ }
+ bar.addEventListener('click',e=>{if(e.target.closest('[data-mobile-menu]'))setOpen(!open,true);else if(e.target.closest('[data-page]')){applyDetail('');setActions(false);close(false)}});
+ nav.addEventListener('click',e=>{if(isMobile()&&e.target.closest('[data-page]')){applyDetail('');setActions(false);close(false)}});
+ tools.addEventListener('click',e=>{if(e.target.closest('button:not([data-ui-lang])'))close(false)});
+ actionToggle.addEventListener('click',()=>setActions(!actionsOpen));
+ context.addEventListener('click',e=>{if(isMobile()&&e.target.closest('button'))setActions(false)});
  closeButton.addEventListener('click',()=>close(true));backdrop.addEventListener('click',()=>close(true));
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&open){e.preventDefault();close(true)}});
- const resized=()=>{close(false);render()};
+ document.addEventListener('click',e=>{const tile=e.target.closest?.('[data-mobile-section]');if(tile&&isMobile())applyDetail(tile.dataset.mobileSection,true);else if(e.target.closest?.('[data-mobile-back]'))applyDetail('',true)});
+ document.addEventListener('keydown',e=>{if(e.key!=='Escape'||document.querySelector('dialog[open],#drawerRoot .drawer-overlay'))return;if(open){e.preventDefault();close(true)}else if(actionsOpen){e.preventDefault();setActions(false);actionToggle.focus()}else if(activeSection){e.preventDefault();applyDetail('',true)}});
+ const resized=()=>{close(false);setActions(false);if(!isMobile())activeSection='';render();afterRender()};
  if(mq.addEventListener)mq.addEventListener('change',resized);else if(mq.addListener)mq.addListener(resized);
  if(source)new MutationObserver(syncStatus).observe(source,{childList:true,characterData:true,subtree:true});
- root.dataset.bkMobileReady='true';setOpen(false);
- window.BKMobile={render,reset(){close(false);bar.replaceChildren();if(sync)sync.textContent='';lastFocus=null;}};
+ root.dataset.bkMobileReady='true';setOpen(false);placeControls();setActions(false);
+ window.BKMobile={render,afterRender,reset(){close(false);setActions(false);activeSection='';lastPage='';root.dataset.bkMobileDetail='closed';bar.replaceChildren();if(sync)sync.textContent='';lastFocus=null}};
 })();
