@@ -53,7 +53,12 @@ function compose(seed={}){
  const equipment=sel(equip.map(x=>[x,x]),seed.equipment||'40 HC');
  const countOptions=[...new Set([...Array.from({length:40},(_,i)=>i+1),Number(seed.count)].filter(x=>Number.isInteger(x)&&x>0&&x<=999))].sort((a,b)=>a-b).map(x=>[String(x),String(x)]);
  const count=sel(countOptions,String(seed.count||1)),lang=sel([['tr','Türkçe'],['en','English']],seed.lang||'tr');
- const cargo=inp(seed.cargo||''),weight=inp(seed.weight||''),loading=inp(seed.date||'','date'),reference=inp(seed.reference||''),notes=ta('',2);
+ function optionalSelect(values,current=''){
+ const wrap=E('div',undefined,'bk-mail-choice'),custom='__other__',x=sel([['',t('İsteğe bağlı','Optional')],...distinct(values).map(v=>[v,v]),[custom,t('Diğer / elle gir','Other / manual')]],''),other=inp('');other.hidden=true;other.disabled=true;wrap.append(x,other);
+ x.addEventListener('change',()=>{other.hidden=x.value!==custom;other.disabled=other.hidden;if(other.hidden)other.value=''});
+ Object.defineProperty(wrap,'value',{get:()=>x.value===custom?other.value:x.value,set:v=>{v=s(v);if([...x.options].some(o=>o.value===v)){x.value=v;other.value='';other.hidden=true;other.disabled=true}else{x.value=custom;other.value=v;other.hidden=false;other.disabled=false}}});wrap.value=current;return wrap
+ }
+ const cargo=optionalSelect(['Yem katkı maddeleri','Premix','Hayvan yemi','Hammadde',...list('products').map(x=>x.name)],seed.cargo||''),weight=optionalSelect([1,5,10,15,20,24,25,26,27,28,30,40,48,50,52,54,56,60,72,75,78,100,104,108,130,156].map(x=>String(x*1000)+' kg'),seed.weight||''),loading=inp(seed.date||'','date'),reference=inp(seed.reference||''),notes=ta('',2);
  const savedOrders=list('orders').filter(x=>!x.deletedAt&&x.no),docs=list('documents').filter(x=>!x.deletedAt&&!x.__example&&x.reference);
  const saved=[...savedOrders.map(x=>({id:'o:'+x.id,record:x,ref:x.no})),...docs.map(x=>({id:'d:'+x.id,record:x,ref:x.reference}))];
  const order=sel([['',t('İsteğe bağlı: mevcut sipariş seç','Optional: choose saved order')],...saved.map(x=>[x.id,[x.ref,x.record.company,x.record.country].filter(Boolean).join(' · ')])],'');
@@ -73,7 +78,7 @@ function compose(seed={}){
  grid.append(field(t('Yükleme limanı','Origin'),origin),field(t('Ülke','Country'),country),field(t('Varış limanı','Destination port'),port),field(t('Konteyner tipi','Equipment'),equipment),field(t('Adet','Count'),count),field(t('Dil','Language'),lang));
  preview.append(E('h3',t('Hazır e-posta','Ready email')),field(t('Konu','Subject'),subject),field(t('Metin','Message'),message),B(t('Taslağı yeniden oluştur','Regenerate draft'),()=>update(true)),info);
  actions.append(save);
- setBody(bar(t('Hızlı fiyat iste','Quick rate request'),[B(t('Taleplerim','Requests'),()=>{if(!busy)void history()})]),field(t('Forwarder / alıcı','Forwarder / recipient'),contact),grid,extra,preview,actions,note(t('40 HC ve 1 konteyner başlangıç seçimidir; gerçek sevkiyata göre kontrol edin. Gönderim Outlook’ta sizin onayınızla yapılır.','40 HC and 1 container are initial selections; check the actual shipment. Send in Outlook after review.')));
+ setBody(bar(t('Hızlı fiyat iste','Quick rate request'),[B(t('Talepler','Requests'),()=>{if(!busy)void history()}),B(t('Diğer e-postalar','Other emails'),()=>{if(busy)return;close();window.BKOperations.open('mail',{kind:'product'})})]),field(t('Forwarder / alıcı','Forwarder / recipient'),contact),grid,extra,preview,actions,note(t('40 HC ve 1 konteyner başlangıç seçimidir; gerçek sevkiyata göre kontrol edin. Gönderim Outlook’ta sizin onayınızla yapılır.','40 HC and 1 container are initial selections; check the actual shipment. Send in Outlook after review.')));
  country.addEventListener('change',()=>{portsForCountry();update()});order.addEventListener('change',applyOrder);for(const x of [contact,origin,port,equipment,count,lang,cargo,weight,loading,reference,notes]){x.addEventListener('input',()=>update());x.addEventListener('change',()=>update())}for(const x of [subject,message])x.addEventListener('input',()=>{edited=true});update()
 }
 async function history(){
