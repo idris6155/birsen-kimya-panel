@@ -87,3 +87,61 @@
 .bk-dash-grid{align-items:stretch}
 .bk-dash-card{display:flex;flex-direction:column}
 .bk-dash-card>.bk-dash-scroll,.bk-dash-card>.bk-dash-note{flex:1}
+
+/* Compact overview: use the available area, never fill it with headings. */
+#bkOperationsDashboard{margin-top:0;min-width:0}
+.bk-dash-grid{gap:8px;align-items:stretch;grid-template-columns:repeat(2,minmax(0,1fr))}
+.bk-dash-card{min-height:0}
+.bk-dash-card-head{padding:6px 9px;gap:5px;min-height:35px;flex:0 0 auto}
+.bk-dash-card-head h2{font-size:12px;line-height:1.25;min-width:0}
+.bk-dash-card-head .btn{min-height:25px;padding:3px 6px;font-size:10.5px}
+.bk-dash-card-body{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:auto}
+.bk-dash-card-body>.bk-dash-scroll{flex:1;min-height:0;max-height:none}
+.bk-dash-card-body>.bk-dash-note{flex:1;min-height:0;max-height:none}
+.bk-dash-task-tools,.bk-dash-cal-toolbar{padding:5px 8px;gap:4px;flex:0 0 auto}
+.bk-dash-tabs{gap:3px}
+.bk-dash-tabs .btn,.bk-dash-cal-toolbar .btn{padding:3px 6px;min-height:25px;font-size:10.5px}
+.bk-dash-select{--bk-control-height:26px;font-size:10.5px;min-height:26px;padding:2px 5px}
+.bk-dash-empty{padding:12px 8px;font-size:11px}
+.bk-dash-task,.bk-dash-alert,.bk-dash-event,.bk-dash-shipment{padding:6px 8px;gap:6px}
+.bk-dash-task-name b,.bk-dash-alert b,.bk-dash-event b,.bk-dash-shipment b{font-size:11.5px}
+.bk-dash-task-name small,.bk-dash-alert small,.bk-dash-event small,.bk-dash-shipment small{font-size:10.5px;margin-top:2px}
+.bk-dash-chip,.bk-dash-count{padding:3px 5px;font-size:10px}
+.bk-dash-date{flex-basis:70px;font-size:10.5px}
+.bk-dash-calendar{gap:3px;padding:5px 8px;flex:0 0 auto}
+.bk-dash-weekday{padding:2px 0;font-size:10px}
+.bk-dash-day{min-height:25px;gap:2px;padding:2px;font-size:10.5px}
+.bk-dash-dots{gap:2px;min-height:4px}
+.bk-dash-dots i,.bk-dash-event>i{width:5px;height:5px;flex-basis:5px}
+.bk-dash-cal-toolbar>b{min-width:75px;font-size:11px;flex:1}
+.bk-dash-cal-toolbar .bk-dash-select{max-width:115px;margin-left:0}
+.bk-dash-day-list{flex:1;display:flex;flex-direction:column;min-height:45px}
+.bk-dash-day-list>b{padding:5px 8px 1px;font-size:10.5px}
+.bk-dash-day-list>.bk-dash-scroll.short{flex:1;min-height:0;max-height:90px}
+.bk-dash-note{padding:8px 10px;font-size:11.5px;line-height:1.45}
+.bk-dash-fin-grid{padding:8px;gap:5px}
+.bk-dash-fin-metric{padding:7px;gap:3px}
+.bk-dash-fin-metric b{font-size:14px}
+.bk-dash-fin-metric small,.bk-dash-fin-metric span{font-size:10px}
+.bk-dash-country{padding:0 8px 8px}
+.bk-dash-bar-row{margin:5px 0}
+@media(min-width:781px) and (min-height:560px){
+  html[data-workspace-layout="dashboard"] #bkOperationsDashboard{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+  html[data-workspace-layout="dashboard"] .bk-dash-grid{flex:1 1 auto;min-height:0;grid-auto-rows:minmax(225px,1fr)}
+  html[data-workspace-layout="dashboard"] .bk-dash-grid[data-count="0"]{display:block}
+  html[data-workspace-layout="dashboard"] .bk-dash-grid[data-count="1"]{grid-template-columns:1fr}
+}
+@media(min-width:1180px){
+  .bk-dash-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .bk-dash-grid[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bk-dash-grid[data-count="4"],.bk-dash-grid[data-count="5"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .bk-dash-sales{grid-column:1/-1}
+}
+@media(max-width:780px){
+  .bk-dash-card-body{overflow:visible}
+  .bk-dash-card-body>.bk-dash-scroll{max-height:240px}
+  .bk-dash-card-body>.bk-dash-note{min-height:50px;max-height:150px}
+  .bk-dash-day-list>.bk-dash-scroll.short{max-height:110px}
+  .bk-dash-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:580px){.bk-dash-grid{grid-template-columns:minmax(0,1fr)}.bk-dash-sales{grid-column:auto}}
