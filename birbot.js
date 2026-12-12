@@ -136,7 +136,7 @@ function openFeedback(mode='new',text='',category='bug'){
  const subject=text.trim().slice(0,160);
  feedback.open(mode,context,text?{category,subject,description:text}:null);
 }
-function ask(value){question=String(value||'').trim().slice(0,300);if(!question)return;const category=feedbackIntent(question);if(category&&window.BKFeedback){openFeedback('new',question,category);question='';return}view='answer';draw()}
+function ask(value){question=String(value||'').trim().slice(0,300);if(!question)return;if(/evrak denetimi|evrak kontrolü|evrakları kontrol et|belgeleri kontrol et/i.test(question)){view='audit';draw();return}const category=feedbackIntent(question);if(category&&window.BKFeedback){openFeedback('new',question,category);question='';return}view='answer';draw()}
 function questionBox(){
  const f=make('form','bk-bot-question'),label=make('label','',''+t('BİRBot’a sor','Ask BİRBot'));label.htmlFor='bkBotQuestion';
  const input=make('input');input.id='bkBotQuestion';input.type='search';input.maxLength=300;input.autocomplete='off';input.placeholder=t('Örn. Konşimento nedir?','E.g. What is a bill of lading?');input.value=question;
@@ -147,8 +147,10 @@ function questionBox(){
 function visit(p){if(!activeUser()||!panelPageAllowed(p))return;setOpen(false);navigate(p)}
 function linkButton(label,url){const href=window.BKBirKnowledge?.safeUrl(url);if(!href)return null;const a=make('a','bk-bot-link',label);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a}
 function appendLinks(host,links){if(!links?.length)return;const wrap=make('div','bk-bot-source-links');for(const [label,url] of links){const a=linkButton(label,url);if(a)wrap.append(a)}host.append(wrap)}
-function openArticle(id,from){if(!window.BKBirArticles?.article(id))return;articleId=id;articleBack=from;view='article';draw()}
-function articleRows(ids,from){const list=make('div','bk-bot-list');for(const id of ids){const a=window.BKBirArticles?.article(id);if(a)list.append(menuRow(a.title,()=>openArticle(id,from)))}body.append(list)}
+function allArticles(){return [...(window.BKBirArticles?.articles||[]),...(window.BKCompanyKnowledge?.articles()||[])]}
+function findArticle(id){return allArticles().find(a=>a.id===id)}
+function openArticle(id,from){if(!findArticle(id))return;articleId=id;articleBack=from;view='article';draw()}
+function articleRows(ids,from){const list=make('div','bk-bot-list');for(const id of ids){const a=findArticle(id);if(a)list.append(menuRow(a.title,()=>openArticle(id,from)))}body.append(list)}
 async function openRecord(r){
  const user=activeUser(),kind=r.kind;const p={documents:'documents',products:'products',customers:'crm',orders:'orders',contacts:'quotes'}[kind];
  if(!user||!p||!panelPageAllowed(p))return;
@@ -169,10 +171,10 @@ function answerView(){
  body.append(button(t('Bilgi kütüphanesini aç','Open knowledge library'),()=>{view='library';draw()}),button(t('Yardım menüsüne dön','Back to help menu'),back));
 }
 function libraryView(){
- questionBox();const a=window.BKBirArticles?.articles||[];sectionTitle(t('Dış ticaret bilgi kütüphanesi','Foreign trade knowledge library'));body.append(make('p','bk-bot-note',a.length+' '+t('konu rehberi. Bilgiler genel çalışma kılavuzu niteliğindedir; resmi şartlar güncel kaynaklardan teyit edilir.','guides. Verify current official requirements with the cited sources.')));articleRows(a.map(x=>x.id),'library');body.append(button(t('Yardım menüsüne dön','Back to help menu'),back));
+ questionBox();const a=allArticles();sectionTitle(t('Dış ticaret bilgi kütüphanesi','Foreign trade knowledge library'));body.append(make('p','bk-bot-note',a.length+' '+t('konu rehberi. Bilgiler genel çalışma kılavuzu niteliğindedir; resmi şartlar güncel kaynaklardan teyit edilir.','guides. Verify current official requirements with the cited sources.')));articleRows(a.map(x=>x.id),'library');body.append(button(t('Yardım menüsüne dön','Back to help menu'),back));
 }
 function articleView(){
- const a=window.BKBirArticles?.article(articleId);if(!a){view='library';libraryView();return}
+ const a=findArticle(articleId);if(!a){view='library';libraryView();return}
  const article=make('article','bk-bot-article');article.append(make('h2','',a.title),make('p','bk-bot-article-intro',a.summary));
  for(const [title,content] of a.sections){article.append(make('h3','',title),make('p','',content))}
  if(a.links.length){article.append(make('h3','',t('Kaynaklar / güncel teyit','Sources / current verification')));appendLinks(article,a.links)}
@@ -182,11 +184,26 @@ function articleView(){
  bar.append(button(t('Rehberi metin olarak indir','Export guide as text'),()=>{const text=[a.title,a.summary,...a.sections.map(([h,p])=>h+'\n'+p),...a.links.map(([n,u])=>n+': '+u)].join('\n\n');download('\ufeff'+text,'BIRBot-'+a.id+'.txt','text/plain;charset=utf-8')}));
  body.append(bar,button(t('Geri dön','Back'),()=>{view=articleBack;draw()}));
 }
+function auditView(){
+ sectionTitle(t('Evrak denetçisi','Document auditor'));
+ let a;try{a=window.BK?.assistantAudit()}catch(e){body.append(make('p','bk-bot-note',t('Denetim tamamlanamadı. Evrak kaydını kontrol edin.','Audit could not finish. Check document record.')));a=null}
+ if(!a){body.append(make('p','',t('Önce Evrak Hazırlama bölümünde bir sipariş veya proforma açın.','First open an order or quotation in Documents.')));if(panelPageAllowed('documents'))body.append(button(t('Evrak Hazırlama','Documents'),()=>visit('documents')))}
+ else{
+ const total=a.results.reduce((n,r)=>n+r.errors.length,0);
+ body.append(make('h3','',[a.reference,a.company].filter(Boolean).join(' · ')),make('p','',total?t(total+' belge bazlı kontrol uyarısı',total+' document-level warnings'):t('Otomatik denetimde uyarı bulunmadı.','No automatic audit warnings.')));
+ const box=make('div','bk-bot-answer');for(const [name,v] of [['Net kg',a.net],['Brüt kg',a.gross],['Paket',a.bags],['Toplam '+a.currency,a.total]])box.append(make('p','',name+': '+(v==null?'—':new Intl.NumberFormat('tr-TR',{maximumFractionDigits:3}).format(v))));body.append(box);
+ for(const r of a.results){const d=make('details','bk-bot-record');d.open=!!r.errors.length;d.append(make('summary','',r.title+' · '+(r.errors.length||t('Uygun','Passed'))));for(const e of r.errors)d.append(make('p','',e));body.append(d)}
+ if(a.fields.length){sectionTitle(t('Doldurulacak alanlar','Fields to complete'));for(const f of a.fields)body.append(button(f.message,()=>{const e=targetOf(f.selector);if(e){for(let p=e.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;reveal(e,f.message)}else toast(t('Bu alan ilgili evrak bölümünde açılmalıdır.','Open the related document section.'))}))}
+ body.append(make('p','bk-bot-note',t('Denetim mevcut kayıt ve oluşturulan belge modellerini kapsar. Harici PDF, imzalı evrak ve resmi onay doğrulanmaz. Aynı uyarı farklı belgelerde tekrarlanabilir.','Checks cover current data and generated models, not external PDFs or official approval. Warnings may repeat across documents.')));body.append(button(t('Tekrar denetle','Check again'),draw))
+ }
+ body.append(button(t('Yardım menüsüne dön','Back'),back))
+}
 function draw(){
  if(!opened)return;body.replaceChildren();const c=context(),g=guideFor();
  if(view==='home'){
   body.append(make('p','',''+(g?.intro||t('Hangi işlemde yardımcı olayım?','How can I help?'))));
   if(window.BKFeedback){const feedback=make('div','bk-bot-feedback-actions');feedback.append(button(t('Sorun bildir / Öneri gönder','Report an issue / Suggestion'),()=>openFeedback('new'),'btn primary'),button(t('Bildirimlerim','My reports'),()=>openFeedback('list'),'btn'));body.append(feedback)}
+  body.append(button(t('Evrak denetçisi','Document auditor'),()=>{view='audit';draw()}));
   questionBox();
   const quick=make('div','bk-bot-suggestions');for(const example of ['Konşimento nedir?','Nijerya evrakları nasıl hazırlanır?','Nijerya’ya en son kaç ton sattık?','Bacillus subtilis hangi üründe var?'])quick.append(button(example,()=>ask(example),'bk-bot-chip'));body.append(quick);
   body.append(button(t('Bilgi kütüphanesi · tüm rehberler','Knowledge library · all guides'),()=>{view='library';draw()}));
@@ -194,6 +211,7 @@ function draw(){
   menu.append(menuRow(t('Bu sayfada beni yönlendir','Guide me on this page'),()=>{view='guide';stepIndex=0;draw()}),menuRow(t('Eksik alanları kontrol et','Check missing fields'),()=>{view='issues';draw()}),menuRow(t('Bir sorun yaşıyorum','I have a problem'),()=>{view='problem';draw()}),menuRow(t('Kullanım kılavuzu','User guide'),()=>{setOpen(false);window.BKHelp?.openManual()}));
   body.append(menu);
   if(!c.drawerType){sectionTitle(t('Bir bölüme git','Go to a section'));const nav=make('div','bk-bot-nav');for(const [id,tr,en] of [['orders','Lojistik','Logistics'],['quotes','Navlun teklifleri','Freight quotes'],['documents','Evrak hazırlama','Documents'],['labels','Etiket stoku','Label stock'],['crm','CRM & Satış','CRM & Sales'],['products','Ürün kataloğu','Products'],['settings','Ayarlar','Settings']]){if(typeof panelPageAllowed==='function'&&!panelPageAllowed(id))continue;nav.append(button(t(tr,en),()=>{setOpen(false);navigate(id)},''))}body.append(nav)}
+ }else if(view==='audit'){auditView();
  }else if(view==='answer'){answerView();
  }else if(view==='library'){libraryView();
  }else if(view==='article'){articleView();
