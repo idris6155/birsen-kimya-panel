@@ -54,8 +54,10 @@ function orderCompanyChoices(data,allowSales){
  };
  const array=v=>Array.isArray(v)?v:[];
  if(allowSales)for(const c of array(data.customers)){
-  const full=customerName(c),name=clean(c.shortName)||full;if(!full)continue;
-  const x=add(name,c.country,c.port,'crm','',full,[full,c.shortName]);
+  const full=customerName(c),short=clean(c.shortName);if(!full)continue;
+  const ambiguous=short&&array(data.customers).some(other=>other!==c&&companyNorm(other.shortName||customerName(other))===companyNorm(short)&&companyCountry(other.country)===companyCountry(c.country)&&companyNorm(customerName(other))!==companyNorm(full));
+  const name=ambiguous?full:(short||full);
+  const x=add(name,c.country,c.port,'crm','',full,[full,short]);
   if(x)crm.push(x);
  }
  const matchCRM=(name,country)=>{
@@ -108,7 +110,7 @@ function applyOrderCompany(c){
  updateQuoteChoice();companyPickerOpen(false);
  const quoteChanged=oldQuote&&!$('#editForm [data-order-quote]')?.value;
  if(quoteChanged)toast(ui('Firma ve varış bilgileri aktarıldı. Önceki navlun teklifini yeniden kontrol edin.','Company and destination filled. Recheck the previous freight quote.'));
- input.focus({preventScroll:true});
+ $('[data-company-picker-toggle]')?.focus({preventScroll:true});
 }
 function setOrderCompanyCombo(name,value){
  setDrawerValue(name,value);
