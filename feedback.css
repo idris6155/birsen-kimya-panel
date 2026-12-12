@@ -78,3 +78,19 @@
 #bkOpsDialog .bk-feedback-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:780px){#bkOpsDialog{width:calc(100vw - 16px);max-width:calc(100vw - 16px);max-height:calc(100dvh - 18px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}#bkOpsDialog :is(input:not([type=checkbox]),select,textarea){font-size:16px;min-height:44px}#bkOpsDialog .btn{min-height:44px}#bkOpsDialog .bk-feedback-grid{grid-template-columns:minmax(0,1fr)}}
 @media print{#bkOpsDialog{display:none!important}}
+
+/* 3.20.0 — direct record navigation, filename suffix control */
+@media screen{
+ #content tr.bk-record-click,#content tr[data-row][tabindex="0"]{cursor:pointer}
+ #content tr.bk-record-click:hover,#content tr[data-row][tabindex="0"]:hover{background:var(--hover,var(--soft))}
+ #content tr.bk-record-click:focus-visible,#content tr[data-row][tabindex="0"]:focus-visible{outline:2px solid #f15a24;outline-offset:-2px}
+ .bk-record-content-click,.bk-record-content{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;color:var(--ink);line-height:1.5}
+ button.bk-record-content-click{background:transparent;border:0;border-radius:6px;padding:4px;cursor:pointer;font:inherit}
+ .bk-record-detail{font-size:12px;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
+ button.bk-record-click{align-items:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere;color:var(--ink);background:var(--paper);cursor:pointer;font:inherit;width:100%}
+ button.bk-record-click:hover,button.bk-record-content-click:hover{background:var(--hover,var(--soft))}
+ button.bk-record-click:focus-visible,button.bk-record-content-click:focus-visible{outline:2px solid #f15a24;outline-offset:1px}
+ .bk-pi-name-control{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0;font-size:11px;color:var(--muted)}
+ .bk-pi-name-control select{max-width:100%;min-height:34px}
+ @media(max-width:780px){.bk-pi-name-control select{min-height:44px}.bk-record-content-click{min-height:44px}}
+}
