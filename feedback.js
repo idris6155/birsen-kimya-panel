@@ -43,18 +43,18 @@ function checkClose(){
  const focus=returnFocus;clear();if(focus?.isConnected)try{focus.focus({preventScroll:true})}catch{}
 }
 function newDraft(context){return {id:uuid(),category:'bug',priority:'normal',subject:'',description:'',screenshot:null,...context}}
-function open(mode='new',context=null){
+function open(mode='new',context=null,prefill=null){
  if(!allowed()){toast(t('Bu bölümde geri bildirim açılamaz.','Feedback is unavailable on this screen.'));return}
  if(dialog?.open){dialog.focus();return}
  owner=user();returnFocus=document.activeElement;
  const d=el('dialog','bk-feedback-dialog');d.id='bkFeedbackDialog';d.setAttribute('aria-labelledby','bkFeedbackTitle');
- const header=el('header','bk-feedback-head'),copy=el('div');const title=el('h2','',''+t('Geri Bildirim Merkezi','Feedback center'));title.id='bkFeedbackTitle';copy.append(title,el('small','',t('BİRBot · sorunlar ve iyileştirmeler','BİRBot · issues and improvements')));header.append(copy,btn('×',checkClose,'bk-feedback-close'));
+ const header=el('header','bk-feedback-head'),copy=el('div');const title=el('h2','',''+t('Geri Bildirim Merkezi','Feedback center'));title.id='bkFeedbackTitle';copy.append(title,el('small','',t('BİRBot · sorunlar ve iyileştirmeler','BİRBot · issues and improvements')));const closeButton=btn('×',checkClose,'bk-feedback-close');closeButton.setAttribute('aria-label',t('Kapat','Close'));header.append(copy,closeButton);
  body=el('div','bk-feedback-body');d.append(header,body);d.addEventListener('cancel',e=>{e.preventDefault();checkClose()});d.addEventListener('close',()=>{if(dialog===d)clear()});
  dialog=d;document.body.append(d);d.showModal();
- filter='all';offset=0;selected='';if(mode==='list')void showList();else{draft=newDraft(context||currentContext());showForm()}
+ filter='all';offset=0;selected='';if(mode==='list')void showList();else{draft=newDraft(context||currentContext());if(prefill){draft.category=['bug','suggestion','question','other'].includes(prefill.category)?prefill.category:'bug';draft.subject=String(prefill.subject||'').trim().slice(0,160);draft.description=String(prefill.description||'').trim().slice(0,5000)}showForm()}
 }
 function topBar(title,back){const r=el('div','bk-feedback-bar');r.append(el('h3','',title));if(back)r.append(btn(t('Geri','Back'),back));return r}
-function busyState(on){busy=on;dialog?.querySelectorAll('button[type="submit"],[data-fb-busy]').forEach(x=>x.disabled=on)}
+function busyState(on){busy=on;dialog?.querySelectorAll('button[type="submit"],[data-fb-busy],.bk-feedback-form input,.bk-feedback-form select,.bk-feedback-form textarea').forEach(x=>x.disabled=on)}
 function setDraft(p){if(draft)Object.assign(draft,p)}
 async function imageData(file){
  if(!file||file.size>12*1024*1024||!/^image\/(png|jpeg|webp|heic|heif|gif)$/i.test(file.type))throw Error(t('PNG, JPG veya telefonunuzun desteklediği bir görsel seçin (en fazla 12 MB).','Choose a supported image up to 12 MB.'));
@@ -83,7 +83,7 @@ function showForm(){
  for(const [key,input] of [['category',type],['priority',priority],['subject',subject],['description',description]])input.addEventListener('input',()=>setDraft({[key]:input.value}));
  const grid=el('div','bk-feedback-grid');grid.append(field(t('Bildirim türü','Type'),type),field(t('Öncelik','Priority'),priority));
  const contextBox=el('div','bk-feedback-context');contextBox.append(el('strong','',t('Otomatik ekran bilgisi','Automatic screen context')),message([pageNames()[draft.page_key],draft.page_detail,draft.device,draft.app_version?'v'+draft.app_version:''].filter(Boolean).join(' · ')));
- const file=el('input');file.type='file';file.accept='image/*';file.setAttribute('aria-label',t('Ekran görüntüsü','Screenshot'));
+ const file=el('input');file.type='file';file.accept='image/png,image/jpeg,image/webp,image/heic,image/heif,image/gif';file.setAttribute('aria-label',t('Ekran görüntüsü','Screenshot'));
  const preview=el('div','bk-feedback-preview'),notice=el('div');notice.setAttribute('role','status');
  let imageBusy=false;
  const paintImage=()=>{preview.replaceChildren();if(draft?.screenshot){const im=el('img');im.src=draft.screenshot;im.alt=t('Yüklenecek ekran görüntüsü','Screenshot preview');preview.append(im,btn(t('Görseli kaldır','Remove image'),()=>{if(busy||imageBusy)return;draft.screenshot=null;file.value='';paintImage()}))}};
@@ -160,7 +160,7 @@ async function showDetail(id){
   let pendingMessage=null;
   form.append(field(t('Yanıt / ek açıklama','Reply / additional details'),reply),notice,submit);
   form.addEventListener('submit',async e=>{
-   e.preventDefault();if(!valid(token)||busy)return;const msg=reply.value.trim(),changes=admin()&&(status.value!==r.status||priority.value!==r.priority);
+   e.preventDefault();if(!valid(token)||busy)return;const msg=reply.value.trim(),changes=admin()&&(status.value!==r.status||priority.value!==r.priority);const requested=changes?{status:status.value,priority:priority.value}:null;
    if(!msg&&!changes){notice.replaceChildren(message(t('Değişiklik veya yanıt girin.','Enter a change or reply.')));return}
    busyState(true);notice.replaceChildren(message(t('Kaydediliyor…','Saving…')));
    try{
@@ -169,7 +169,7 @@ async function showDetail(id){
      try{const saved=await api('panel_feedback_messages?select=id',{method:'POST',headers:{Prefer:'return=representation'},body:pendingMessage});if(!saved?.length)throw Error('Reply not verified')}catch(err){if(!valid(token))return;const exists=await api('panel_feedback_messages?id=eq.'+encodeURIComponent(pendingMessage.id)+'&select=id');if(!exists?.length)throw err}
      if(!valid(token))return;reply.value='';pendingMessage=null;
     }
-    if(changes){const saved=await api('panel_feedback?id=eq.'+encodeURIComponent(id)+'&select=id,status,priority',{method:'PATCH',headers:{Prefer:'return=representation'},body:{status:status.value,priority:priority.value}});if(!saved?.length)throw Error(t('Durum güncellemesi teyit edilemedi.','Status update was not verified.'))}
+    if(changes){const saved=await api('panel_feedback?id=eq.'+encodeURIComponent(id)+'&select=id,status,priority',{method:'PATCH',headers:{Prefer:'return=representation'},body:requested});if(!saved?.length)throw Error(t('Durum güncellemesi teyit edilemedi.','Status update was not verified.'))}
     if(valid(token)){busyState(false);void showDetail(id)}
    }catch(e){if(valid(token))notice.replaceChildren(error(t('Güncelleme tamamlanamadı. Gönderilen yanıt varsa kaydedilmiş olabilir; yeniden açarak kontrol edin.','Update could not be completed. A sent reply may already be saved; reopen to check.')))}
    finally{if(valid(token))busyState(false)}
