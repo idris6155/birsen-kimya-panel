@@ -5,15 +5,15 @@ const t=(tr,en)=>window.BKI18n?.lang()==='en'?en:tr;
 const $b=(s,root=document)=>root?.querySelector(s);
 const make=(tag,cls,txt)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(txt!==undefined)el.textContent=txt;return el};
 const button=(label,fn,cls='btn')=>{const b=make('button',cls,label);b.type='button';b.addEventListener('click',fn);return b};
-const bee='<svg class="bk-bot-art" viewBox="0 0 112 104" aria-hidden="true"><g class="bk-bot-wing"><path d="M32 53C5 54 2 28 15 25 27 22 36 39 37 48Z" fill="#d9f0fb" stroke="#8bbbd0" stroke-width="2.5"/><path d="M23 34l10 14" stroke="#a2cbdc" stroke-width="2" stroke-linecap="round"/></g><g class="bk-bot-wing r"><path d="M80 53c27 1 30-25 17-28-12-3-21 14-22 23Z" fill="#d9f0fb" stroke="#8bbbd0" stroke-width="2.5"/><path d="M89 34L79 48" stroke="#a2cbdc" stroke-width="2" stroke-linecap="round"/></g><path d="M42 23 35 9M70 23 77 9" stroke="#384151" stroke-width="4" stroke-linecap="round"/><circle cx="34" cy="8" r="5" fill="#f15a24"/><circle cx="78" cy="8" r="5" fill="#f15a24"/><path d="M33 68Q26 88 48 97h16q22-9 15-29Z" fill="#ffbe38" stroke="#b87018" stroke-width="2"/><path d="M31 77q25 9 50 0l-2 11q-23 9-46 0Z" fill="#384151"/><path d="M51 96l5 6 5-6" fill="#384151"/><rect x="19" y="29" width="12" height="24" rx="6" fill="#e78621"/><rect x="81" y="29" width="12" height="24" rx="6" fill="#e78621"/><rect x="26" y="17" width="60" height="55" rx="21" fill="#ffc044" stroke="#ba7419" stroke-width="2"/><path d="M33 33q0-8 9-8h28q9 0 9 8v20q0 8-9 8H42q-9 0-9-8Z" fill="#263747"/><ellipse class="bk-bot-eye" cx="45" cy="40" rx="5" ry="7" fill="#bdf9ff"/><ellipse class="bk-bot-eye" cx="67" cy="40" rx="5" ry="7" fill="#bdf9ff"/><path d="M49 50q7 8 14 0" stroke="#e5fdff" fill="none" stroke-width="3" stroke-linecap="round"/><circle cx="39" cy="51" r="2.6" fill="#fa9b53"/><circle cx="73" cy="51" r="2.6" fill="#fa9b53"/><rect x="49" y="75" width="14" height="14" rx="5" fill="#ffecae" stroke="#ba7419"/><text x="56" y="85.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" font-weight="bold" fill="#684212">B</text></svg>';
+const bee='<svg class="bk-bot-art" viewBox="0 0 112 104" aria-hidden="true"><g class="bk-bot-wing"><path d="M32 53C5 54 2 28 15 25 27 22 36 39 37 48Z" fill="#d9f0fb" stroke="#8bbbd0" stroke-width="2.5"/><path d="M23 34l10 14" stroke="#a2cbdc" stroke-width="2" stroke-linecap="round"/></g><g class="bk-bot-wing r"><path d="M80 53c27 1 30-25 17-28-12-3-21 14-22 23Z" fill="#d9f0fb" stroke="#8bbbd0" stroke-width="2.5"/><path d="M89 34L79 48" stroke="#a2cbdc" stroke-width="2" stroke-linecap="round"/></g><path d="M42 23 35 9M70 23 77 9" stroke="#384151" stroke-width="4" stroke-linecap="round"/><circle cx="34" cy="8" r="5" fill="#f15a24"/><circle cx="78" cy="8" r="5" fill="#f15a24"/><path d="M33 68Q26 88 48 97h16q22-9 15-29Z" fill="#ffbe38" stroke="#b87018" stroke-width="2"/><path d="M31 77q25 9 50 0l-2 11q-23 9-46 0Z" fill="#384151"/><path d="M51 96l5 6 5-6" fill="#384151"/><rect x="19" y="29" width="12" height="24" rx="6" fill="#e78621"/><rect x="81" y="29" width="12" height="24" rx="6" fill="#e78621"/><rect x="26" y="17" width="60" height="55" rx="21" fill="#ffc044" stroke="#ba7419" stroke-width="2"/><path d="M33 33q0-8 9-8h28q9 0 9 8v20q0 8-9 8H42q-9 0-9-8Z" fill="#263747"/><ellipse class="bk-bot-eye" cx="45" cy="40" rx="5" ry="7" fill="#bdf9ff"/><ellipse class="bk-bot-eye" cx="67" cy="40" rx="5" ry="7" fill="#bdf9ff"/><path d="M49 50q7 8 14 0" stroke="#e5fdff" fill="none" stroke-width="3" stroke-linecap="round"/><circle cx="39" cy="51" r="2.6" fill="#fa9b53"/><circle cx="73" cy="51" r="2.6" fill="#fa9b53"/><path d="M43 91q13 5 26 0" fill="none" stroke="#d99324" stroke-width="2.2" stroke-linecap="round"/></svg>';
 const root=make('div','');root.id='bkBirBot';root.hidden=true;
 const panel=make('section','bk-bot-panel');panel.id='bkBirBotPanel';panel.hidden=true;panel.setAttribute('aria-label','BİRBot');
 const head=make('div','bk-bot-head'),avatar=make('span');avatar.innerHTML=bee;
 const headCopy=make('div');headCopy.append(make('b','','BİRBot'),make('small','',''));
 const closeButton=button('×',()=>setOpen(false),'bk-bot-close');closeButton.setAttribute('aria-label','Kapat / Close');
 head.append(avatar,headCopy,closeButton);const body=make('div','bk-bot-body');panel.append(head,body);
-const speech=button('',()=>setOpen(true),'bk-bot-speech');speech.hidden=true;speech.setAttribute('aria-live','polite');
-const launcher=button('',()=>setOpen(!opened),'bk-bot-launch');launcher.innerHTML=bee+'<span>BİRBot</span>';launcher.setAttribute('aria-controls',panel.id);launcher.setAttribute('aria-expanded','false');launcher.setAttribute('aria-label','BİRBot — yardım / help');
+const speech=make('span','bk-bot-sr');speech.setAttribute('role','status');speech.setAttribute('aria-live','polite');
+const launcher=button('',()=>setOpen(!opened),'bk-bot-launch');launcher.innerHTML=bee;launcher.setAttribute('aria-controls',panel.id);launcher.setAttribute('aria-expanded','false');launcher.setAttribute('aria-label','BİRBot — yardım / help');
 root.append(panel,speech,launcher);document.body.append(root);
 let opened=false,view='home',stepIndex=0,contextKey='',owner='',greeted=false,noticeTimer=0,highlightTimer=0,highlight=null,lastNotice=null,scheduled=false,scanTimer=0;
 const activeUser=()=>{try{return session?.user?.id&&memberRole&&!$b('.shell')?.classList.contains('hidden')?session.user.id:''}catch{return ''}};
@@ -29,23 +29,26 @@ function settingsHTML(){
 function setOpen(next){
  if(next&&root.hidden)return;
  opened=!!next;panel.hidden=!opened;root.dataset.open=String(opened);launcher.setAttribute('aria-expanded',String(opened));
- if(opened){hideSpeech();draw()}else{speech.hidden=true;root.dataset.notice='false'}
+ hideSpeech();if(opened)draw();
 }
-function hideSpeech(){clearTimeout(noticeTimer);speech.hidden=true;root.dataset.notice='false'}
+function hideSpeech(){clearTimeout(noticeTimer);speech.textContent='';root.dataset.notice='false'}
 function say(message,kind='info',duration=8500){
  if(root.hidden)return;clearTimeout(noticeTimer);
- if(opened){if(kind==='error')launcher.dataset.alert='true';return}
- speech.textContent=message;speech.hidden=false;root.dataset.notice='true';
- if(kind==='error')launcher.dataset.alert='true';
+ if(kind==='error')setAlert(true);
+ if(!opened)speech.textContent=message;
  noticeTimer=setTimeout(hideSpeech,duration);
 }
+function setAlert(active){
+ launcher.dataset.alert=String(active);
+ launcher.setAttribute('aria-label',active?t('BİRBot — kontrol edilmesi gereken alanlar var','BİRBot — items need attention'):t('BİRBot — yardım aç','BİRBot — open help'));
+}
 function clearHighlight(){clearTimeout(highlightTimer);if(highlight)highlight.classList.remove('bk-bot-target');highlight=null}
-function reset(){setOpen(false);hideSpeech();clearHighlight();lastNotice=null;launcher.dataset.alert='false';view='home';stepIndex=0;contextKey='';owner='';greeted=false;root.hidden=true;if(root.parentElement!==document.body)document.body.append(root)}
+function reset(){setOpen(false);hideSpeech();clearHighlight();lastNotice=null;setAlert(false);view='home';stepIndex=0;contextKey='';owner='';greeted=false;root.hidden=true;if(root.parentElement!==document.body)document.body.append(root)}
 function schedule(){if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;sync()})}
 function sync(){
  const id=activeUser(),c=context(),p=read();
  if(!id){if(owner||!root.hidden)reset();return}
- if(id!==owner){owner=id;contextKey='';greeted=false;lastNotice=null;launcher.dataset.alert='false';view='home';stepIndex=0}
+ if(id!==owner){owner=id;contextKey='';greeted=false;lastNotice=null;setAlert(false);view='home';stepIndex=0}
  const dock=$b('#drawerRoot .drawer'),dh=dock?.querySelector('.drawer-head');
  const hidden=!p.enabled||c.page==='vault'||c.drawerType==='vault'||document.documentElement.dataset.bkMobileMenu==='open'||!!$b('dialog[open],#bkGuide')||!$b('#panelBoot')?.classList.contains('hidden');
  if(hidden){setOpen(false);hideSpeech();root.hidden=true;return}
@@ -53,8 +56,8 @@ function sync(){
  else{if(root.parentElement!==document.body)document.body.append(root);root.classList.remove('bk-bot-drawer')}
  root.hidden=false;root.dataset.motion=p.motion?'on':'off';headCopy.lastElementChild.textContent=t('Dış Ticaret Asistanı','Foreign Trade Assistant');
  const k=[c.page,c.drawerType,c.hasDraft,c.purpose,c.docTab,c.crmTab,c.quotesTab].join('|');
- if(k!==contextKey){contextKey=k;view='home';stepIndex=0;lastNotice=null;launcher.dataset.alert='false';clearHighlight();if(opened)draw()}
- if(!greeted){greeted=true;if(p.alerts&&c.page==='home')say(t('Merhaba! Yardım gerekirse buradayım.','Hello! I am here if you need help.'),'info',6500)}
+ if(k!==contextKey){contextKey=k;view='home';stepIndex=0;lastNotice=null;setAlert(false);clearHighlight();if(opened)draw()}
+ if(!greeted)greeted=true;
 }
 const allowedControl=el=>!!el&&!el.disabled&&!el.readOnly&&!['hidden','password','file','button','submit','reset','image'].includes(el.type);
 function fieldLabel(el){
@@ -130,7 +133,7 @@ function draw(){
   const result=scan();sectionTitle(t('Alan kontrolü','Field review'));
   if(result.review)body.append(make('p','bk-bot-note',t('Proforma hazırlık kontrolü: bazı alanlar taslak kaydetmek için zorunlu olmayabilir.','Quotation readiness review: some fields may not be mandatory for saving a draft.')));
   if(!result.scope)body.append(make('p','',t('Önce düzenlenebilir bir kayıt veya evrak açın.','First open an editable record or document.')));
-  else if(!result.issues.length){launcher.dataset.alert='false';body.append(make('p','',t('Bu kontrolde eksik veya geçersiz alan bulunmadı. Son kayıt ve çıktı kontrolleri ayrıca yapılır.','No missing or invalid fields found in this check. Final save and export checks still apply.')))}
+  else if(!result.issues.length){setAlert(false);body.append(make('p','',t('Bu kontrolde eksik veya geçersiz alan bulunmadı. Son kayıt ve çıktı kontrolleri ayrıca yapılır.','No missing or invalid fields found in this check. Final save and export checks still apply.')))}
   else{body.append(make('p','',result.issues.length+' '+t('kontrol edilmesi gereken alan bulundu.','fields need review.')));const list=make('div','bk-bot-list');for(const issue of result.issues)list.append(menuRow(issue.message,()=>openIssue(issue)));body.append(list)}
   body.append(button(t('Tekrar kontrol et','Check again'),draw),button(t('Yardım menüsüne dön','Back to help menu'),back));
  }else if(view==='problem'){
@@ -144,7 +147,7 @@ function draw(){
 function validation(issues){
  if(!read().alerts||root.hidden||!issues?.length)return;
  lastNotice={kind:'error',message:t('Bazı alanlar eksik veya geçersiz. Kontrol ederek düzeltebilirsiniz.','Some fields are missing or invalid. Review and correct them.')};
- view='issues';launcher.dataset.alert='true';if(opened)draw();else say(issues.length+' '+t('alanı kontrol etmelisiniz. Bana tıklayın.','fields need review. Click me.'),'error',11000);
+ view='issues';setAlert(true);if(opened)draw();else say(issues.length+' '+t('alanı kontrol etmelisiniz. Bana tıklayın.','fields need review. Click me.'),'error',11000);
 }
 function toastNotice(message){
  if(root.hidden||!read().alerts)return;const s=String(message||'');let text='';
@@ -152,12 +155,15 @@ function toastNotice(message){
  else if(/bağlantı hatası|bağlantı kurulamadı|failed to fetch|network error|network request|load failed/i.test(s))text=t('Bağlantıyı kontrol edin; sonra Verileri yenile ile kayıtları yeniden yükleyin.','Check the connection, then reload records using Refresh data.');
  else if(/yetkiniz yok|yetkiniz kaldırıldı|izin verilmiyor|permission denied|not authorized|access denied/i.test(s))text=t('Bu işlem için erişim yetkinizi yöneticinizle kontrol edin.','Check your access permission with your administrator.');
  else if(/geçerli e-posta|valid email|önce bir liman|add a port|zorunlu alan|mandatory field|firma ve referans|company and reference|miktarını kontrol|container quantity|girilmel[iı]|must be positive|alanları tamamla|complete.*fields/i.test(s))text=t('İşlemi tamamlamak için gerekli bilgileri kontrol edin.','Review the required information to complete the action.');
- if(!text)return;lastNotice={kind:'error',message:text};view='problem';launcher.dataset.alert='true';if(opened)draw();else say(text,'error',10000);
+ if(!text)return;lastNotice={kind:'error',message:text};view='problem';setAlert(true);if(opened)draw();else say(text,'error',10000);
 }
 document.addEventListener('invalid',e=>{const el=e.target;if(!allowedControl(el)||!el.closest('#drawerRoot #editForm,#content')||context().page==='vault'||!read().alerts||root.hidden)return;const r=scan();validation(r.issues.length?r.issues:[{el,message:nativeMessage(el)}])},true);
-document.addEventListener('input',e=>{if(opened&&view==='issues'&&e.target.closest('#content,#drawerRoot')){clearTimeout(scanTimer);scanTimer=setTimeout(draw,250)}});
+document.addEventListener('input',e=>{
+ if(view!=='issues'||!e.target.closest('#content,#drawerRoot'))return;
+ clearTimeout(scanTimer);scanTimer=setTimeout(()=>{const result=scan();if(result.scope&&!result.issues.length)setAlert(false);if(opened)draw()},250);
+});
 document.addEventListener('change',e=>{
- const k=e.target.dataset.botPref;if(!['enabled','motion','alerts'].includes(k))return;const p=read();p[k]=e.target.checked;if(!write(p)){e.target.checked=!e.target.checked;toast(t('Tercih kaydedilemedi.','Preference could not be saved.'));return}if(k==='alerts'&&!p.alerts){hideSpeech();lastNotice=null;launcher.dataset.alert='false'}sync();
+ const k=e.target.dataset.botPref;if(!['enabled','motion','alerts'].includes(k))return;const p=read();p[k]=e.target.checked;if(!write(p)){e.target.checked=!e.target.checked;toast(t('Tercih kaydedilemedi.','Preference could not be saved.'));return}if(k==='alerts'&&!p.alerts){hideSpeech();lastNotice=null;setAlert(false)}sync();
 });
 document.addEventListener('click',e=>{if(e.target.closest('[data-bot-reset]')){if(write(defaults())){render();sync()}else toast(t('Tercih kaydedilemedi.','Preference could not be saved.'))}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&opened&&!$b('dialog[open]')){e.preventDefault();e.stopImmediatePropagation();setOpen(false);launcher.focus()}},true);
