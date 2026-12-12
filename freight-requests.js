@@ -103,8 +103,8 @@ function compose(seed={}){
  }
  contactTools.append(B(t('Görünenleri seç','Select visible'),()=>{for(const g of visibleGroups()){if(chosen.size>=MAX_BATCH)break;if(!chosen.has(g.key))chosen.set(g.key,g.addresses[addressIndex.get(g.key)||0])}choiceChanged()}),B(t('Seçimi temizle','Clear selection'),()=>{chosen.clear();choiceChanged()}));
  search.addEventListener('input',paintRecipients);contact.append(E('h3',t('Forwarder firmaları','Forwarders')),search,contactTools,summary,recipientList,note(t('Her firmaya ayrı e-posta hazırlanır. Bir firmadan yalnızca bir adres seçilir.','A separate email is prepared for each company. Choose one address per company.')));
- const originValues=distinct(['Mersin','Ambarlı','Yarımca','Derince','Gemlik','İzmir','Aliağa','İskenderun',...list('documents').map(x=>x.loadingPort),...list('orders').map(x=>x.loadingPort),seed.origin]);
- const origin=inp(factory),incoterm=sel([blank(),...terms.map(x=>[x,x])],seed.incoterm||''),departure=sel([['',t('Forwarder önersin','Forwarder to propose')],...originValues.map(x=>[x,x])],seed.departurePort||seed.origin||''),delivery=inp(seed.deliveryAddress||''),handover=inp(seed.handover||factory);
+ const originValues=distinct(['Mersin','Ambarlı','Yarımca','Derince','Gemlik','İzmir','Aliağa','İskenderun',...list('documents').map(x=>x.loadingPort),...list('orders').map(x=>x.loadingPort),seed.departurePort,...(seed.origin&&!key(seed.origin).includes('kahramankazan')?[seed.origin]:[])]);
+ const origin=inp(factory),incoterm=sel([blank(),...terms.map(x=>[x,x])],seed.incoterm||''),departure=sel([['',t('Forwarder önersin','Forwarder to propose')],...originValues.map(x=>[x,x])],seed.departurePort||(seed.origin&&!key(seed.origin).includes('kahramankazan')?seed.origin:'')),delivery=inp(seed.deliveryAddress||''),handover=inp(seed.handover||factory);
  origin.maxLength=150;delivery.maxLength=300;handover.maxLength=300;
  const country=sel([blank(),...countries.map(x=>[x,countryDisplay(x)])],initialCountry);
  const port=sel([blank()],'');
@@ -226,7 +226,7 @@ async function detail(id){
 function parseReply(text){
  const result={},warn=[],lines=s(text).split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  const take=(field,re)=>{const v=lines.map(l=>l.match(re)?.[1]?.trim()).filter(Boolean);const unique=[...new Set(v)];if(unique.length===1)result[field]=unique[0];else if(unique.length>1)warn.push(field+' · birden fazla değer')};
- take('line',/^(?:hat|shipping line|carrier|line)\s*[:=–-]\s*(.+)$/i);
+ take('line',/^(?:hat|armatör|shipping line|carrier|line)\s*[:=–-]\s*(.+)$/i);
  take('tt',/^(?:tt|transit time|transit süre(?:si)?)\s*[:=–-]\s*(.+)$/i);
  take('ft',/^(?:ft|free time|serbest süre)\s*[:=–-]\s*(.+)$/i);
  take('demurrage',/^(?:demurrage(?: free time)?|demurrage serbest süresi)\s*[:=–-]\s*(.+)$/i);
@@ -235,7 +235,7 @@ function parseReply(text){
  take('eta',/^eta\s*[:=–-]\s*(\d{4}-\d{2}-\d{2})$/i);
  take('cutoff',/^(?:cut[ -]?off)\s*[:=–-]\s*(\d{4}-\d{2}-\d{2})$/i);
  take('freeUntil',/^(?:rds|ardiyesiz tarih|free until)\s*[:=–-]\s*(\d{4}-\d{2}-\d{2})$/i);
- take('validUntil',/^(?:valid until|geçerlilik|validity)\s*[:=–-]\s*(\d{4}-\d{2}-\d{2})$/i);
+ take('validUntil',/^(?:valid until|geçerlilik(?: tarihi)?|(?:quotation )?validity|teklif geçerliliği)\s*[:=–-]\s*(\d{4}-\d{2}-\d{2})$/i);
  const candidates=lines.filter(l=>/^(?:navlun|freight(?: rate| cost)?|fiyat|price|rate|total(?: freight(?: cost)?)?|toplam(?: taşıma maliyeti)?)\s*[:=–-]/i.test(l)&&/\bUSD\b|US\$/i.test(l));
  if(candidates.length===1){const l=candidates[0];const m=l.match(/(?:\bUSD\s*|US\$\s*)(\d[\d., ]*)|(\d[\d., ]*)\s*(?:USD\b|US\$)/i);const raw=s(m?.[1]||m?.[2]);if(/^\d+(?:[.,]\d{1,2})?$/.test(raw)){const n=Number(raw.replace(',','.'));if(Number.isFinite(n)&&n>0)result.price=String(n)}else if(raw)warn.push('Fiyat yazımı belirsiz: '+raw);
  if(/\b(?:per container|per cntr|per ctr|konteyner başına|birim)\b|\/\s*(?:container|cntr|ctr|40\s*(?:hc|hq|dc)|20\s*dc)/i.test(l))result.basis='unit';
@@ -249,7 +249,8 @@ function quotePayload(r,v){
  if(p.schemaVersion===2&&v.basis!=='total')throw Error('Tüm sevkiyat için toplam USD fiyatı gerekli.');
  const total=Math.round((v.basis==='unit'?amount*count:amount)*100)/100;
  if(!Number.isFinite(total)||total<=0)throw Error('Toplam tutar geçersiz.');
- return {id:r.id,requestId:r.id,company:p.company,country:p.country,port:p.port,origin:p.origin,incoterm:p.incoterm||'',departurePort:p.departurePort||'',deliveryAddress:p.deliveryAddress||'',handover:p.handover||'',packaging:p.packaging||'',packagingOther:p.packagingOther||'',cargo:p.cargo||'',cargoConditions:p.cargoConditions||'',loading:p.loading||'',size:p.equipment,containerCount:count,line:s(v.line),price:total,currency:'USD',priceBasis:'total',quotedPrice:amount,quotedBasis:v.basis,tt:s(v.tt),ft:s(v.ft)||[v.demurrage?'Demurrage: '+s(v.demurrage):'',v.detention?'Detention: '+s(v.detention):''].filter(Boolean).join(' / '),demurrage:s(v.demurrage),detention:s(v.detention),etd:v.etd||'',eta:v.eta||'',cutoff:v.cutoff||'',freeUntil:v.freeUntil||'',date:v.date,validUntil:v.validUntil||'',chargeNotes:s(v.notes)}
+ if(v.etd&&v.eta&&v.eta<v.etd)throw Error('ETA, ETD tarihinden önce olamaz.');
+ return {id:r.id,requestId:r.id,company:p.company,country:p.country,port:p.port,origin:p.origin,incoterm:p.incoterm||'',departurePort:p.departurePort||'',deliveryAddress:p.deliveryAddress||'',handover:p.handover||'',packaging:p.packaging||'',packagingOther:p.packagingOther||'',cargo:p.cargo||'',cargoConditions:p.cargoConditions||'',loading:p.loading||'',loadingOther:p.loadingOther||'',size:p.equipment,containerCount:count,line:s(v.line),price:total,currency:'USD',priceBasis:'total',quotedPrice:amount,quotedBasis:v.basis,tt:s(v.tt),ft:s(v.ft)||[v.demurrage?'Demurrage: '+s(v.demurrage):'',v.detention?'Detention: '+s(v.detention):''].filter(Boolean).join(' / '),demurrage:s(v.demurrage),detention:s(v.detention),etd:v.etd||'',eta:v.eta||'',cutoff:v.cutoff||'',freeUntil:v.freeUntil||'',date:v.date,validUntil:v.validUntil||'',chargeNotes:s(v.notes)}
 }
 function reply(r){
  if(!alive())return;const token=++generation,p=r.payload,raw=ta('',6),price=inp('','number'),basis=sel(p.schemaVersion===2?[['total',t('Tüm sevkiyat toplamı USD','Total shipment USD')]]:[blank(),['unit',t('Konteyner başına USD','USD per container')],['total',t('Tüm sevkiyat toplamı USD','Total shipment USD')]],p.schemaVersion===2?'total':''),line=inp(),tt=inp(),ft=inp(),demurrage=inp(),detention=inp(),etd=inp('','date'),eta=inp('','date'),cutoff=inp('','date'),freeUntil=inp('','date'),date=inp(localDate(),'date'),validUntil=inp('','date'),notes=ta('',2),info=note('');
