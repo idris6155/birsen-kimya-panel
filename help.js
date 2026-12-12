@@ -9,9 +9,9 @@ const step=(title,body,target='',example='',section='')=>({title,body,target,exa
 const guide=(title,intro,steps,check,finish)=>({title,intro,steps,check,finish});
 const pageGuides={
 home:guide('Genel Bakış','İşe nereden başlayacağını ve güncel operasyonu tek ekranda gör.',[
- step('Özet kartları kontrol et','Yoldaki siparişler, yaklaşan varışlar ve stok uyarıları çalışma alanlarının altında gösterilir. Tahmini tarihler gerçek teslim kanıtı değildir.','.bk-home-status'),
- step('Yeni satışa başla','Önce CRM’de müşteri kartı aç. Ürün Kataloğunda ürün bilgilerini doğrula; ardından Evrak Hazırlama ile teklif ve sipariş dosyasını oluştur.','.module-grid'),
- step('Operasyonu takip et','Lojistik Kontrol’de sevkiyat ve belge durumlarını, Navlun Teklifleri’nde taşıma seçeneklerini, Etiket Stok’ta üretim öncesi ihtiyacı izle.','.module-grid'),
+ step('Özet kartları kontrol et','Yoldaki siparişler, yaklaşan varışlar ve stok uyarıları operasyon özetinde gösterilir. Tahmini tarihler gerçek teslim kanıtı değildir.','.bk-home-status'),
+ step('Yeni satışa başla','Önce CRM’de müşteri kartı aç. Ürün Kataloğunda ürün bilgilerini doğrula; ardından Evrak Hazırlama ile teklif ve sipariş dosyasını oluştur.','#nav'),
+ step('Operasyonu takip et','Lojistik Kontrol’de sevkiyat ve belge durumlarını, Navlun Teklifleri’nde taşıma seçeneklerini, Etiket Stok’ta üretim öncesi ihtiyacı izle.','#nav'),
  step('Son siparişleri incele','Yoldaki veya yaklaşan varış kartından lojistik ekranını aç; sipariş satırına tıklayarak güncelle.','.bk-home-status')
 ],['Bugünkü takipleri ve uyarıları kontrol et.','Gerçek teslim durumunu taşıyıcıdan teyit et.'],'Bu ekran izleme içindir. Yeni kayıtları ilgili modülden oluştur.'),
 orders:guide('Lojistik Kontrol','Siparişin üretimden sevkiyata ve evrak teslimine kadar tüm durumunu tek kayıtta takip et.',[
@@ -62,7 +62,7 @@ documents:guide('Evrak Hazırlama','Bir sipariş kaydından ticari ve sağlık e
  step('6 · Sağlık sertifikası evrakları','Taahhütname tarihi, GTİP, menşe, gümrük ve parti bilgilerini doğrula. Ek-4, Ek-5, Ek-2, ön izin ve ürün garanti belgelerini hazırla.','.bk-health-customer','','health')
 ],['Kaydet ile ortak veri tabanına yaz; tamamlanan siparişleri geçmişe taşı.','Banka, GTİP, fiyat, miktar, reçete ve parti bilgilerini teyit et.','Kurum onayı ve yetkili imzası otomatik oluşturulmaz.'],'Sonuç: aynı kayıttan ticari belgeler, yükleme ve sağlık başvuru dosyaları.'),
 shortcuts:guide('Kısayollar','Sık kullanılan sistemleri tek yerden aç.',[
- step('İç modüllere git','Üst kartlardan lojistik, navlun, etiket, CRM, evrak veya ürün ekranına geç.','.module-grid'),
+ step('İç modüllere git','Üst kartlardan lojistik, navlun, etiket, CRM, evrak veya ürün ekranına geç.','#nav'),
  step('Yeni bağlantı kaydet','Yeni kısayol ile açıklayıcı ad, güvenli HTTPS adresi ve kategori ekle.','[data-bk="new-shortcut"]','Örnek: Taşıyıcı Takip · https://example.com'),
  step('Bağlantıyı aç veya düzenle','Kaydedilen bağlantıdaki Aç düğmesini kullan. Adres değişmişse düzenle ve kaydet.','#content .setting')
 ],['Parola veya oturum anahtarı içeren bağlantıları ekleme.','Adresin doğru siteye ait olduğunu kontrol et.'],'Sonuç: ortak kullanıma açık, düzenli bağlantı rehberi.'),
