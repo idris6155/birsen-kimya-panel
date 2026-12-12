@@ -1703,5 +1703,25 @@ function openCalculator(sale=false){
  }
  el.showModal();el.querySelector('input')?.focus();
 }
-window.BK={paintDocumentIssues,documentHTML,healthDocumentHTML,previewHTML,showDocPreview,closeDocPreview,autoSaveProforma,reservationPreview,reservationPanel,documentLanguageFor,proformaAmounts,packingModeOf,isBulk,packageDescription,calculateExpression,reviewPriceScope,countryPrice,countryHasProduct,docModeControl,requestDocExit,sellerProfileFor,accountFor,fillBank,countryRule,availableTypes,warningsForDoc,localizeModel,initSeller,helpContext:()=>({page,drawerType:drawer?.type||null,hasDraft:!!docDraft,purpose:docDraft?.purpose||'order',docTab,crmTab,quotesTab}),outputCellFmt,goDocTab,startPageGuide,itemsEditorV33,packagingFor,productForItem,matchPackaging,requiredStage,pageGuideSteps,helpPage,maybeGuide,startGuide,healthModel,makeHealthDocx,healthModelToBook,warrantyModel,healthData,warrantyFor,healthPrint,openExample,crmPage,productsPage,shortcutsPage,documentsPage,normalizeRecord,beforeNavigate,canRefresh,clear,usdDisplay:v=>numeric(v)===null?text(v):amt(numeric(v),'USD'),calcDoc,docModel,makeDocBook,makeDocSheet,amountWords,dateFromExcel,isoPlus,portsFor,defaultDoc,openDoc,updateTransit};
+// Only navigation metadata is remembered, never editable document contents or passwords.
+function getViewState(){
+ if(page==='crm')return {crmTab,crmQuery};
+ if(page==='products')return {catalogCountry,productQuery};
+ if(page==='documents')return {docHistoryTab,docHistoryCountry,docQuery,docTab,docId:docDraft&&!docDraft.__example&&state.documents.some(d=>d.id===docDraft.id&&!d.deletedAt)?docDraft.id:''};
+ return {};
+}
+function restoreViewState(v){
+ if(!v||!isSales())return false;
+ const val=(k,n=180)=>typeof v[k]==='string'?v[k].slice(0,n):'';
+ if(page==='crm'){if(['customers','opportunities','activities','followups'].includes(v.crmTab))crmTab=v.crmTab;crmQuery=val('crmQuery');}
+ if(page==='products'){catalogCountry=val('catalogCountry');productQuery=val('productQuery');}
+ if(page==='documents'){
+  if(['quotes','active','history'].includes(v.docHistoryTab)||v.docHistoryTab==='trash'&&mayTrashDocs())docHistoryTab=v.docHistoryTab;
+  docHistoryCountry=val('docHistoryCountry');docQuery=val('docQuery');
+  const saved=state.documents.find(d=>d.id===val('docId')&&!d.deletedAt);
+  if(saved){openDoc(saved);if(!saved.archivedAt&&saved.purpose!=='proforma'&&docStepKeys.includes(v.docTab)){docTab=v.docTab;docOpenSections.add(docTab);render()}return true}
+ }
+ return false;
+}
+window.BK={getViewState,restoreViewState,paintDocumentIssues,documentHTML,healthDocumentHTML,previewHTML,showDocPreview,closeDocPreview,autoSaveProforma,reservationPreview,reservationPanel,documentLanguageFor,proformaAmounts,packingModeOf,isBulk,packageDescription,calculateExpression,reviewPriceScope,countryPrice,countryHasProduct,docModeControl,requestDocExit,sellerProfileFor,accountFor,fillBank,countryRule,availableTypes,warningsForDoc,localizeModel,initSeller,helpContext:()=>({page,drawerType:drawer?.type||null,hasDraft:!!docDraft,purpose:docDraft?.purpose||'order',docTab,crmTab,quotesTab}),outputCellFmt,goDocTab,startPageGuide,itemsEditorV33,packagingFor,productForItem,matchPackaging,requiredStage,pageGuideSteps,helpPage,maybeGuide,startGuide,healthModel,makeHealthDocx,healthModelToBook,warrantyModel,healthData,warrantyFor,healthPrint,openExample,crmPage,productsPage,shortcutsPage,documentsPage,normalizeRecord,beforeNavigate,canRefresh,clear,usdDisplay:v=>numeric(v)===null?text(v):amt(numeric(v),'USD'),calcDoc,docModel,makeDocBook,makeDocSheet,amountWords,dateFromExcel,isoPlus,portsFor,defaultDoc,openDoc,updateTransit};
 })();
