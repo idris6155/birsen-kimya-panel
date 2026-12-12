@@ -26,8 +26,13 @@ function sales(data,q,c,global){
  const ds=arr(data.documents).filter(d=>!d.deletedAt&&!d.__example&&(d.purpose==='order'||d.archivedAt&&d.purpose!=='proforma')&&(!c||key(d.country)===c.key)&&(!year||dateOf(d).startsWith(year))).sort((a,b)=>dateOf(b).localeCompare(dateOf(a))||str(b.reference).localeCompare(str(a.reference),'tr'));
  if(!ds.length)return res('Eşleşen kesin sipariş bulunamadı',[(c?.label||'Tüm ülkeler')+' için '+(year||'kayıtlı dönemde')+' kesin sipariş bulunamadı.','Proforma ve lojistik kaydı satış/tonaj olarak sayılmaz.'],[],[],['sales']);
  const qnorm=' '+norm(q)+' ',names=arr(data.products).flatMap(p=>[p.name,...arr(p.aliases)]).filter(n=>norm(n).length>=3&&qnorm.includes(' '+norm(n)+' ')),productKeys=[...new Set(names.map(norm))],filter=productKeys.length>0;
+ const companies=[...new Set([...arr(data.customers).flatMap(p=>[p.company,p.shortName]),...ds.map(d=>d.company)].filter(n=>norm(n).length>=3&&qnorm.includes(' '+norm(n)+' ')))];
+ const allowed=new Set([...names,...companies].flatMap(words));
+ const residual=terms(q,c).filter(x=>!allowed.has(x)&&!['tum','ulkeler','genel','butun','all','countries','satmistik','satmistiklarimiz','sattigimiz','verdik','gonderdik','gondermistik','sevkiyat','satislar','sipariste','siparisler','siparisimiz','siparisimizin','sattigimiz','satisimiz','satisi','sonuncu','miktar','miktari','tutar','tutari','bedel','bedeli','ciro','usd','eur','dolar','para','birimi','tutarini','yilinda','yili','yil','tarih','tarihi','gecmisi','latest','order','last','sales','kadar','ne','satislarimiz','yapmistik','yaptik','satisin','satisinda','gecen','toplamda','urunler','verdigimiz','urunleri','urunlerden','kacincisi','adet','net','olmus','oldu','hangi','satmisiz'].includes(x));
+ if(residual.length)return res('Sorgu kapsamını netleştirin',['Şu ifadeleri bir ürün veya müşteri ile güvenle eşleştiremedim: '+residual.join(', ')+'. Ülke, yıl ve varsa katalogdaki tam ürün/firma adını yazın. Toplamı yanlış yorumlamamak için hesap yapmadım.'],[],[],['sales']);
  const get=d=>{try{return data.calc(d)}catch{return null}};
- const available=filter?ds.filter(d=>arr(get(d)?.rows).some(x=>productKeys.includes(norm(x.name)))):ds;
+ const companyFiltered=companies.length?ds.filter(d=>companies.some(n=>norm(d.company).includes(norm(n)))):ds;
+ const available=filter?companyFiltered.filter(d=>arr(get(d)?.rows).some(x=>productKeys.includes(norm(x.name)))):companyFiltered;
  if(!available.length)return res('Ürün eşleşmesi bulunamadı',['Kayıtlı kesin siparişlerde seçilen ürün bulunamadı.'],[],[],['sales']);
  const chosen=latest?available.filter(d=>dateOf(d)===dateOf(available[0])):available;
  const rows=[],currencies=new Map();let net=0,unknown=0,known=0;
@@ -39,6 +44,7 @@ function sales(data,q,c,global){
   rows.push(rec('documents',d,[d.reference,d.company].filter(Boolean).join(' · '),details.join(' | ')))
  }
  const ps=[(c?.label||'Tüm ülkeler')+' · '+(year||'Tüm kayıtlı dönem')+' · '+(latest?'En güncel belge tarihindeki kayıtlar':chosen.length+' kesin sipariş'),known?'Hesaplanabilen net miktar: '+fmt(net/1000)+' ton ('+fmt(net)+' kg).':'Net miktar hesaplanamıyor.',unknown?unknown+' kayıtta miktar eksik; kapsam tam değil.':'Seçili kayıtların ürün miktarları hesaplandı.'];
+ if(companies.length)ps.push('Müşteri filtresi: '+companies.join(', ')+'.');
  if(filter)ps.push('Ürün filtresi: '+names.join(', ')+'. Ürün bedeli navlun ve diğer ek bedeller hariçtir.');
  for(const [cur,g] of currencies)ps.push('Kayıtlı satış bedeli: '+fmt(g.total)+' '+cur+' ('+g.count+'/'+chosen.length+' hesaplanabilir kayıt).');
  if(!currencies.size)ps.push('Hesaplanabilir satış tutarı yok.');
@@ -63,6 +69,13 @@ function directory(data,q,c,website){
  if(!website&&!c)for(const r of arr(data.contacts))if(ts.length&&match(r))rows.push(rec('contacts',r,r.company,[r.name,r.email].filter(Boolean).join(' · ')));
  return res(rows.length?'Kayıtlı firma ve bağlantılar':'Kayıtlı firma / site eşleşmesi bulunamadı',[rows.length?'Kaynak: yetkili olduğunuz CRM ve kayıtlı firma bağlantıları. Site kayıtlı bilgidir; güncelliğini doğrulayın.':'Kayıtlı firma veya site bulunamadı; bilinmeyen adres üretmiyorum.',data.sales?'İnternet araması yapılmadı. Yeni firma araştırması için rehber ve resmi kaynakları kullanın.':'CRM kayıtları yönetici/editör yetkisi gerektirir.'],rows.slice(0,30),[],[...new Set(['research',...lookup(q),'sources'])].slice(0,5))
 }
+function recordSearch(data,q,c){
+ const ts=terms(q,c).filter(x=>!['referans','numarasi','numara','no','dosya','dosyasi','gecmis','gecmisi','eski','kayitlari','kayitlarini','kaydini','ac','ara','bul','siparisi','belge','belgesi','nasil','nerede','proforma','fatura','lojistik'].includes(x));
+ if(!ts.length&&!c)return null;const rows=[],match=(r,text)=> (!c||key(r.country)===c.key)&&(!ts.length||all(text,ts));
+ if(data.sales)for(const d of arr(data.documents).filter(x=>!x.deletedAt&&!x.__example).sort((a,b)=>dateOf(b).localeCompare(dateOf(a))))if(match(d,[d.reference,d.company,d.country,d.archiveOrderNo,...arr(d.items).map(i=>i.name)].filter(Boolean).join(' ')))rows.push(rec('documents',d,[d.reference,d.company].filter(Boolean).join(' · '),[d.country,dateOf(d),d.purpose==='proforma'?'Proforma / taslak':d.archivedAt?'Arşiv':'Kesin sipariş'].filter(Boolean).join(' | ')));
+ for(const o of arr(data.orders).sort((a,b)=>str(b.loading||b.eta).localeCompare(str(a.loading||a.eta))))if(match(o,[o.company,o.no,o.booking,o.country,o.port,o.line,o.forwarder].filter(Boolean).join(' ')))rows.push(rec('orders',o,[o.company,o.no].filter(Boolean).join(' · '),[o.country,o.port,o.loading?'Yükleme '+o.loading:'',o.eta?'ETA '+o.eta:'',o.booking?'Booking '+o.booking:'',o.forwarder].filter(Boolean).join(' | ')));
+ return rows.length?res('Eşleşen sipariş ve evrak kayıtları',['Kaynak: kayıtlı evrak dosyaları ve lojistik listesi. Proformalar ayrı etiketlenir; aynı siparişin lojistik ve evrak kaydı ayrı sonuç olabilir.'],rows.slice(0,30),[],['sales','order-form']):null
+}
 function search(q,data){
  q=str(q).trim().slice(0,300);if(!q)return res('Ne öğrenmek istiyorsunuz?',['Dış ticaret terimi, ürün içeriği, ülke veya geçmiş sipariş sorabilirsiniz.'],[],[],['nigeria','order-form','bl','health','sales']);
  const cs=countryHits(data,q),c=cs[0],global=has(q,/\b(tum ulkeler|genel toplam|butun ulkeler|all countries)\b/),ids=lookup(q);
@@ -72,8 +85,9 @@ function search(q,data){
  if(has(q,/\b(site|sitesi|web|link|internet adresi)\b/)){const ts=terms(q,c),ls=(articles().find(a=>a.id==='sources')?.links||[]).filter(([name,url])=>all(name+' '+url,ts));if(ls.length)return res('Resmi kaynaklar',['Kurumun güncel resmi sayfasını açabilirsiniz.'],[],ls,['sources']);return directory(data,q,c,true)}
  if(has(q,/\b(musteri|musteriler|firma bul|firmalar|tedarikci|distributor|ithalatci|nasil bul|nasil bulabilirim|email|eposta|telefon|iletisim)\b/)&&!has(q,/\b(nedir|evrak|evraklari|belge|sertifika|siparis formu)\b/))return directory(data,q,c,false);
  if(c&&has(q,/\b(evrak|evraklari|belge|belgeleri|ihracat|sertifika|sertifikasi)\b/)){if(c.key==='nijerya')return res('Nijerya ihracat rehberi',['Aşağıdaki ülke rehberi ve ilgili belgeleri açın.'],[],[],['nigeria',...ids.filter(x=>x!=='nigeria')].slice(0,5));return res(c.label+' · ihracat hazırlığı',['Ülkeye özel doğrulanmış rehber henüz eklenmedi. Genel akışı kullanın; ithalat şartlarını resmi kurum ve alıcı ile teyit edin.'],[],[],['order-form','health','packing','research'])}
+ const direct=recordSearch(data,q,c);if(direct&&has(q,/\b(referans|dosya|siparisi|kaydi|kaydini|kayit|nerede|bul|ara|ac)\b/))return direct;
  if(ids.length)return res('Bilgi kütüphanesi',['Sorunuzla eşleşen rehberler.'],[],[],ids);
- const p=product(data,q,c);if(p.records.length)return p;const d=directory(data,q,c,false);if(d.records.length&&terms(q,c).length)return d;
+ if(direct)return direct;const p=product(data,q,c);if(p.records.length)return p;const d=directory(data,q,c,false);if(d.records.length&&terms(q,c).length)return d;
  return res('Doğrulanmış cevap bulunamadı',['Mevcut rehber ve kayıtlarla eşleşmedi. Daha açık ürün, firma, ülke veya belge adı yazın. BİRBot serbest metin üreten bir yapay zekâ değildir; bilgi uydurmaz.'],[],[],['research','sources'])
 }
 window.BKBirKnowledge={search,lookup,norm,safeUrl};
