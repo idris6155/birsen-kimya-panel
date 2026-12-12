@@ -202,7 +202,7 @@ function auditView(){
  body.append(button(t('Yardım menüsüne dön','Back'),back))
 }
 function draw(){
- if(!opened)return;body.replaceChildren();const c=context(),g=guideFor();
+ if(!opened)return;stopVoice();body.replaceChildren();const c=context(),g=guideFor();
  if(view==='home'){
   body.append(make('p','',''+(g?.intro||t('Hangi işlemde yardımcı olayım?','How can I help?'))));
   if(window.BKFeedback){const feedback=make('div','bk-bot-feedback-actions');feedback.append(button(t('Sorun bildir / Öneri gönder','Report an issue / Suggestion'),()=>openFeedback('new'),'btn primary'),button(t('Bildirimlerim','My reports'),()=>openFeedback('list'),'btn'));body.append(feedback)}
