@@ -14,11 +14,11 @@
  const labels={home:['Özet','Home'],orders:['Lojistik','Logistics'],documents:['Evraklar','Docs'],crm:['CRM','CRM'],quotes:['Navlun','Freight'],labels:['Stok','Stock']};
  const sidebarTitle=make('h3','bk-mobile-tools-title');tools.append(sidebarTitle);
  // Move the actual existing controls, never duplicate IDs or event listeners.
- const movable=['.bk-calc-button','.bk-ui-language','.bk-page-help','.bk-header-logout','.bk-header-preferences'].map(sel=>{
+ const movable=['.bk-ui-language','.bk-page-help','.bk-header-logout'].map(sel=>{
   const el=header.querySelector(sel);if(!el)return null;const marker=document.createComment('mobile-control-home');el.parentNode.insertBefore(marker,el);return{el,marker};
  }).filter(Boolean);
  const actionToggle=button('btn bk-mobile-actions-toggle');actionToggle.dataset.mobileActions='true';actionToggle.setAttribute('aria-controls','bkMobileActionPanel');actionToggle.innerHTML=svg('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12h8m-4-4v8"/>');const actionLabel=make('span','bk-mobile-tool-label');actionToggle.append(actionLabel);global.append(actionToggle);
- const shortLabels=[['.bk-global-search','Ara','Search'],['.bk-global-bell','Bildirim','Alerts'],['[data-action="refresh"]','Yenile','Refresh']].map(([sel,tr,en])=>{
+ const shortLabels=[['.bk-global-search','Ara','Search'],['.bk-global-bell','Bildirim','Alerts'],['[data-action="refresh"]','Veri yenile','Refresh data']].map(([sel,tr,en])=>{
   const el=global.querySelector(sel);if(!el)return null;const label=make('span','bk-mobile-tool-label');el.append(label);return{label,tr,en};
  }).filter(Boolean);
  function refreshLabels(){
