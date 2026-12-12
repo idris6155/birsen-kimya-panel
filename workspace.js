@@ -743,7 +743,7 @@ function directArtwork(d,models,key){
  if(!session||!isSales()||docDraft!==d)return null;
  return models.map(m=>{const enabled=artworkEnabled(d,key==='all'?m.kind:key);return applyOutputArtwork(d,[m],{logo:enabled,gmp:enabled,stamp:enabled})[0]});
 }
-function exportControls(d,k,key=k,container=false){return `<div class="bk-export-controls">${documentLanguageSelect(d,k)}${action(container?'doc-container-preview':'doc-preview',ui('Önizle','Preview'),'',container?key.slice(3):k)}${action(container?'doc-container-xlsx':'doc-xlsx','Excel','primary',container?key.slice(3):k)}${action(container?'doc-container-pdf':'doc-pdf','PDF','',container?key.slice(3):k)}${artworkToggle(d,key)}${piNameControl(d,k)}</div>`}
+function exportControls(d,k,key=k,container=false){return `<div class="bk-export-controls" role="group" aria-label="${esc(ui('Evrak çıktı seçenekleri','Document export options'))}">${documentLanguageSelect(d,k)}${action(container?'doc-container-preview':'doc-preview',ui('Önizle','Preview'),'',container?key.slice(3):k)}${action(container?'doc-container-xlsx':'doc-xlsx','Excel','primary',container?key.slice(3):k)}${action(container?'doc-container-pdf':'doc-pdf','PDF','',container?key.slice(3):k)}${artworkToggle(d,key)}${piNameControl(d,k)}</div>`}
 function documentLanguageSelect(d,k){const l=documentLanguageFor(d,k);return `<select class="bk-doc-lang" data-doc-language="${esc(k)}" aria-label="${esc(ui('Belge dili','Document language'))}"><option value="en"${l==='en'?' selected':''}>English</option><option value="tr"${l==='tr'?' selected':''}>Türkçe</option></select>`}
 function proformaAmounts(c){
  if(c.total===null||c.total<0||!c.rows.length||c.rows.some(x=>x.qty===null||x.qty<=0||x.amount===null||x.amount<0))return c.rows.map(x=>x.amount);
@@ -940,7 +940,7 @@ function nigeriaName(d,m,ext){
 function piNameControl(d,k){
  if(k!=='pi'||!nigeriaFileNaming(d))return '';
  const v=nigeriaPiVariants.get(d)||'';
- return '<label class="bk-pi-name-control"><small>'+esc(ui('Dosya adı eki','Filename suffix'))+'</small><select data-bk-pi-name aria-label="'+esc(ui('Yalnızca dosya adı eki; belge içeriği değişmez','Filename suffix only; document content is unchanged'))+'">'+[['','Standart'],['FORM M','FORM M'],['100%','100%']].map(([key,label])=>'<option value="'+esc(key)+'"'+(v===key?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>';
+ return '<label class="bk-pi-name-control"><span>'+esc(ui('Dosya adı eki','Filename suffix'))+'</span><select data-bk-pi-name aria-label="'+esc(ui('Yalnızca dosya adı eki; belge içeriği değişmez','Filename suffix only; document content is unchanged'))+'">'+[['',ui('Standart','Standard')],['FORM M','FORM M'],['100%','100%']].map(([key,label])=>'<option value="'+esc(key)+'"'+(v===key?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>';
 }
 document.addEventListener('change',e=>{if(e.target.matches?.('[data-bk-pi-name]')&&docDraft&&isSales()){const v=e.target.value;if(['','FORM M','100%'].includes(v)){nigeriaPiVariants.set(docDraft,v);document.querySelectorAll('[data-bk-pi-name]').forEach(x=>x.value=v)}}});
 const fileName=(d,m,ext)=>nigeriaName(d,m,ext)||[d.company,d.country,m.title,m.number,m.date].map(x=>clean(x).replace(/[<>:"/\\|?*\x00-\x1F]/g,'_')).filter(Boolean).join(' - ').slice(0,185)+'.'+ext;
