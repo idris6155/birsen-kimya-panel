@@ -94,3 +94,11 @@
  .bk-pi-name-control select{max-width:100%;min-height:34px}
  @media(max-width:780px){.bk-pi-name-control select{min-height:44px}.bk-record-content-click{min-height:44px}}
 }
+
+/* 3.20.1 — native shipment selectors and optional custom values */
+#bkOpsDialog .bk-mail-choice{display:flex;flex-direction:column;gap:6px;min-width:0;width:100%}
+#bkOpsDialog .bk-mail-choice select{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis;cursor:pointer}
+#bkOpsDialog .bk-mail-choice input[hidden]{display:none!important}
+#bkOpsDialog .bk-feedback-detail>.bk-feedback-field{margin-top:10px}
+#bkOpsDialog .bk-mail-choice select:focus-visible{outline:2px solid #f15a24;outline-offset:1px}
+@media(max-width:780px){#bkOpsDialog .bk-mail-choice select{min-height:46px;font-size:16px}}
