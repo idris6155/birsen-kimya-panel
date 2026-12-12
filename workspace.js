@@ -513,7 +513,16 @@ function paintDocumentIssues(move=false){
  if(move&&targets.length)focusDocumentField(targets[0]);return issues;
 }
 function focusDocumentField(el){if(!el)return;let p=el.parentElement;while(p){if(p.tagName==='DETAILS')p.open=true;p=p.parentElement}el.scrollIntoView({block:'center',inline:'nearest',behavior:'smooth'});try{el.focus({preventScroll:true})}catch{el.focus()}}
-function checkDocumentFields(d,mode){validationOrder=d.id;validationMode=mode;return paintDocumentIssues(true).length===0}
+function assistantIssues(){
+ if(page!=='documents'||!isSales()||!docDraft||drawer||docDraft.archivedAt&&!archiveEditMode)return {issues:[],review:false};
+ const review=docDraft.purpose==='proforma'&&docDraft.status!=='Hazır',mode=docDraft.status==='Hazır'?'ready':'confirm';
+ return {issues:documentFieldIssues(docDraft,mode),review};
+}
+function checkDocumentFields(d,mode){
+ validationOrder=d.id;validationMode=mode;const issues=paintDocumentIssues(true);
+ if(issues.length)try{window.BKBirBot?.validation(issues)}catch{}
+ return issues.length===0;
+}
 document.addEventListener('input',e=>{if(e.target.matches?.('[data-df],[data-di],[data-ci],[data-v37-alloc]')&&validationOrder===docDraft?.id)queueMicrotask(()=>paintDocumentIssues())});
 document.addEventListener('change',e=>{if(e.target.matches?.('[data-df],[data-di],[data-ci],[data-v37-alloc]')&&validationOrder===docDraft?.id)queueMicrotask(()=>paintDocumentIssues())});
 
@@ -1778,5 +1787,5 @@ function restoreViewState(v){
  }
  return false;
 }
-window.BK={openDocumentPrint,closeDocumentPrint,getViewState,restoreViewState,paintDocumentIssues,documentHTML,healthDocumentHTML,previewHTML,showDocPreview,closeDocPreview,autoSaveProforma,reservationPreview,reservationPanel,documentLanguageFor,proformaAmounts,packingModeOf,isBulk,packageDescription,calculateExpression,reviewPriceScope,countryPrice,countryHasProduct,docModeControl,requestDocExit,sellerProfileFor,accountFor,fillBank,countryRule,availableTypes,warningsForDoc,localizeModel,initSeller,helpContext:()=>({page,drawerType:drawer?.type||null,hasDraft:!!docDraft,purpose:docDraft?.purpose||'order',docTab,crmTab,quotesTab}),outputCellFmt,goDocTab,startPageGuide,itemsEditorV33,packagingFor,productForItem,matchPackaging,requiredStage,pageGuideSteps,helpPage,maybeGuide,startGuide,healthModel,makeHealthDocx,healthModelToBook,warrantyModel,healthData,warrantyFor,healthPrint,openExample,crmPage,productsPage,shortcutsPage,documentsPage,normalizeRecord,beforeNavigate,canRefresh,clear,usdDisplay:v=>numeric(v)===null?text(v):amt(numeric(v),'USD'),calcDoc,docModel,makeDocBook,makeDocSheet,amountWords,dateFromExcel,isoPlus,portsFor,defaultDoc,openDoc,updateTransit};
+window.BK={assistantIssues,openDocumentPrint,closeDocumentPrint,getViewState,restoreViewState,paintDocumentIssues,documentHTML,healthDocumentHTML,previewHTML,showDocPreview,closeDocPreview,autoSaveProforma,reservationPreview,reservationPanel,documentLanguageFor,proformaAmounts,packingModeOf,isBulk,packageDescription,calculateExpression,reviewPriceScope,countryPrice,countryHasProduct,docModeControl,requestDocExit,sellerProfileFor,accountFor,fillBank,countryRule,availableTypes,warningsForDoc,localizeModel,initSeller,helpContext:()=>({page,drawerType:drawer?.type||null,hasDraft:!!docDraft,purpose:docDraft?.purpose||'order',docTab,crmTab,quotesTab}),outputCellFmt,goDocTab,startPageGuide,itemsEditorV33,packagingFor,productForItem,matchPackaging,requiredStage,pageGuideSteps,helpPage,maybeGuide,startGuide,healthModel,makeHealthDocx,healthModelToBook,warrantyModel,healthData,warrantyFor,healthPrint,openExample,crmPage,productsPage,shortcutsPage,documentsPage,normalizeRecord,beforeNavigate,canRefresh,clear,usdDisplay:v=>numeric(v)===null?text(v):amt(numeric(v),'USD'),calcDoc,docModel,makeDocBook,makeDocSheet,amountWords,dateFromExcel,isoPlus,portsFor,defaultDoc,openDoc,updateTransit};
 })();
