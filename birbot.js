@@ -12,7 +12,7 @@ const head=make('div','bk-bot-head'),avatar=make('span');avatar.innerHTML=bee;
 const headCopy=make('div');headCopy.append(make('b','','BİRBot'),make('small','',''));
 const closeButton=button('×',()=>setOpen(false),'bk-bot-close');closeButton.setAttribute('aria-label','Kapat / Close');
 head.append(avatar,headCopy,closeButton);const body=make('div','bk-bot-body');panel.append(head,body);
-const speech=button('',()=>{setOpen(true);if(lastNotice){view='problem';draw()}},'bk-bot-speech');speech.hidden=true;speech.setAttribute('aria-live','polite');
+const speech=button('',()=>setOpen(true),'bk-bot-speech');speech.hidden=true;speech.setAttribute('aria-live','polite');
 const launcher=button('',()=>setOpen(!opened),'bk-bot-launch');launcher.innerHTML=bee+'<span>BİRBot</span>';launcher.setAttribute('aria-controls',panel.id);launcher.setAttribute('aria-expanded','false');launcher.setAttribute('aria-label','BİRBot — yardım / help');
 root.append(panel,speech,launcher);document.body.append(root);
 let opened=false,view='home',stepIndex=0,contextKey='',owner='',greeted=false,noticeTimer=0,highlightTimer=0,highlight=null,lastNotice=null,scheduled=false,scanTimer=0;
@@ -97,7 +97,7 @@ function openIssue(issue){
 }
 function guideFor(){
  const c=context(),h=window.BKHelp;
- if(c.drawerType&&h?.drawerGuides?.[c.drawerType])return h.drawerGuides[c.drawerType];
+ if(c.drawerType&&h?.drawerGuides?.[c.drawerType]){const g=h.drawerGuides[c.drawerType];return window.BKI18n?.englishGuide?.(c,g,'all')||g}
  if(c.page==='documents'&&c.hasDraft&&c.purpose==='proforma')return {title:t('Proforma hazırlama','Prepare a quotation'),intro:t('Müşteri, ürün ve fiyat bilgilerini tamamlayın.','Complete the customer, product and price information.'),steps:[{title:t('Müşteri ve belge bilgisi','Customer and document details'),body:t('Firma, ülke, referans ve proforma tarihini kontrol edin.','Check company, country, reference and quotation date.'),target:'[data-df="company"]'},{title:t('Ürün ve fiyat','Product and price'),body:t('Ürün, HS kodu, net kg ve satış fiyatını girin.','Enter product, HS code, net weight and sales price.'),target:'.bk-products'},{title:t('Çıktı ve kayıt','Export and save'),body:t('Bilgileri doğrulayın ve mevcut kaydetme veya Excel/PDF düğmelerini kullanın.','Verify the information and use the existing save or export buttons.'),target:'.bk-v35-quick-output'}]};
  if(c.page==='documents'&&c.hasDraft&&h?.docGuides?.[c.docTab]){const g=h.docGuides[c.docTab];return window.BKI18n?.englishGuide?.(c,g,c.docTab)||g}
  if(c.page==='settings')return {title:t('Ayarlar','Settings'),intro:t('Görünüm, bildirimler, şirket ve BİRBot tercihlerini yönetin.','Manage display, alerts, company and BİRBot preferences.'),steps:[{title:t('Görünüm','Appearance'),body:t('Temayı ve dili seçin.','Choose theme and language.'),target:'#bkSettingsTheme'},{title:t('Bildirimler','Notifications'),body:t('Bildirim türlerini ve hatırlatma sürelerini seçin.','Choose alerts and lead times.'),target:'[data-enhancement="notification-settings"]'},{title:'BİRBot',body:t('Asistanın hareketini veya uyarılarını kapatabilirsiniz.','You can turn off the assistant animation or alerts.'),target:'.bk-bot-settings'}]};
