@@ -1047,6 +1047,17 @@ function modelIntegrity(d,m,containerIndex=null){
  }
  return distinct(issues);
 }
+function assistantAudit(){
+ if(!isSales()||page!=='documents'||!docDraft||drawer)return null;
+ const d=docDraft,c=calcDoc(d),kinds=d.purpose==='proforma'?[['pi','PROFORMA INVOICE']]:availableTypes(d);
+ const results=kinds.map(([k,title])=>{let errors=warningsForDoc(d,k);try{errors=distinct([...errors,...modelIntegrity(d,docModel(d,k))])}catch(e){errors.push(ui('Belge modeli oluşturulamadı: ','Document model failed: ')+e.message)}return {title,errors}});
+ if(d.purpose!=='proforma'){
+  const general=distinct([...integrityIssues(d,'all',c),...c.warnings]);results.push({title:ui('Genel sipariş ve yükleme','General order and loading'),errors:general});
+  const rule=countryRule(d),errors=[];if(rule.formM&&!clean(d.formM))errors.push('Form M numarasını teyit edin.');if(rule.baNumber&&!clean(d.baNumber))errors.push('BA numarasını teyit edin.');if(rule.health){for(const k of ['permit','annex'])errors.push(...healthWarn(d,k));if(!healthRecord())errors.push('Sağlık belgesi şablonu bulunamadı.')}if(rule.formM||rule.baNumber||rule.health)results.push({title:'Ülke kuralları / sağlık başvurusu',errors:distinct(errors)});
+ }
+ const fields=d.archivedAt&&!archiveEditMode?[]:documentFieldIssues(d,d.purpose==='proforma'?'confirm':'ready');
+ return {reference:d.reference||'',company:d.company||'',purpose:d.purpose,net:c.net,gross:c.gross,bags:c.bags,total:c.total,currency:d.currency,results,fields,example:!!d.__example};
+}
 function runDocumentAudit(){
  const d=docDraft;if(!d)return;if(!d.archivedAt){validationOrder=d.id;validationMode='ready';paintDocumentIssues();}const kinds=d.purpose==='proforma'?[['pi','PROFORMA INVOICE']]:availableTypes(d),c=calcDoc(d);
  const results=kinds.map(([k,title])=>{let errors=warningsForDoc(d,k);try{errors=distinct([...errors,...modelIntegrity(d,docModel(d,k))])}catch(e){errors.push(ui('Belge oluşturma hatası: ','Document generation error: ')+e.message)}return {k,title,errors}});
@@ -1886,5 +1897,5 @@ function restoreViewState(v){
  }
  return false;
 }
-window.BK={assistantIssues,openDocumentPrint,closeDocumentPrint,getViewState,restoreViewState,paintDocumentIssues,documentHTML,healthDocumentHTML,previewHTML,showDocPreview,closeDocPreview,autoSaveProforma,reservationPreview,reservationPanel,documentLanguageFor,proformaAmounts,packingModeOf,isBulk,packageDescription,calculateExpression,reviewPriceScope,countryPrice,countryHasProduct,docModeControl,requestDocExit,sellerProfileFor,accountFor,fillBank,countryRule,availableTypes,warningsForDoc,localizeModel,initSeller,helpContext:()=>({page,drawerType:drawer?.type||null,hasDraft:!!docDraft,purpose:docDraft?.purpose||'order',docTab,crmTab,quotesTab}),outputCellFmt,goDocTab,startPageGuide,itemsEditorV33,packagingFor,productForItem,matchPackaging,requiredStage,pageGuideSteps,helpPage,maybeGuide,startGuide,healthModel,makeHealthDocx,healthModelToBook,warrantyModel,healthData,warrantyFor,healthPrint,openExample,crmPage,productsPage,shortcutsPage,documentsPage,normalizeRecord,beforeNavigate,canRefresh,clear,usdDisplay:v=>numeric(v)===null?text(v):amt(numeric(v),'USD'),calcDoc,docModel,makeDocBook,makeDocSheet,amountWords,dateFromExcel,isoPlus,portsFor,defaultDoc,openDoc,updateTransit};
+window.BK={assistantAudit,assistantIssues,openDocumentPrint,closeDocumentPrint,getViewState,restoreViewState,paintDocumentIssues,documentHTML,healthDocumentHTML,previewHTML,showDocPreview,closeDocPreview,autoSaveProforma,reservationPreview,reservationPanel,documentLanguageFor,proformaAmounts,packingModeOf,isBulk,packageDescription,calculateExpression,reviewPriceScope,countryPrice,countryHasProduct,docModeControl,requestDocExit,sellerProfileFor,accountFor,fillBank,countryRule,availableTypes,warningsForDoc,localizeModel,initSeller,helpContext:()=>({page,drawerType:drawer?.type||null,hasDraft:!!docDraft,purpose:docDraft?.purpose||'order',docTab,crmTab,quotesTab}),outputCellFmt,goDocTab,startPageGuide,itemsEditorV33,packagingFor,productForItem,matchPackaging,requiredStage,pageGuideSteps,helpPage,maybeGuide,startGuide,healthModel,makeHealthDocx,healthModelToBook,warrantyModel,healthData,warrantyFor,healthPrint,openExample,crmPage,productsPage,shortcutsPage,documentsPage,normalizeRecord,beforeNavigate,canRefresh,clear,usdDisplay:v=>numeric(v)===null?text(v):amt(numeric(v),'USD'),calcDoc,docModel,makeDocBook,makeDocSheet,amountWords,dateFromExcel,isoPlus,portsFor,defaultDoc,openDoc,updateTransit};
 })();
