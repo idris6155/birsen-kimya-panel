@@ -148,7 +148,7 @@
     const b=e.target.closest?.('[data-dash]');if(!b||!user())return;const a=b.dataset.dash,idValue=b.dataset.id,t=taskList().find(x=>x.id===idValue);
     if(['save-pref','reset-pref'].includes(a))return;
     if(a==='close'){if(!saveBusy)close();return}
-    if(page!=='home')return;
+    if(page!=='home'&&!(page==='settings'&&a==='preferences'))return;
     try{
       if(a==='new-task')taskEditor(null);
       else if(a==='edit-task'&&t)taskEditor(t);
