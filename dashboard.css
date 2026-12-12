@@ -81,3 +81,9 @@
 @media(max-width:1050px){.bk-dash-fin-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:780px){.bk-dash-grid{grid-template-columns:minmax(0,1fr)}.bk-dash-sales{grid-column:auto}.bk-dash-title{align-items:flex-start}}
 @media(max-width:500px){.bk-dash-fin-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bk-dash-cal-toolbar .bk-dash-select{margin-left:0}.bk-dash-task .bk-dash-edit{display:none}.bk-dash-card-head{padding:10px}.bk-dash-task,.bk-dash-alert,.bk-dash-event,.bk-dash-shipment{padding:8px 10px}.bk-dash-form-grid{grid-template-columns:1fr}}
+
+/* Selected-day number remains readable in every palette. */
+:root[data-palette] .bk-dash-day.selected small{color:var(--action-ink)}
+.bk-dash-grid{align-items:stretch}
+.bk-dash-card{display:flex;flex-direction:column}
+.bk-dash-card>.bk-dash-scroll,.bk-dash-card>.bk-dash-note{flex:1}
