@@ -45,6 +45,7 @@
  function mapping(scope,kind,id){return list(scope?.[kind]).find(x=>x.localId===id);}
  function previewOrder(d,cfg,localState=state){
   const errors=[],error=(a,b)=>errors.push(tr(a,b)), require=(condition,a,b)=>{if(!condition)error(a,b)};
+  try{validConfig(cfg)}catch(e){return{errors:[e.message],payload:null}}
   if(!d||d.purpose!=='order'||d.deletedAt||d.archivedAt||d.__example){error('Yalnızca aktif, kaydedilmiş kesin siparişler kontrol edilebilir.','Only active saved confirmed orders can be checked.');return{errors,payload:null}}
   const profiles=list(localState.doc_settings.find(x=>x.id==='seller-profiles-v35')?.profiles);
   const seller=profiles.find(p=>p.key===d.sellerKey);
@@ -81,6 +82,7 @@
   require(Number.isFinite(calc.itemTotal)&&Math.abs(sum-calc.itemTotal)<0.01,'Ürün satır toplamları uyuşmuyor.','Item totals do not reconcile.');
   // An ERP-specific adapter must explicitly model freight, allowances and manual overrides.
   const freight=numeric(d.freightRevenue)??0,manual=numeric(d.manualTotal),fob=numeric(d.fobOverride);
+  require(['freightRevenue','manualTotal','fobOverride'].every(k=>!txt(d[k])||numeric(d[k])!==null),'Geçersiz manuel tutar.','Invalid manual amount.');
   require(freight===0&&manual===null&&fob===null,'Navlun gelirini veya manuel toplamı içeren sipariş için Logo tutar kuralları henüz tanımlı değil.','Logo amount rules for freight revenue or manual overrides are not defined.');
   require(Number.isFinite(calc.total)&&Math.abs(sum-calc.total)<0.01,'Sipariş genel toplamı satırlarla uyuşmuyor.','Order total does not reconcile with lines.');
   if(errors.length)return{errors,payload:null};
@@ -123,7 +125,7 @@
   const d=dialog;dialog=null;draft=null;owner=null;dirty=false;busy=false;search='';orderId='';
   if(d.open)d.close();d.remove();
  }
- function requestClose(){if(!dirty||window.confirm(tr('Kaydedilmemiş entegrasyon hazırlıkları kapatılsın mı?','Discard unsaved integration preparation changes?')))close();}
+ function requestClose(){if(busy)return;if(!dirty||window.confirm(tr('Kaydedilmemiş entegrasyon hazırlıkları kapatılsın mı?','Discard unsaved integration preparation changes?')))close();}
  function open(){
   if(!admin()||page!=='settings'||dialog||saveBusy||loadingTask||document.querySelector('dialog[open]'))return;
   try{
@@ -140,7 +142,7 @@
  }
  function onInput(e){
   if(!active()||busy)return;const el=e.target,s=current();if(!s)return;
-  if(el.dataset.tech){const f=fields.find(x=>x[0]===el.dataset.tech);if(f){s.technical[f[0]]=limit(el.value,f[3]);setDirty()}return}
+  if(el.dataset.tech){const f=fields.find(x=>x[0]===el.dataset.tech);if(f){const value=limit(el.value,f[3]);if(value===s.technical[f[0]])return;s.technical[f[0]]=value;for(const [k] of checks)s.checklist[k]=false;for(const box of dialog.querySelectorAll('[data-check]'))box.checked=false;if(['product','companyCode','deployment'].includes(f[0]))for(const kind of ['customers','products'])for(const m of s[kind])m.verified=false;setDirty()}return}
   if(el.dataset.map&&el.dataset.map!=='verified'){
    const k=el.dataset.map;if(!['code','unitCode','kgPerUnit','quantityDecimals'].includes(k))return;
    const m=getMap(el);if(!m)return;m[k]=limit(el.value,100);m.verified=false;const row=el.closest('tr');if(row)row.querySelector('[data-map="verified"]').checked=false;setDirty()
