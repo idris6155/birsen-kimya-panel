@@ -15,7 +15,7 @@ const has=(q,re)=>re.test(norm(q)),all=(s,ts)=>ts.length>0&&ts.every(t=>norm(s).
 function safeUrl(v){let s=str(v).trim();if(!s)return '';if(!/^https?:\/\//i.test(s))s='https://'+s;return /^https?:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\:\d{1,5})?(?:[/?#][^\s\\<>]*)?$/i.test(s)?s:''}
 const rec=(kind,r,title,detail,link='')=>({kind,id:str(r.id),title:str(title),detail:str(detail),link:safeUrl(link)});
 const res=(title,paragraphs,records=[],links=[],articleIds=[])=>({title,paragraphs,records,links,articleIds});
-const articles=()=>window.BKBirArticles?.articles||[];
+const articles=()=>[...(window.BKBirArticles?.articles||[]),...(window.BKCompanyKnowledge?.articles()||[])];
 function lookup(q){const n=' '+norm(q)+' ',ts=terms(q);return articles().map(a=>({id:a.id,score:Math.max(0,...a.keys.map(k=>n.includes(' '+norm(k)+' ')?(words(k).length>1?14:6)+Math.min(k.length,24)/8:0))+ts.filter(x=>norm(a.title+' '+a.keys.join(' ')).includes(x)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5).map(x=>x.id)}
 function sales(data,q,c,global){
  if(!data.sales)return res('Satış kayıtlarına erişim yok',['Yönetici veya editör yetkisi gerekir.']);
