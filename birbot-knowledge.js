@@ -76,9 +76,38 @@ function recordSearch(data,q,c){
  for(const o of [...arr(data.orders)].sort((a,b)=>str(b.loading||b.eta).localeCompare(str(a.loading||a.eta))))if(match(o,[o.company,o.no,o.booking,o.country,o.port,o.line,o.forwarder].filter(Boolean).join(' ')))rows.push(rec('orders',o,[o.company,o.no].filter(Boolean).join(' · '),[o.country,o.port,o.loading?'Yükleme '+o.loading:'',o.eta?'ETA '+o.eta:'',o.booking?'Booking '+o.booking:'',o.forwarder].filter(Boolean).join(' | ')));
  return rows.length?res('Eşleşen sipariş ve evrak kayıtları',['Kaynak: kayıtlı evrak dosyaları ve lojistik listesi. Proformalar ayrı etiketlenir; aynı siparişin lojistik ve evrak kaydı ayrı sonuç olabilir.'],rows.slice(0,30),[],['sales','order-form']):null
 }
+function operationsAnswer(q,data,c,cs){
+ const text=norm(q),today=date(data.today),explicitPort=arr(data.ports).filter(p=>norm(p.port).length>1&&(' '+text+' ').includes(' '+norm(p.port)+' '));
+ if(/\b(?:en ucuz|en dusuk|en uygun|navlun fiyatlari|navlun fiyat|navlun teklifi|navlun teklifleri)\b/.test(text)&&/\b(navlun|forwarder|teklif)\b/.test(text)&&!/\b(nedir|nasil)\b/.test(text)){
+  if(cs.length>1)return res('Tek rota seçin',['Bir ülke ve liman belirtin.']);
+  const matchingPorts=explicitPort.filter(p=>!c||key(p.country)===c.key),routes=new Map(matchingPorts.map(p=>[key(p.country)+'|'+norm(p.port),p]));
+  if(routes.size!==1){const ports=arr(data.ports).filter(p=>!c||key(p.country)===c.key).map(p=>str(p.port));return res('Varış limanını belirtin',[ports.length?'Kayıtlı limanlar: '+[...new Set(ports)].slice(0,12).join(', '):'Bir ülke ve varış limanı belirtin. Örnek: Nijerya Apapa en düşük navlun.'])}
+  const port=[...routes.values()][0],rows=arr(data.quotes).filter(x=>key(x.country)===key(port.country)&&norm(x.port)===norm(port.port)&&num(x.price)>0),equipment=text.match(/\b(20|40|45)\s*(hc|hq|dc|rf)\b/),count=text.match(/\b(\d+)\s*(?:adet|konteyner|container)\b/);
+  const candidates=rows.filter(x=>{const a=data.quoteParts?.(x);return a?.type&&a?.count&&(!equipment||norm(a.type).replace(/\s/g,'')===equipment[1]+equipment[2])&&(!count||a.count===Number(count[1]))});
+  const groups=new Map();for(const x of candidates){const a=data.quoteParts(x),k=data.quoteGroup?.(x)||a.type+'|'+a.count;const g=groups.get(k)||[];g.push(x);groups.set(k,g)}
+  const known=[...groups.values()].filter(g=>g[0].priceBasis==='total'&&str(g[0].origin));
+  const selected=known.flatMap(g=>{const valid=g.filter(x=>!today||!date(x.validUntil)||x.validUntil>=today).sort((a,b)=>num(a.price)-num(b.price));return valid.length?[valid[0]]:[]});
+  if(!selected.length)return res(port.port+' · navlun kayıtları',['Aynı yükleme limanı, ekipman, adet ve toplam fiyat kapsamı doğrulanmış güncel karşılaştırma grubu yok. Eski fiyatları teyit edin.'],candidates.slice(0,12).map(x=>rec('quotes',x,x.company,[data.quoteParts(x).type,data.quoteParts(x).count+' adet',fmt(num(x.price))+' USD',x.date].filter(Boolean).join(' · '))),[],['freight']);
+  return res(port.port+' · kayıtlı en düşük karşılaştırılabilir teklifler',['Her grup kendi yükleme limanı, konteyner tipi ve adedinde karşılaştırıldı. Süresi geçtiği kayıtlı teklifler hariç; geçerliliği belirtilmeyenler ayrıca teyit edilmeli.'],selected.slice(0,15).map(x=>rec('quotes',x,x.company,[x.origin,data.quoteParts(x).type,data.quoteParts(x).count+' adet',fmt(num(x.price))+' USD toplam',x.date,x.validUntil?'Geçerlilik '+x.validUntil:'Geçerlilik teyidi gerekli'].filter(Boolean).join(' · '))),[],['freight'])
+ }
+ if(/\b(?:booking|rezervasyon)\b/.test(text)&&/\b(?:bekleyen|eksik|yok|alinmadi|hangi siparis)\b/.test(text)){
+  const rows=arr(data.orders).filter(x=>!str(x.booking)&&(!c||key(x.country)===c.key)&&!['Yükleme yapıldı','Yükleniyor'].includes(x.loadingStatus)&&(!today||!date(x.eta)||x.eta>=today));
+  return res('Booking bilgisi eksik lojistik kayıtları',[rows.length+' kayıt. Booking alanı boş; rezervasyonun gerçekten yapılmadığı anlamına gelmez.'],rows.slice(0,30).map(x=>rec('orders',x,[x.company,x.no].filter(Boolean).join(' · '),[x.country,x.port,x.loading?'Yükleme '+x.loading:''].filter(Boolean).join(' · '))))
+ }
+ if(/\b(?:etiket stok|etiket stogu|etiket kaldi|stokta etiket|etiket sayisi)\b/.test(text)&&!/\bnedir\b/.test(text)){
+  const rows=arr(data.labels);if(!data.stock)return null;
+  return res('Kayıtlı etiket stokları',['Fiziki stok ve ayrılan sipariş miktarları mevcut panel kaydına dayanır.'],rows.slice(0,30).map(x=>{const v=data.stock(x);return rec('labels',x,str(x.color),['Toplam '+fmt(v.total),'Boşta '+fmt(v.free),'Sipariş sonrası '+fmt(v.after),v.status].join(' · '))}),[],['stock'])
+ }
+ if(data.sales&&/\b(?:bugun|bekleyen|acik|tamamlanmamis)\b/.test(text)&&/\b(?:gorev|gorevler|gorevlerim|islerim)\b/.test(text)){
+  const rows=arr(data.tasks).filter(x=>!x.archivedAt&&!x.done&&(!/\bbugun\b/.test(text)||!date(x.due)||x.due<=today));
+  return res('Açık çalışma görevleri',[rows.length+' görev · Ekip kayıtları. Tarihsiz açık görevler de dahildir.',...rows.slice(0,15).map(x=>[x.title,x.assignee,x.due?'Son tarih '+x.due:'Tarih yok'].filter(Boolean).join(' · '))])
+ }
+ return null;
+}
 function search(q,data){
  q=str(q).trim().slice(0,300);if(!q)return res('Ne öğrenmek istiyorsunuz?',['Dış ticaret terimi, ürün içeriği, ülke veya geçmiş sipariş sorabilirsiniz.'],[],[],['nigeria','order-form','bl','health','sales']);
  const cs=countryHits(data,q),c=cs[0],global=has(q,/\b(tum ulkeler|genel toplam|butun ulkeler|all countries)\b/),ids=lookup(q);
+ const ops=operationsAnswer(q,data,c,cs);if(ops)return ops;
  if(cs.length>1&&has(q,/\b(kac|ton|satis|siparis|sattik|musteri)\b/))return res('Tek bir ülke seçin',['Tek ülke veya tüm ülkeler sorgulanabilir: '+cs.map(x=>x.label).join(', ')]);
  if(has(q,/\b(satis|satislar|sattik|satmisiz|satildi|ciro|ton|kg|son siparis|siparis gecmisi|verdik|gonderdik|latest order|sales)\b/)&&!has(q,/\b(nedir|nasil hazirlanir|nasil hazirla|nasil olusturulur|nasil olustur|hesaplanir|ambalaj|packing|etiket|siparis formu)\b/)&&!has(q,/\b(urununde|urunlerde|bilesen|icerik|kullanilmistir)\b/))return sales(data,q,c,global);
  if(has(q,/\b(hangi urun|hangi urunde|hangi urunlerde|kullanilmis|kullanilmistir|kullaniliyor|iceriyor|iceren|bilesen|bacillus|basilus|basillus|bacilus|subtilis)\b/)&&!has(q,/\bnedir\b/))return product(data,q,c);
