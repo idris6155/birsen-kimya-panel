@@ -4,7 +4,7 @@ const tr=(a,b)=>panelTr(a,b),uid=()=>session?.user?.id||'',allowed=()=>!!uid()&&
 const prefKey=()=>prefix+'enabled:'+uid(),storageKey=()=>prefix+'draft:'+uid();
 let pendingTimer=null,problem=false,lastKey='',lastValue='',errorText='';
 function enabled(){try{return allowed()&&localStorage.getItem(prefKey())!=='off'}catch{return allowed()}}
-function read(){if(!enabled())return null;try{const d=JSON.parse(sessionStorage.getItem(storageKey())||'null');if(!d||d.owner!==uid()||Date.now()-d.at>12*3600000||!['documents','orders','quotes'].includes(d.kind))return null;return d}catch{return null}}
+function read(){if(!enabled())return null;try{const d=JSON.parse(sessionStorage.getItem(storageKey())||'null');if(!d||d.owner!==uid()||!Number.isFinite(d.at)||Date.now()-d.at>12*3600000||!['documents','orders','quotes'].includes(d.kind)){if(d)sessionStorage.removeItem(storageKey());return null}return d}catch{return null}}
 const formNames={orders:['company','no','country','port','forwarder','line','quoteId','price','loadingPort','loading','eta','etd','cutoff','booking','tracking','trackingLabel','ss','bl','origin','dhl','coa','production','loadingStatus','containerType','containerCount','transitDays'],quotes:['country','port','company','size','containerCount','line','price','tt','ft','cutoff','freeUntil','date','validUntil','chargeNotes']};
 function drawerSnapshot(){
  if(!drawer||!formNames[drawer.type]||memberRole==='viewer')return null;
@@ -19,7 +19,7 @@ function status(){
  const offline=navigator.onLine===false,record=read();
  el.hidden=!offline&&!problem&&!errorText;
  el.textContent=offline?tr('Bağlantı yok. Açık ekran korunuyor. ','Offline. Your open screen is preserved. '):problem?tr('Sunucuya ulaşılamadı. ','Server unavailable. '):'';
- if(!el.hidden)el.append(document.createTextNode(errorText|| (record?tr('Geçici taslak bu sekmede saklandı; sunucuya gönderilmedi.','Temporary draft saved in this tab; not uploaded.'):tr('Bağlantı gelince kaydedin.','Save when connected.'))));
+ if(!el.hidden)el.append(document.createTextNode(errorText|| (record?tr('Geçici taslak bu sekmede saklandı; henüz sunucu kaydı değil.','Temporary draft saved in this tab; not a server save.'):tr('Bağlantı gelince kaydedin.','Save when connected.'))));
 }
 function capture(){
  clearTimeout(pendingTimer);pendingTimer=null;
@@ -35,7 +35,7 @@ function drop(kind,id){
 }
 function clear(){clearTimeout(pendingTimer);pendingTimer=null;try{if(uid())sessionStorage.removeItem(storageKey())}catch{}lastValue='';lastKey='';problem=false;errorText='';document.getElementById('bkOfflineBanner')?.remove()}
 function reportProblem(){problem=true;capture();status()}
-function reportConnected(){problem=false;errorText='';status()}
+function reportConnected(){problem=false;status()}
 function restore(){
  const snap=read();if(!snap){toast(tr('Bu sekmede kurtarılabilir taslak yok.','No recoverable draft in this tab.'));return}
  if(!allowed()||saveBusy||drawer||window.BK?.localDraftSnapshot?.()){toast(tr('Önce açık düzenlemeyi tamamlayın.','Finish the current edit first.'));return}
