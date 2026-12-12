@@ -134,3 +134,14 @@
  html[data-bk-mobile-ready="true"] #bkOperationsDashboard .bk-mobile-section-tile>.icon{width:18px;height:18px;flex-basis:18px}
  html[data-bk-mobile-ready="true"] #bkOperationsDashboard .bk-mobile-tile-arrow{display:none}
 }
+
+/* Explicit visibility prevents the common desktop toolbar rules from displaying the phone-only button. */
+@media(min-width:781px){
+ .top.bk-header .bk-mobile-actions-toggle,.top.bk-header .bk-mobile-tool-label{display:none!important}
+}
+@media(max-width:780px){
+ html[data-bk-mobile-ready="true"] .top.bk-header .bk-mobile-actions-toggle:not([hidden]){display:flex!important}
+ html[data-bk-mobile-ready="true"] .bk-mobile-tools .bk-header-preferences .bk-global-view>span{display:inline}
+ html[data-bk-mobile-ready="true"] .bk-mobile-tools .bk-theme-control select{font-size:16px}
+ html[data-bk-mobile-ready="true"] .bk-mobile-tools .bk-page-help{width:auto;max-width:none}
+}
