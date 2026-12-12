@@ -6,9 +6,10 @@
  const find=(k,id)=>arr(k).find(x=>String(x.id)===String(id));
  const uid=()=>session?.user?.id||null;
  const key=()=>uid()?'bk-view-v1:'+uid():null;
- const defaults=['transit','arriving','stock','loading','documents','customers'];
+ const defaults=['transit','arriving','stock','loading','papers','documents','followups'];
+ const retiredWidgets=new Set(['customers','products','quotes','orders']);
  function read(){
-  try{const p=JSON.parse(localStorage.getItem(key())||'{}');return {density:p.density==='compact'?'compact':'normal',widgets:Array.isArray(p.widgets)?p.widgets.filter(x=>typeof x==='string').slice(0,20):defaults,read:Array.isArray(p.read)?p.read.filter(x=>typeof x==='string').slice(-500):[]}}catch{return {density:'normal',widgets:[...defaults],read:[]}}
+  try{const p=JSON.parse(localStorage.getItem(key())||'{}');return {density:p.density==='compact'?'compact':'normal',widgets:Array.isArray(p.widgets)?p.widgets.filter(x=>typeof x==='string'&&!retiredWidgets.has(x)).slice(0,20):defaults,read:Array.isArray(p.read)?p.read.filter(x=>typeof x==='string').slice(-500):[]}}catch{return {density:'normal',widgets:[...defaults],read:[]}}
  }
  function write(p){if(!key())return;try{localStorage.setItem(key(),JSON.stringify(p))}catch{}}
  function allowed(kind){return !!uid()&&!!memberRole&&(['orders','quotes','contacts','labels'].includes(kind)||(canSales()&&['documents','customers','products','opportunities','crm_activities'].includes(kind)))}
@@ -41,14 +42,10 @@
    ['stock',tr('Stok uyarıları','Stock alerts'),s.alerts,tr('Etiket stok kontrolü','Label inventory check'),'alert','labels',s.alerts>0],
    ['loading',tr('Yaklaşan yüklemeler','Upcoming loads'),as.filter(x=>x.type==='loading').length,tr('Sonraki 3 gün','Next 3 days'),'truck','orders',false],
    ['papers',tr('Evrak kontrolü','Document review'),as.filter(x=>x.type==='papers').length,tr('Yüklemesi teyitli kayıtlar','Load-confirmed records'),'file','orders',as.some(x=>x.type==='papers')],
-   ['quotes',tr('Navlun teklifleri','Freight quotes'),arr('quotes').length,tr('Kayıtlı toplam','Total saved'),'ship','quotes',false],
-   ['orders',tr('Lojistik kayıtları','Logistics records'),arr('orders').length,tr('Kayıtlı toplam','Total saved'),'truck','orders',false],
    ...(canSales()?[
     ['documents',tr('Kesin siparişler','Confirmed orders'),ds.filter(d=>d.purpose==='order'&&!d.archivedAt).length,tr('Aktif kesin siparişler','Active confirmed orders'),'file','documents',false],
     ['proforma',tr('Proforma / taslak','Quotations / drafts'),ds.filter(d=>d.purpose==='proforma'&&!d.archivedAt).length,tr('Kaydedilmiş teklifler','Saved quotations'),'file','documents',false],
-    ['customers',tr('Müşteriler','Customers'),arr('customers').length,tr('CRM kayıtları','CRM records'),'home','crm',false],
     ['followups',tr('Takip bekleyenler','Follow-ups due'),as.filter(x=>x.type==='follow').length,tr('Müşteri ve fırsatlar','Customers and opportunities'),'alert','crm',as.some(x=>x.type==='follow')],
-    ['products',tr('Ürünler','Products'),arr('products').length,tr('Katalog kayıtları','Catalogue records'),'tag','products',false]
    ]:[])
   ];
  }
