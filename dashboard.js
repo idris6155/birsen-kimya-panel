@@ -7,15 +7,15 @@
   const format=(v,d=0)=>new Intl.NumberFormat(locale(),{maximumFractionDigits:d}).format(v);
   const money=(v,c)=>format(v,2)+' '+str(c);
   const today=()=>localDate(), dateLabel=v=>validDate(v)?dateFmt(v):'—', empty=(a,b)=>`<div class="bk-dash-empty">${esc(tr(a,b))}</div>`;
-  const sections=['tasks','calendar','alerts','shipments','sales','notes','recent'];
+  const sections=['tasks','calendar','alerts','shipments','recent','notes','sales'], defaultHidden=['sales'];
   let month='', selectedDay='', taskMode='open', taskScope='all', calendarFilter='all', financialYear='', noteDraft='';
-  const names=()=>({tasks:tr('Yapılacak işler','Tasks'),calendar:tr('Operasyon takvimi','Operations calendar'),alerts:tr('Dikkat gerektirenler','Needs attention'),shipments:tr('Yaklaşan sevkiyatlar','Upcoming shipments'),sales:tr('Satış ve tahsilat','Sales and collections'),notes:tr('Kişisel notlar','Personal notes'),recent:tr('Son güncellenen kayıtlar','Recently updated records')});
+  const names=()=>({tasks:tr('Görevler','Tasks'),calendar:tr('Takvim','Calendar'),alerts:tr('Uyarılar','Alerts'),shipments:tr('Sevkiyat · 14 gün','Shipments · 14 days'),sales:tr('Satış ve tahsilat','Sales and collections'),notes:tr('Notlar','Notes'),recent:tr('Son işlemler','Recent activity')});
   const enabled=k=>writable()||!['tasks','sales'].includes(k);
   const preferenceKey=()=>user()?'bk-dashboard-v2:'+user():null;
   function prefs(){
     let p={};try{p=JSON.parse(localStorage.getItem(preferenceKey())||'{}')||{}}catch{}
     const order=[...new Set([...(Array.isArray(p.order)?p.order:[]).filter(k=>sections.includes(k)),...sections])];
-    return {order,hidden:Array.isArray(p.hidden)?p.hidden.filter(k=>sections.includes(k)):[],note:typeof p.note==='string'?p.note.slice(0,5000):''};
+    return {order,hidden:Array.isArray(p.hidden)?p.hidden.filter(k=>sections.includes(k)):[...defaultHidden],note:typeof p.note==='string'?p.note.slice(0,5000):''};
   }
   function savePrefs(p){try{localStorage.setItem(preferenceKey(),JSON.stringify(p));return true}catch{toast(tr('Tarayıcı tercihleri kaydedilemedi.','Could not save browser preferences.'));return false}}
   const refresh=()=>{if(session&&page==='home')render()};
@@ -45,12 +45,15 @@
   }
   function action(actionName,label,extra='',cls='btn tiny'){return `<button type="button" class="${cls}" data-dash="${esc(actionName)}" ${extra}>${esc(label)}</button>`}
   const openAttrs=(kind,id)=>`data-kind="${esc(kind)}" data-id="${esc(id)}"`;
-  function card(k,body,actions=''){return `<section class="card bk-dash-card bk-dash-${k}" data-dash-section="${k}"><div class="bk-dash-card-head"><h2>${esc(names()[k])}</h2>${actions?`<div class="bk-dash-controls">${actions}</div>`:''}</div>${body}</section>`}
+  function card(k,body,actions=''){
+    const hints={tasks:tr('Ekip görevleri ortak veritabanında saklanır.','Team tasks are saved in the shared database.'),calendar:tr('ETD ve ETA tahmini tarihlerdir.','ETD and ETA are estimated dates.'),alerts:tr('Kayıtlı tarihler ve durumlardan hesaplanır.','Calculated from saved dates and statuses.'),shipments:tr('Bugün ve sonraki 14 gün. ETD/ETA tahminidir.','Today and next 14 days. ETD/ETA are estimates.'),notes:tr('Notlar yalnız bu tarayıcı ve hesabınızda saklanır.','Notes are stored only in this browser for your account.'),sales:tr('Kesin sipariş/arşiv kayıtları; fiili ihracat veya muhasebe geliri değildir. Dövizler ayrı gösterilir.','Confirmed/archived orders; not actual exports or accounting revenue. Currencies are shown separately.')};
+    return `<section class="card bk-dash-card bk-dash-${k}" data-dash-section="${k}"><div class="bk-dash-card-head"><h2 title="${esc(hints[k]||names()[k])}">${esc(names()[k])}</h2>${actions?`<div class="bk-dash-controls">${actions}</div>`:''}</div><div class="bk-dash-card-body">${body}</div></section>`;
+  }
   function tasksCard(){
     const all=taskList(), open=all.filter(t=>!t.done), done=all.filter(t=>t.done);
     const visible=all.filter(t=>(taskMode==='done'?t.done:!t.done)&&(taskScope!=='mine'||isMine(t))).sort((a,b)=>Number(b.priority==='high')-Number(a.priority==='high')||str(a.due||'9999').localeCompare(str(b.due||'9999'))||str(b.createdAt).localeCompare(str(a.createdAt)));
     const rows=visible.map(t=>`<div class="bk-dash-task${t.done?' is-done':''}"><button type="button" role="checkbox" aria-checked="${!!t.done}" aria-label="${esc(t.done?tr('Görevi yeniden aç','Reopen task'):tr('Görevi tamamla','Complete task'))}" class="bk-dash-check" data-dash="toggle-task" data-id="${esc(t.id)}">${t.done?'✓':''}</button><button class="bk-dash-task-name" type="button" data-dash="edit-task" data-id="${esc(t.id)}"><b>${esc(t.title)}</b><small>${esc(taskAssignee(t))}${validDate(t.due)?' · '+esc(dateLabel(t.due)):''}</small></button>${!t.done&&validDate(t.due)&&t.due<today()?`<span class="bk-dash-chip danger">${esc(tr('Gecikti','Overdue'))}</span>`:t.priority==='high'?`<span class="bk-dash-chip warning">${esc(priorityText(t.priority))}</span>`:''}${action('edit-task',tr('Düzenle','Edit'),`data-id="${esc(t.id)}"`,'btn tiny bk-dash-edit')}</div>`).join('');
-    return card('tasks',`<div class="bk-dash-task-tools"><div class="bk-dash-tabs">${action('task-mode',tr('Açık','Open')+' '+open.length,'data-value="open"',`btn tiny${taskMode==='open'?' primary':''}`)}${action('task-mode',tr('Tamamlanan','Done')+' '+done.length,'data-value="done"',`btn tiny${taskMode==='done'?' primary':''}`)}</div><select class="bk-dash-select" data-dash-change="task-scope" aria-label="${esc(tr('Görev filtresi','Task filter'))}"><option value="all"${taskScope==='all'?' selected':''}>${esc(tr('Tüm ekip','All team'))}</option><option value="mine"${taskScope==='mine'?' selected':''}>${esc(tr('Bana atanan','Assigned to me'))}</option></select></div><div class="bk-dash-scroll">${rows||empty(taskMode==='done'?'Tamamlanmış görev yok.':'Açık görev yok. Yeni görev ekleyebilirsiniz.',taskMode==='done'?'No completed tasks.':'No open tasks. You can add a task.')}</div><div class="bk-dash-foot">${esc(tr('Görevler ekip ile ortak kaydedilir.','Tasks are saved for the team.'))}</div>`,action('new-task',tr('+ Yeni görev','+ New task'),'','btn primary tiny'));
+    return card('tasks',`<div class="bk-dash-task-tools"><div class="bk-dash-tabs">${action('task-mode',tr('Açık','Open')+' '+open.length,'data-value="open"',`btn tiny${taskMode==='open'?' primary':''}`)}${action('task-mode',tr('Tamamlanan','Done')+' '+done.length,'data-value="done"',`btn tiny${taskMode==='done'?' primary':''}`)}</div><select class="bk-dash-select" data-dash-change="task-scope" aria-label="${esc(tr('Görev filtresi','Task filter'))}"><option value="all"${taskScope==='all'?' selected':''}>${esc(tr('Tüm ekip','All team'))}</option><option value="mine"${taskScope==='mine'?' selected':''}>${esc(tr('Bana atanan','Assigned to me'))}</option></select></div><div class="bk-dash-scroll">${rows||empty(taskMode==='done'?'Tamamlanmış görev yok.':'Açık görev yok.',taskMode==='done'?'No completed tasks.':'No open tasks.')}</div>`,action('new-task',tr('+ Görev','+ Task'),'','btn primary tiny'));
   }
   function calendarCard(events){
     const now=today();if(!month)month=now.slice(0,7);if(!selectedDay)selectedDay=now;
@@ -80,12 +83,12 @@
   function alertsCard(){
     const list=[...(window.BKEnhance?.alerts()||[]),...extraAlerts()].sort((a,b)=>({danger:0,warning:1,info:2}[a.level]??3)-({danger:0,warning:1,info:2}[b.level]??3));
     const rows=list.map(a=>`<button type="button" class="bk-dash-alert" data-dash="open-record" ${openAttrs(a.kind,a.id)}><span class="bk-dash-chip ${esc(a.level||'info')}">${esc(a.level==='danger'?tr('Acil','Urgent'):a.level==='warning'?tr('Kontrol','Review'):tr('Plan','Plan'))}</span><span><b>${esc(a.title)}</b><small>${esc(a.detail)}</small></span><span>›</span></button>`).join('');
-    return card('alerts',`<div class="bk-dash-scroll">${rows||empty('Şu anda dikkat gerektiren kayıt yok.','No records need attention right now.')}</div><div class="bk-dash-foot">${esc(tr('Uyarılar kayıtlı tarihler ve durumlar değiştikçe güncellenir.','Alerts update as recorded dates and statuses change.'))}</div>`,`<span class="bk-dash-count">${list.length}</span>`);
+    return card('alerts',`<div class="bk-dash-scroll">${rows||empty('Uyarı yok.','No alerts.')}</div>`,`<span class="bk-dash-count">${list.length}</span>`);
   }
   function shipmentsCard(events){
     const now=today(), end=plus(now,14), list=events.filter(e=>e.kind==='orders'&&['loading','cutoff','etd','eta'].includes(e.type)&&e.date>=now&&e.date<=end);
     const rows=list.map(e=>`<button class="bk-dash-shipment" type="button" data-dash="open-record" ${openAttrs(e.kind,e.id)}><span class="bk-dash-date">${esc(dateLabel(e.date))}</span><span><b>${esc(e.name)}</b><small>${esc(e.detail||'')}</small></span><span class="bk-dash-chip info">${esc(eventNames()[e.type])}</span></button>`).join('');
-    return card('shipments',`<div class="bk-dash-scroll">${rows||empty('Önümüzdeki 14 gün için kayıtlı sevkiyat tarihi yok.','No shipment dates recorded for the next 14 days.')}</div><div class="bk-dash-foot">${esc(tr('Bugün ve sonraki 14 gün · ETD/ETA tahminidir.','Today and next 14 days · ETD/ETA are estimates.'))}</div>`);
+    return card('shipments',`<div class="bk-dash-scroll">${rows||empty('Planlanan sevkiyat yok.','No scheduled shipments.')}</div>`);
   }
   function salesCard(){
     const now=today(),year=financialYear||now.slice(0,4), rows=financialRows();
@@ -105,11 +108,11 @@
     const graph=countries.slice(0,8).map(([n,v])=>`<div class="bk-dash-bar-row"><span>${esc(n)}</span><div><i style="width:${Math.max(0,Math.min(100,v/max*100)).toFixed(1)}%"></i></div><b>${esc(format(v/1000,2))} MT</b></div>`).join('');
     const metric=(title,body,caption='')=>`<div class="bk-dash-fin-metric"><small>${esc(title)}</small>${body}${caption?`<span>${esc(caption)}</span>`:''}</div>`;
     const selectedMonth=new Intl.DateTimeFormat(locale(),{month:'long',timeZone:'UTC'}).format(new Date(year+'-'+now.slice(5,7)+'-01T00:00:00Z'));
-    return card('sales',`<div class="bk-dash-fin-grid">${metric(tr('Yıllık kayıtlı satış','Annual recorded sales'),values(sumByCurrency(yearRows,'total')),year)}${metric(tr('Aylık kayıtlı satış','Monthly recorded sales'),values(sumByCurrency(monthRows,'total')),selectedMonth+' '+year)}${metric(tr('Net miktar','Net volume'),yearRows.length?`<b>${esc(format(totalKg/1000,2))} MT</b><span>${esc(selectedMonth)}: ${esc(format(monthKg/1000,2))} MT</span>`:'<b>—</b>')}${metric(tr('Aktif sipariş alacağı','Active order balance'),values(sumByCurrency(open,'outstanding',true)),tr('Tüm dönemler','All periods'))}${metric(tr('Hesaplanabilen kâr','Calculated profit'),values(sumByCurrency(yearRows,'profit')),tr('Yalnız maliyeti tam kayıtlar','Complete cost records only'))}</div><div class="bk-dash-country"><b>${esc(tr('Ülkelere göre kayıtlı net tonaj','Recorded net volume by country'))}</b>${graph||empty('Bu yıl için kesin sipariş kaydı yok.','No confirmed order records this year.')}</div><div class="bk-dash-foot">${esc(tr('Kesin sipariş/arşiv kayıtlarından hesaplanır; farklı dövizler toplanmaz. Fiili ihracat, muhasebe geliri veya teslim teyidi değildir.','Calculated from confirmed/archived order records; currencies are not combined. Not proof of actual export, accounting revenue or delivery.'))}</div>`,`<select class="bk-dash-select" data-dash-change="sales-year" aria-label="${esc(tr('Satış yılı','Sales year'))}">${years.map(v=>`<option${v===year?' selected':''}>${esc(v)}</option>`).join('')}</select>`);
+    return card('sales',`<div class="bk-dash-fin-grid">${metric(tr('Yıllık kayıtlı satış','Annual recorded sales'),values(sumByCurrency(yearRows,'total')),year)}${metric(tr('Aylık kayıtlı satış','Monthly recorded sales'),values(sumByCurrency(monthRows,'total')),selectedMonth+' '+year)}${metric(tr('Net miktar','Net volume'),yearRows.length?`<b>${esc(format(totalKg/1000,2))} MT</b><span>${esc(selectedMonth)}: ${esc(format(monthKg/1000,2))} MT</span>`:'<b>—</b>')}${metric(tr('Aktif sipariş alacağı','Active order balance'),values(sumByCurrency(open,'outstanding',true)),tr('Tüm dönemler','All periods'))}${metric(tr('Hesaplanabilen kâr','Calculated profit'),values(sumByCurrency(yearRows,'profit')),tr('Yalnız maliyeti tam kayıtlar','Complete cost records only'))}</div><div class="bk-dash-country"><b>${esc(tr('Ülkelere göre kayıtlı net tonaj','Recorded net volume by country'))}</b>${graph||empty('Bu yıl için kesin sipariş kaydı yok.','No confirmed order records this year.')}</div>`,`<select class="bk-dash-select" data-dash-change="sales-year" aria-label="${esc(tr('Satış yılı','Sales year'))}">${years.map(v=>`<option${v===year?' selected':''}>${esc(v)}</option>`).join('')}</select>`);
   }
   function notesCard(){
     const note=prefs().note;
-    return card('notes',`<div class="bk-dash-note">${note?esc(note):esc(tr('Kendinize ait kısa iş notlarını buraya ekleyin.','Keep your personal work notes here.'))}</div><div class="bk-dash-foot">${esc(tr('Yalnız bu tarayıcı ve hesabınız için saklanır.','Stored only in this browser for your account.'))}</div>`,action('edit-note',tr('Düzenle','Edit')));
+    return card('notes',`<div class="bk-dash-note">${note?esc(note):esc(tr('Not yok.','No notes.'))}</div>`,action('edit-note',tr('Düzenle','Edit')));
   }
   function recentCard(){
     const type={orders:tr('Lojistik','Logistics'),quotes:tr('Navlun','Freight'),labels:tr('Etiket','Labels'),documents:tr('Evrak','Documents'),customers:tr('Müşteri','Customer'),products:tr('Ürün','Product'),opportunities:tr('Fırsat','Opportunity'),dashboard_tasks:tr('Görev','Task')};
@@ -120,7 +123,7 @@
     if(!session)return '';
     const p=prefs(),events=collectEvents(),views={tasks:tasksCard,calendar:()=>calendarCard(events),alerts:alertsCard,shipments:()=>shipmentsCard(events),sales:salesCard,notes:notesCard,recent:recentCard};
     const visible=p.order.filter(k=>enabled(k)&&!p.hidden.includes(k));
-    return `<section id="bkOperationsDashboard"><div class="bk-dash-title"><div><h2>${esc(tr('Operasyon merkezi','Operations centre'))}</h2><small>${esc(tr('Plan, görev ve takip','Planning, tasks and follow-up'))}</small></div>${action('preferences',tr('Ana sayfayı düzenle','Customize dashboard'))}</div><div class="bk-dash-grid">${visible.map(k=>views[k]()).join('')||empty('Tüm alanlar gizli. Görünümü düzenleyebilirsiniz.','All sections hidden. Customize your dashboard.')}</div></section>`;
+    return `<section id="bkOperationsDashboard" aria-label="${esc(tr('Genel bakış','Overview'))}"><div class="bk-dash-grid" data-count="${visible.length}">${visible.map(k=>views[k]()).join('')||empty('Tüm alanlar gizli.','All sections hidden.')}</div></section>`;
   }
   function close(){const d=document.getElementById('bkDashboardDialog');if(d?.open)d.close();d?.remove()}
   function clear(){close();month='';selectedDay='';taskMode='open';taskScope='all';calendarFilter='all';financialYear='';noteDraft=''}
@@ -152,7 +155,7 @@
     const p=prefs(),d=modal(tr('Ana sayfayı düzenle','Customize dashboard'),`<div id="bkDashPrefRows"></div><div class="bk-dash-form-actions">${action('reset-pref',tr('Varsayılana dön','Reset'))}${action('save-pref',tr('Kaydet','Save'),'','btn primary')}</div><p class="bk-dash-foot">${esc(tr('Alanları gizleyebilir, yukarı veya aşağı taşıyabilirsiniz. Bu ayarlar bu cihazda hesabınıza özeldir.','Hide sections or move them up and down. Settings are personal to this device.'))}</p>`);if(!d)return;
     const draw=()=>{d.querySelector('#bkDashPrefRows').innerHTML=p.order.filter(enabled).map(k=>`<div class="bk-dash-pref-row"><label><input type="checkbox" data-pref="${k}" ${p.hidden.includes(k)?'':'checked'}> ${esc(names()[k])}</label><button type="button" class="btn tiny" data-move="${k}" data-dir="-1" aria-label="${esc(tr('Yukarı taşı','Move up'))}">↑</button><button type="button" class="btn tiny" data-move="${k}" data-dir="1" aria-label="${esc(tr('Aşağı taşı','Move down'))}">↓</button></div>`).join('')};
     draw();d.addEventListener('change',e=>{let k=e.target.dataset.pref;if(k)p.hidden=e.target.checked?p.hidden.filter(x=>x!==k):[...new Set([...p.hidden,k])]});
-    d.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.move){const k=b.dataset.move,i=p.order.indexOf(k),j=i+Number(b.dataset.dir);if(j>=0&&j<p.order.length){[p.order[i],p.order[j]]=[p.order[j],p.order[i]];draw()}}else if(b.dataset.dash==='reset-pref'){p.order=[...sections];p.hidden=[];draw()}else if(b.dataset.dash==='save-pref'){if(savePrefs(p)){close();refresh()}}});
+    d.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.move){const k=b.dataset.move,i=p.order.indexOf(k),j=i+Number(b.dataset.dir);if(j>=0&&j<p.order.length){[p.order[i],p.order[j]]=[p.order[j],p.order[i]];draw()}}else if(b.dataset.dash==='reset-pref'){p.order=[...sections];p.hidden=[...defaultHidden];draw()}else if(b.dataset.dash==='save-pref'){if(savePrefs(p)){close();refresh()}}});
   }
   function changeMonth(n){const [y,m]=(month||today().slice(0,7)).split('-').map(Number),v=new Date(Date.UTC(y,m-1+n,1));month=v.toISOString().slice(0,7);selectedDay=month+'-01';refresh()}
   document.addEventListener('click',async e=>{
@@ -176,5 +179,5 @@
     }catch(err){toast(err.message)}
   });
   document.addEventListener('change',e=>{if(page!=='home'||!user())return;const el=e.target,k=el.dataset.dashChange;if(k==='task-scope'){taskScope=el.value;refresh()}else if(k==='calendar-filter'){calendarFilter=el.value;refresh()}else if(k==='sales-year'){financialYear=el.value;refresh()}});
-  window.BKDashboard={html,clear,collectEvents,extraAlerts};
+  window.BKDashboard={html,clear,collectEvents,extraAlerts,preferencesButton:()=>action('preferences',tr('Kartları düzenle','Arrange cards'))};
 })();
