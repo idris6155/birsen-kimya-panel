@@ -298,3 +298,29 @@
  html[data-bk-mobile-ready="true"] #content [data-bk-record-list]{padding:7px}
  html[data-bk-mobile-ready="true"] #content [data-bk-record-list]>table>tbody>tr{padding:11px;column-gap:10px}
 }
+
+/* 3.14.1 — shared table alignment; applies to screen UI only, never print output. */
+@media screen{
+ html:root :is(#content,.drawer) .tablewrap>table[data-bk-aligned]>:is(thead,tbody,tfoot)>tr>:is(th,td){text-align:center;vertical-align:middle}
+ html:root :is(#content,.drawer) .tablewrap>table[data-bk-aligned]>:is(thead,tbody,tfoot)>tr>[data-bk-align="left"]{text-align:left}
+ html:root :is(#content,.drawer) .tablewrap>table[data-bk-aligned]>tbody>tr>td[data-bk-align="center"]>.bk-inline{justify-content:center}
+ html:root :is(#content,.drawer) .tablewrap>table[data-bk-aligned]>tbody>tr>td[data-bk-align="center"]>.bk-catalog-bag{justify-content:center}
+ html:root #content #quoteTable .tablewrap>table{width:100%;table-layout:auto}
+ html:root #content #quoteTable .tablewrap>table :is(th,td):first-child:not([colspan]){text-align:left;min-width:118px}
+ html:root #content #quoteTable .tablewrap>table :is(th,td):not(:first-child){text-align:center;white-space:nowrap}
+ html:root #content #quoteTable .tablewrap>table th{line-height:1.35}
+ html:root #content #contactTable .tablewrap>table :is(th,td):not([colspan]){text-align:left;vertical-align:middle}
+ html:root #content #contactTable .bk-forwarder-email{text-align:left}
+ html:root #content .bk-product-wrap>table.bk-products :is(th,td){text-align:center;vertical-align:middle}
+ html:root #content .bk-product-wrap>table.bk-products :is(th,td):first-child{text-align:left}
+ html:root #content .bk-product-wrap>table.bk-products td input[type=number]{text-align:center}
+ html:root #content .bk-label-table .tablewrap>table :is(th,td){text-align:center!important;vertical-align:middle}
+}
+@media screen and (max-width:780px){
+ html[data-bk-mobile-ready="true"] #content [data-bk-record-list]>table[data-bk-aligned]>tbody>tr>td[data-bk-record-field="title"]{text-align:left}
+ html[data-bk-mobile-ready="true"] #content [data-bk-record-list]>table[data-bk-aligned]>tbody>tr>td[data-bk-record-field="value"]{text-align:center}
+ html[data-bk-mobile-ready="true"] #content [data-bk-record-list]>table[data-bk-aligned]>tbody>tr>td[data-bk-align="left"]{text-align:left}
+ html[data-bk-mobile-ready="true"] #content [data-bk-record-list="orders"]>table[data-bk-aligned]>tbody>tr>td:nth-child(2){text-align:center}
+ html[data-bk-mobile-ready="true"] #content [data-bk-record-list] td[data-bk-record-field="actions"] .bk-inline{justify-content:stretch}
+ html[data-bk-mobile-ready="true"] #content [data-bk-record-list] .bk-mobile-cell-label{overflow-wrap:normal;word-break:normal}
+}
