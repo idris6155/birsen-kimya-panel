@@ -18,7 +18,7 @@
   const el=header.querySelector(sel);if(!el)return null;const marker=document.createComment('mobile-control-home');el.parentNode.insertBefore(marker,el);return{el,marker};
  }).filter(Boolean);
  const actionToggle=button('btn bk-mobile-actions-toggle');actionToggle.dataset.mobileActions='true';actionToggle.setAttribute('aria-controls','bkMobileActionPanel');actionToggle.innerHTML=svg('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12h8m-4-4v8"/>');const actionLabel=make('span','bk-mobile-tool-label');actionToggle.append(actionLabel);global.append(actionToggle);
- const shortLabels=[['.bk-global-search','Ara','Search'],['.bk-global-bell','Bildirim','Alerts'],['[data-action="refresh"]','Veri yenile','Refresh data']].map(([sel,tr,en])=>{
+ const shortLabels=[['.bk-global-search','Ara','Search'],['.bk-global-bell','Bildirim','Alerts'],['[data-action="refresh"]','Veri yenile','Refresh data'],['.bk-calc-button','Hesapla','Calculate']].map(([sel,tr,en])=>{
   const el=global.querySelector(sel);if(!el)return null;const label=make('span','bk-mobile-tool-label');el.append(label);return{label,tr,en};
  }).filter(Boolean);
  function refreshLabels(){
@@ -31,7 +31,7 @@
  function setActions(next){
   const available=isMobile()&&context.childElementCount>0;actionsOpen=!!next&&available;
   root.dataset.bkMobileActions=actionsOpen?'open':'closed';actionToggle.hidden=!available;actionToggle.setAttribute('aria-expanded',String(actionsOpen));
-  global.dataset.mobileToolCount=available?'4':'3';
+  global.dataset.mobileToolCount=available?'5':'4';
  }
  function setOpen(next,focus=false){
   open=!!next&&isMobile();root.dataset.bkMobileMenu=open?'open':'closed';backdrop.hidden=!open;sidebar.inert=isMobile()&&!open;
