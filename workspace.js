@@ -828,11 +828,12 @@ function closeDocumentPrint(){
  if(s.dialog.open)s.dialog.close();s.dialog.remove();
  if(s.focus?.isConnected&&session){try{s.focus.focus({preventScroll:true})}catch{}}
 }
-function openDocumentPrint(html,filename,health=false){
- if(!session||!isSales()||!docDraft||document.querySelector('dialog[open]'))return;
+function openDocumentPrint(html,filename,health=false,reportGuard=null){
+ const report=typeof reportGuard==='function',authorized=()=>!!session&&(report?reportGuard():isSales()&&!!docDraft);
+ if(!authorized()||document.querySelector('dialog[open]'))return;
  closeDocumentPrint();
- const owner=session.user?.id,source=docDraft,focus=document.activeElement,oldTitle=document.title;
- const parsed=new DOMParser().parseFromString(html,'text/html'),articles=[...parsed.querySelectorAll('body > article')],originalCSS=parsed.head.querySelector('style')?.textContent||'';
+ const owner=session.user?.id,source=docDraft,sourcePage=page,focus=document.activeElement,oldTitle=document.title;
+ const parsed=new DOMParser().parseFromString(html,'text/html'),articles=[...parsed.querySelectorAll(report?'body > main':'body > article')],originalCSS=parsed.head.querySelector('style')?.textContent||'';
  if(!articles.length||!originalCSS)throw Error(ui('Belge hazırlanamadı.','Document could not be prepared.'));
  // Only the escaped, generated article markup is copied, never the old print toolbar.
  const pageRule=originalCSS.match(/@page\s*\{[^}]*\}/)?.[0]||'@page{size:A4 portrait;margin:9mm}';
@@ -846,7 +847,7 @@ function openDocumentPrint(html,filename,health=false){
  el.innerHTML='<div class="bk-document-print-head"><button type="button" class="btn" data-print-close>‹ '+esc(ui('Uygulamaya dön','Return to app'))+'</button><div class="bk-document-print-title"><b id="bkDocumentPrintTitle">'+esc(ui('PDF çıktısı','PDF output'))+'</b><small>'+esc(filename)+'</small></div><button type="button" class="btn primary" data-print-go disabled>'+esc(ui('PDF kaydet / Yazdır','Save PDF / Print'))+'</button></div><div class="bk-document-print-tools"><span role="status" data-print-status>'+esc(ui('Belge hazırlanıyor…','Preparing document…'))+'</span><button type="button" class="btn" data-print-zoom="fit">'+esc(ui('Sığdır','Fit'))+'</button><button type="button" class="btn" data-print-zoom="full">100%</button></div><div class="bk-document-print-scroll"><div class="bk-document-print-stage"><iframe title="'+esc(ui('Belge önizlemesi','Document preview'))+'" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe></div></div><div class="bk-document-print-foot"><button type="button" class="btn" data-print-close>'+esc(ui('Uygulamaya dön','Return to app'))+'</button></div>';
  const frame=el.querySelector('iframe'),scroller=el.querySelector('.bk-document-print-scroll'),stage=el.querySelector('.bk-document-print-stage'),go=el.querySelector('[data-print-go]'),status=el.querySelector('[data-print-status]');
  const s={dialog:el,host,style,filename,oldTitle,focus,owner,source,observer:null,timer:null,full:false,height:1123};documentPrintState=s;
- const valid=()=>documentPrintState===s&&!!session&&session.user?.id===owner&&isSales()&&docDraft===source&&el.open;
+ const valid=()=>documentPrintState===s&&authorized()&&session.user?.id===owner&&page===sourcePage&&(report||docDraft===source)&&el.open;
  const layout=()=>{if(!valid())return;const scale=s.full?1:Math.min(1,Math.max(.2,(scroller.clientWidth-16)/794));frame.style.width='794px';frame.style.height=s.height+'px';frame.style.transform='scale('+scale+')';stage.style.width=Math.ceil(794*scale)+'px';stage.style.height=Math.ceil(s.height*scale)+'px'};
  const measure=()=>{if(!valid())return;try{const doc=frame.contentDocument;s.height=Math.max(1123,doc.documentElement.scrollHeight,doc.body.scrollHeight);layout()}catch{}};
  const ready=()=>{if(!valid())return;go.disabled=false;status.textContent=ui('PDF veya yazdırma seçenekleri cihazınızın ekranında açılır.','PDF and print options open in your device print sheet.')};
@@ -858,7 +859,7 @@ function openDocumentPrint(html,filename,health=false){
  go.onclick=()=>{if(!valid()){closeDocumentPrint();return}if(go.disabled)return;try{window.print()}catch(e){status.textContent=ui('Yazdırma açılamadı. Tekrar deneyin.','Could not open the print sheet. Please retry.')}};
  try{
   document.head.appendChild(style);document.body.append(host,el);document.documentElement.classList.add('bk-document-print-active');document.title=filename;el.showModal();
-  frame.srcdoc=previewHTML(html,health);layout();if(typeof ResizeObserver!=='undefined'){s.observer=new ResizeObserver(layout);s.observer.observe(scroller)}
+  frame.srcdoc=report?html.replace('</head>','<style>@media screen{html{background:#dce4ec}body{padding:0}main{box-sizing:border-box;width:210mm;max-width:210mm;min-height:297mm;padding:10mm;background:white;margin:0 auto}.toolbar{display:none!important}}</style></head>'):previewHTML(html,health);layout();if(typeof ResizeObserver!=='undefined'){s.observer=new ResizeObserver(layout);s.observer.observe(scroller)}
   const imgs=[...shadow.querySelectorAll('img')],waiting=imgs.filter(i=>!i.complete).map(i=>new Promise(resolve=>{i.addEventListener('load',resolve,{once:true});i.addEventListener('error',resolve,{once:true})}));
   s.timer=setTimeout(ready,2500);Promise.allSettled(waiting).then(()=>{clearTimeout(s.timer);ready()});
  }catch(e){closeDocumentPrint();throw e}
@@ -1777,5 +1778,5 @@ function restoreViewState(v){
  }
  return false;
 }
-window.BK={getViewState,restoreViewState,paintDocumentIssues,documentHTML,healthDocumentHTML,previewHTML,showDocPreview,closeDocPreview,autoSaveProforma,reservationPreview,reservationPanel,documentLanguageFor,proformaAmounts,packingModeOf,isBulk,packageDescription,calculateExpression,reviewPriceScope,countryPrice,countryHasProduct,docModeControl,requestDocExit,sellerProfileFor,accountFor,fillBank,countryRule,availableTypes,warningsForDoc,localizeModel,initSeller,helpContext:()=>({page,drawerType:drawer?.type||null,hasDraft:!!docDraft,purpose:docDraft?.purpose||'order',docTab,crmTab,quotesTab}),outputCellFmt,goDocTab,startPageGuide,itemsEditorV33,packagingFor,productForItem,matchPackaging,requiredStage,pageGuideSteps,helpPage,maybeGuide,startGuide,healthModel,makeHealthDocx,healthModelToBook,warrantyModel,healthData,warrantyFor,healthPrint,openExample,crmPage,productsPage,shortcutsPage,documentsPage,normalizeRecord,beforeNavigate,canRefresh,clear,usdDisplay:v=>numeric(v)===null?text(v):amt(numeric(v),'USD'),calcDoc,docModel,makeDocBook,makeDocSheet,amountWords,dateFromExcel,isoPlus,portsFor,defaultDoc,openDoc,updateTransit};
+window.BK={openDocumentPrint,closeDocumentPrint,getViewState,restoreViewState,paintDocumentIssues,documentHTML,healthDocumentHTML,previewHTML,showDocPreview,closeDocPreview,autoSaveProforma,reservationPreview,reservationPanel,documentLanguageFor,proformaAmounts,packingModeOf,isBulk,packageDescription,calculateExpression,reviewPriceScope,countryPrice,countryHasProduct,docModeControl,requestDocExit,sellerProfileFor,accountFor,fillBank,countryRule,availableTypes,warningsForDoc,localizeModel,initSeller,helpContext:()=>({page,drawerType:drawer?.type||null,hasDraft:!!docDraft,purpose:docDraft?.purpose||'order',docTab,crmTab,quotesTab}),outputCellFmt,goDocTab,startPageGuide,itemsEditorV33,packagingFor,productForItem,matchPackaging,requiredStage,pageGuideSteps,helpPage,maybeGuide,startGuide,healthModel,makeHealthDocx,healthModelToBook,warrantyModel,healthData,warrantyFor,healthPrint,openExample,crmPage,productsPage,shortcutsPage,documentsPage,normalizeRecord,beforeNavigate,canRefresh,clear,usdDisplay:v=>numeric(v)===null?text(v):amt(numeric(v),'USD'),calcDoc,docModel,makeDocBook,makeDocSheet,amountWords,dateFromExcel,isoPlus,portsFor,defaultDoc,openDoc,updateTransit};
 })();
