@@ -8,12 +8,12 @@ const f=(title,body,example='')=>({title,body,example});
 const step=(title,body,target='',example='',section='')=>({title,body,target,example,section});
 const guide=(title,intro,steps,check,finish)=>({title,intro,steps,check,finish});
 const pageGuides={
-home:guide('Genel Bakış','İşe nereden başlayacağını ve güncel operasyonu tek ekranda gör.',[
- step('Özet kartları kontrol et','Yoldaki siparişler, yaklaşan varışlar ve stok uyarıları operasyon özetinde gösterilir. Tahmini tarihler gerçek teslim kanıtı değildir.','.bk-home-status'),
- step('Yeni satışa başla','Önce CRM’de müşteri kartı aç. Ürün Kataloğunda ürün bilgilerini doğrula; ardından Evrak Hazırlama ile teklif ve sipariş dosyasını oluştur.','#nav'),
- step('Operasyonu takip et','Lojistik Kontrol’de sevkiyat ve belge durumlarını, Navlun Teklifleri’nde taşıma seçeneklerini, Etiket Stok’ta üretim öncesi ihtiyacı izle.','#nav'),
- step('Son siparişleri incele','Yoldaki veya yaklaşan varış kartından lojistik ekranını aç; sipariş satırına tıklayarak güncelle.','.bk-home-status')
-],['Bugünkü takipleri ve uyarıları kontrol et.','Gerçek teslim durumunu taşıyıcıdan teyit et.'],'Bu ekran izleme içindir. Yeni kayıtları ilgili modülden oluştur.'),
+home:guide('Genel Bakış','Günlük görevleri, takvimi, sevkiyatları ve önemli uyarıları tek ekranda takip et.',[
+ step('Operasyon özetini incele','Yoldaki siparişler, yaklaşan varışlar ve stok uyarıları gösterilir. Tahmini tarihler teslim kanıtı değildir.','.bk-home-status'),
+ step('Takvim ve uyarıları kontrol et','Takvimde bir güne tıkla; kayıtlı yükleme, ETD, ETA ve diğer tarihleri gör. Uyarıya tıklayarak ilgili kaydı aç.','.bk-dash-calendar'),
+ step('Görevleri yönet','Yetkili kullanıcılar Yeni görev ile sorumlu, tarih ve öncelik ekleyebilir; görevi işaretleyerek tamamlayabilir.','.bk-dash-tasks'),
+ step('Ana sayfanı düzenle','Ana sayfayı düzenle ile alanları gizle veya sırasını değiştir. Diğer çalışma alanlarına sol menüden ulaş.','#bkOperationsDashboard')
+],['Bugünkü görevleri ve uyarıları kontrol et.','Gerçek sevkiyat durumunu taşıyıcıdan teyit et.'],'Takvim ve ekip görevleri ortak kayıtlara dayanır; kişisel notlar ve görünüm tercihleri tarayıcıya özeldir.'),
 orders:guide('Lojistik Kontrol','Siparişin üretimden sevkiyata ve evrak teslimine kadar tüm durumunu tek kayıtta takip et.',[
  step('Yeni sipariş oluştur','Yeni sipariş düğmesine bas. Firma, sipariş no ve ülkeyi gir; ilgili limanı seç. Mevcut evrak dosyası varsa Excel / PDF adımındaki Lojistik siparişine aktar seçeneğini de kullanabilirsin.','[data-action="add-order"]','Örnek: DEMO-01 · Nijerya · APAPA'),
  step('Navlun ve taşıyıcı seç','Ülke ve liman seçildikten sonra mevcut navlun teklifinden doldur alanıyla forwarder, hat, USD fiyatı ve uygun transit süresini al. Teklif güncelliğini kontrol et.','#orderTable'),
