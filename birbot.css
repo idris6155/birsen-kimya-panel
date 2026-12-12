@@ -3,7 +3,9 @@
 #bkBirBot[hidden],#bkBirBot [hidden]{display:none!important}
 #bkBirBot{position:fixed;z-index:45;right:max(14px,env(safe-area-inset-right,0px));bottom:16px;display:flex;flex-direction:column;align-items:flex-end;gap:7px;max-width:calc(100vw - 24px);font:inherit;color:var(--ink);pointer-events:none}
 #bkBirBot>*{pointer-events:auto}
-#bkBirBot.bk-bot-drawer{position:relative;right:auto;bottom:auto;z-index:1;max-width:100%;width:100%;flex:0 0 auto;align-items:flex-end;padding:0 12px;background:transparent;border:0}
+#drawerRoot .drawer:has(>#bkBirBot){position:relative}
+#bkBirBot.bk-bot-drawer{position:absolute;right:10px;bottom:var(--bk-bot-drawer-bottom,74px);z-index:3;max-width:calc(100% - 20px);width:auto;align-items:flex-end;padding:0;background:transparent;border:0}
+#drawerRoot .drawer:has(>#bkBirBot:not([hidden])) .drawer-body{scroll-padding-bottom:76px;padding-bottom:64px}
 .bk-bot-launch{position:relative;display:grid;place-items:center;width:58px;height:58px;min-width:0;min-height:0;max-width:none;max-height:none;box-sizing:border-box;padding:0;border:0;border-radius:0;background:transparent;color:inherit;box-shadow:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .bk-bot-launch:hover,.bk-bot-launch:active{background:transparent;border:0;box-shadow:none}
 .bk-bot-launch .bk-bot-art{filter:drop-shadow(0 3px 3px #172b3926)}
@@ -16,14 +18,14 @@
 .bk-bot-wing{transform-box:fill-box;transform-origin:80% 80%;animation:bkBeeWing .48s ease-in-out infinite alternate}
 .bk-bot-wing.r{transform-origin:20% 80%;animation-delay:-.2s}
 /* 3.15.1 — free-flying bee, no label or capsule. */
-#bkBirBot{--bk-bee-flight-x:min(42vw,420px);--bk-bee-flight-y:min(25vh,210px)}
-#bkBirBot[data-motion="on"]:not(.bk-bot-drawer):not([data-open="true"]) .bk-bot-launch:not([data-alert="true"]){animation:bkBeePatrol 24s ease-in-out infinite}
+#bkBirBot{--bk-bee-flight-x:44px;--bk-bee-flight-y:32px}
+#bkBirBot[data-motion="on"]:not(.bk-bot-drawer):not([data-open="true"]):not([data-notice="true"]) .bk-bot-launch:not([data-alert="true"]){animation:bkBeePatrol 24s ease-in-out infinite}
 html:has(#content :is(input,select,textarea):focus) #bkBirBot[data-motion="on"]:not(.bk-bot-drawer) .bk-bot-launch{animation:none}
 #bkBirBot[data-motion="on"] .bk-bot-art{animation:bkBeeFloat 2.7s ease-in-out infinite}
 #bkBirBot[data-motion="off"] *{animation:none!important}
 #bkBirBot:hover .bk-bot-launch,#bkBirBot:focus-within .bk-bot-launch{animation-play-state:paused!important}
 .bk-bot-panel{width:min(358px,calc(100vw - 24px));max-height:min(68dvh,540px);display:flex;flex-direction:column;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:15px;box-shadow:0 12px 45px #14233145;overflow:hidden}
-.bk-bot-drawer .bk-bot-panel{position:absolute;top:100%;right:8px;z-index:2;max-height:calc(70dvh - 45px)}
+.bk-bot-drawer .bk-bot-panel{position:static;top:auto;right:auto;z-index:2;max-height:min(58dvh,480px)}
 .bk-bot-head{display:flex;align-items:center;gap:9px;background:#fff1cf;color:#4b3518;padding:10px 12px;border-bottom:1px solid #eed7a4;flex:0 0 auto}
 .bk-bot-head>div{flex:1;min-width:0}
 .bk-bot-head b{display:block;font:750 16px/1.25 system-ui,sans-serif}
@@ -61,7 +63,7 @@ html:has(#content :is(input,select,textarea):focus) #bkBirBot[data-motion="on"]:
 @keyframes bkBeeTarget{0%{box-shadow:0 0 0 3px #f15a2470}100%{box-shadow:0 0 0 10px #f15a2400}}
 @media(max-width:780px){
  #bkBirBot:not(.bk-bot-drawer){bottom:calc(var(--bk-mobile-bottom,74px) + env(safe-area-inset-bottom,0px) + 7px);right:9px}
- #bkBirBot{--bk-bee-flight-x:min(46vw,170px);--bk-bee-flight-y:min(17vh,105px)}
+ #bkBirBot{--bk-bee-flight-x:24px;--bk-bee-flight-y:22px}
  #bkBirBot:not(.bk-bot-drawer) .bk-bot-launch{width:50px;height:50px;min-width:44px;min-height:44px;padding:0}
  #bkBirBot:not(.bk-bot-drawer) .bk-bot-art{width:46px;height:42px}
  .bk-bot-panel{width:min(350px,calc(100vw - 18px));max-height:min(58dvh,480px)}
@@ -72,3 +74,39 @@ html:has(#content :is(input,select,textarea):focus) #bkBirBot[data-motion="on"]:
 @media(prefers-reduced-motion:reduce){#bkBirBot *, .bk-bot-target{animation:none!important;transition:none!important}}
 }
 @media print{#bkBirBot{display:none!important}.bk-bot-target{outline:0!important;box-shadow:none!important}}
+
+/* 3.16.0 — compact corner flight and local knowledge reader. */
+@media screen{
+.bk-bot-greeting{position:relative;max-width:min(228px,calc(100vw - 34px));border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:8px 11px;border-radius:11px 11px 3px 11px;box-shadow:0 3px 15px #172b391b;font:600 12px/1.45 system-ui,sans-serif;text-align:left;white-space:normal;overflow-wrap:break-word;cursor:pointer}
+.bk-bot-greeting:focus-visible{outline:2px solid #f15a24;outline-offset:3px}
+.bk-bot-panel{width:min(400px,calc(100vw - 24px));max-height:min(75vh,620px);max-height:min(75dvh,620px)}
+.bk-bot-question{display:grid;gap:5px;margin:0;padding:10px;background:var(--soft);border:1px solid var(--line);border-radius:10px;min-width:0}
+.bk-bot-question label{font-size:12px;font-weight:750;color:var(--ink)}
+.bk-bot-question-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;min-width:0}
+.bk-bot-question-row input{width:100%;min-width:0;height:42px;min-height:42px;border:1px solid var(--control-line,var(--line));background:var(--input,var(--paper));color:var(--ink);border-radius:7px;padding:8px 10px;font:500 13px/1.35 system-ui,sans-serif}
+.bk-bot-question-row .btn{height:42px;min-height:42px;padding:0 13px;white-space:nowrap}
+.bk-bot-suggestions{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.bk-bot-chip{display:inline-block;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:12px;max-width:100%;padding:7px 10px;min-height:34px;font:500 11px/1.4 system-ui,sans-serif;text-align:left;cursor:pointer;white-space:normal;overflow-wrap:break-word}
+.bk-bot-chip:hover{border-color:#f15a24}
+.bk-bot-answer,.bk-bot-record,.bk-bot-article{display:flex;flex-direction:column;gap:8px;min-width:0;max-width:100%;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:var(--ink);line-height:1.6}
+.bk-bot-answer{border-left:3px solid #f15a24}
+.bk-bot-answer h3{font-size:15px;line-height:1.35}
+.bk-bot-record b{font-size:13px;overflow-wrap:break-word}
+.bk-bot-record p{font-size:12px;color:var(--muted)}
+.bk-bot-article{gap:9px;font-size:13px}
+.bk-bot-article h2{font-size:18px;line-height:1.3;margin:0 0 4px;overflow-wrap:break-word}
+.bk-bot-article h3{font-size:13px;margin-top:6px;line-height:1.4}
+.bk-bot-article-intro{font-weight:600;color:var(--ink);border-bottom:1px solid var(--line);padding-bottom:10px}
+.bk-bot-source-links{display:flex;flex-direction:column;gap:6px;min-width:0}
+.bk-bot-link{display:block;font-size:12px;line-height:1.4;color:var(--ink);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere;padding:5px 0}
+.bk-bot-record .bk-bot-toolbar{justify-content:flex-start}
+.bk-bot-toolbar .btn{max-width:100%;overflow-wrap:break-word}
+@media(max-width:780px){
+ .bk-bot-panel{width:min(365px,calc(100vw - 18px));max-height:min(66vh,530px);max-height:min(66dvh,530px)}
+ .bk-bot-question-row input{font-size:16px;min-height:44px;height:44px}
+ .bk-bot-question-row .btn{min-height:44px;height:44px}
+ .bk-bot-chip{min-height:38px}
+ .bk-bot-drawer .bk-bot-panel{max-height:54dvh}
+}
+@media(max-height:440px){.bk-bot-panel{max-height:calc(100vh - 100px);max-height:calc(100dvh - 100px)}}
+}
