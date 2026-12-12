@@ -60,3 +60,21 @@
 @media(max-width:780px){.bk-bot-feedback-actions>.btn{min-height:44px}}
 
 #bkKnowledgeManager{width:min(680px,calc(100vw - 26px));max-height:calc(100dvh - 32px);padding:0;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:15px;overflow:hidden}#bkKnowledgeManager[open]{display:flex;flex-direction:column}#bkKnowledgeManager .bk-feedback-body{overflow:auto}#bkKnowledgeManager :is(input,select,textarea){width:100%;min-width:0;box-sizing:border-box;padding:9px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:7px}#bkKnowledgeManager p{white-space:pre-wrap;overflow-wrap:anywhere}.bk-bot-article p{white-space:pre-wrap!important}
+/* 3.19.0 — responsive operations and email composer */
+#bkOpsDialog{width:min(700px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 28px);margin:auto;padding:0;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 18px 60px #172b3940}
+#bkOpsDialog[open]{display:flex;flex-direction:column}
+#bkOpsDialog::backdrop{background:#10243780}
+#bkOpsDialog .bk-feedback-body{overflow:auto;overscroll-behavior:contain;min-height:0;gap:12px}
+#bkOpsDialog :is(input:not([type=checkbox]),select,textarea){width:100%;min-width:0;max-width:100%;box-sizing:border-box;min-height:42px;padding:9px 10px;background:var(--input,var(--paper));color:var(--ink);border:1px solid var(--line);border-radius:7px;font:inherit}
+#bkOpsDialog textarea{line-height:1.55;resize:vertical;white-space:pre-wrap}
+#bkOpsDialog input[type=checkbox]{width:18px;height:18px;accent-color:#f15a24}
+#bkOpsDialog .btn{min-height:40px;white-space:normal;overflow-wrap:break-word;max-width:100%}
+.bk-ops-result{display:flex;flex-direction:column;gap:7px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper)}
+.bk-ops-result b,.bk-ops-note{overflow-wrap:anywhere;white-space:normal;line-height:1.5}
+.bk-ops-note{font-size:12px;color:var(--muted)}
+.bk-ops-result strong{font-size:17px}
+.bk-ops-results{display:flex;flex-direction:column;gap:9px;min-width:0}
+.bk-ops-buttons{display:flex;flex-wrap:wrap;gap:7px}
+#bkOpsDialog .bk-feedback-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:780px){#bkOpsDialog{width:calc(100vw - 16px);max-width:calc(100vw - 16px);max-height:calc(100dvh - 18px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}#bkOpsDialog :is(input:not([type=checkbox]),select,textarea){font-size:16px;min-height:44px}#bkOpsDialog .btn{min-height:44px}#bkOpsDialog .bk-feedback-grid{grid-template-columns:minmax(0,1fr)}}
+@media print{#bkOpsDialog{display:none!important}}
