@@ -93,6 +93,11 @@ Veri ve Yedekleme|Data & Backups
 Nasıl Kullanılır?|How to use
 ŞİRKET YÖNETİM PANELİ|COMPANY MANAGEMENT PANEL
 Dış Ticaret Merkezi|Foreign Trade Centre
+Dış Ticaret Merkezi Paneli|Foreign Trade Centre Panel
+Yetkilendirilmiş hesabınıza giriş yapın.|Sign in with your authorized account.
+Uygulamaya dön|Return to app
+PDF kaydet / Yazdır|Save PDF / Print
+30 dakikalık oturum hatırlama süresi doldu. Yeniden giriş yapın.|The 30-minute remembered session has expired. Sign in again.
 Kullanım kılavuzu|User guide
 Kılavuz|Guide
 Bu sayfada|On this page
@@ -788,7 +793,7 @@ function apply(){
  for(const el of document.querySelectorAll('[title],[aria-label],[placeholder],[alt]'))if(!el.closest(skip))for(const name of ['title','aria-label','placeholder','alt'])if(el.hasAttribute(name))translateAttr(el,name);
  for(const el of document.querySelectorAll('datalist option')){const raw=el.value;const v=t(raw);if(current==='en'&&v!==raw)el.label=v;else if(current==='tr'&&el.label!==raw)el.removeAttribute('label')}
  for(const el of document.querySelectorAll('[data-ui-lang]'))el.setAttribute('aria-pressed',el.dataset.uiLang===current?'true':'false');
- document.title=current==='en'?'Birsen Kimya | Foreign Trade Centre':'Birsen Kimya | Dış Ticaret Merkezi';
+ if(!document.getElementById('bkDocumentPrintDialog'))document.title=current==='en'?'Birsen Kimya | Foreign Trade Centre':'Birsen Kimya | Dış Ticaret Merkezi';
 }
 function schedule(){if(!pending){pending=true;requestAnimationFrame(apply)}}
 function setLang(v){
