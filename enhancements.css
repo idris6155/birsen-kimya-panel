@@ -76,3 +76,27 @@
  .bk-settings-notification-days{grid-template-columns:minmax(0,1fr)}
  .bk-settings-field select,.bk-settings-notification-days select{--bk-control-height:44px;font-size:16px}
 }
+
+/* 3.16.1 — logistics company picker, inline search on desktop and phones */
+@media screen{
+#editForm .bk-order-company{grid-column:1/-1;width:100%;max-width:none;min-width:0}
+#editForm .bk-company-input-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;min-width:0}
+#editForm .bk-company-input-row input{width:100%;min-width:0}
+#editForm .bk-company-input-row>.btn{min-width:0;min-height:40px;height:auto;white-space:nowrap;padding:8px 11px}
+#editForm .bk-company-picker[hidden]{display:none!important}
+#editForm .bk-company-picker{display:flex;flex-direction:column;gap:7px;width:100%;min-width:0;padding:9px;background:var(--soft);border:1px solid var(--line);border-radius:9px}
+#editForm .bk-company-picker input[type=search]{min-width:0;width:100%;height:40px}
+#editForm .bk-company-results{display:flex;flex-direction:column;gap:5px;max-height:260px;overflow:auto;overscroll-behavior:contain;min-width:0}
+#editForm .bk-company-choice{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;width:100%;min-width:0;min-height:47px;height:auto;padding:9px 11px;border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink);cursor:pointer;text-align:left;white-space:normal;overflow-wrap:break-word}
+#editForm .bk-company-choice strong{font-size:13px;line-height:1.35;font-weight:700;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+#editForm .bk-company-choice small,#editForm .bk-company-hint,#editForm [data-company-summary]{font-size:11px;line-height:1.4;color:var(--muted);white-space:normal;overflow-wrap:break-word}
+#editForm .bk-company-choice:hover,#editForm .bk-company-choice:focus-visible{border-color:#f15a24;outline:2px solid #f15a2433;outline-offset:-2px}
+@media(max-width:780px){
+ #editForm .bk-company-input-row{grid-template-columns:minmax(0,1fr) auto}
+ #editForm .bk-company-input-row>.btn{min-height:44px;font-size:12px;padding:8px 10px}
+ #editForm .bk-company-picker input[type=search]{font-size:16px;min-height:44px;height:44px}
+ #editForm .bk-company-choice{min-height:54px;padding:9px}
+ #editForm .bk-company-results{max-height:min(32dvh,245px)}
+}
+@media(max-width:359px){#editForm .bk-company-input-row{grid-template-columns:minmax(0,1fr)}#editForm .bk-company-input-row>.btn{width:100%}}
+}
