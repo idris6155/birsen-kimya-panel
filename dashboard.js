@@ -1,4 +1,4 @@
-/* Birsen Kimya operations dashboard v3.12.3 */
+/* Birsen Kimya operations dashboard v3.12.4 */
 (function dashboardInit(){
   'use strict';
   const tr=(a,b)=>panelTr(a,b), str=v=>String(v??'').trim(), arr=k=>Array.isArray(state[k])?state[k]:[], writable=()=>['admin','editor'].includes(memberRole), user=()=>session?.user?.id, locale=()=>window.BKI18n?.locale?.()||'tr-TR';
@@ -72,7 +72,8 @@
     const selected=dayMap.get(selectedDay)||[];
     const typeOpts=Object.entries(eventNames()).filter(([k])=>writable()||!['follow','payment','task'].includes(k)).map(([k,v])=>`<option value="${k}"${calendarFilter===k?' selected':''}>${esc(v)}</option>`).join('');
 
-    return card('calendar',`<div class="bk-dash-cal-toolbar">${action('calendar-prev','‹','aria-label="'+esc(tr('Önceki ay','Previous month'))+'"') }<b>${esc(title)}</b>${action('calendar-next','›','aria-label="'+esc(tr('Sonraki ay','Next month'))+'"')}${action('calendar-today',tr('Bugün','Today'))}<select class="bk-dash-select" data-dash-change="calendar-filter" aria-label="${esc(tr('Takvim türü','Calendar event type'))}"><option value="all">${esc(tr('Tümü','All'))}</option>${typeOpts}</select></div><div class="bk-dash-calendar" style="--bk-calendar-weeks:${count/7}">${cells}</div><div class="bk-dash-day-summary"><span><b>${esc(dateLabel(selectedDay))}</b> · ${selected.length} ${esc(tr('kayıt','events'))}</span>${selected.length?action('calendar-detail',tr('Göster','View')):''}</div>`);
+    const filter=`<select class="bk-dash-select" data-dash-change="calendar-filter" aria-label="${esc(tr('Takvim türü','Calendar event type'))}"><option value="all">${esc(tr('Tüm kayıtlar','All events'))}</option>${typeOpts}</select>`;
+    return card('calendar',`<div class="bk-dash-cal-toolbar">${action('calendar-prev','‹','aria-label="'+esc(tr('Önceki ay','Previous month'))+'"')}<b>${esc(title)}</b>${action('calendar-next','›','aria-label="'+esc(tr('Sonraki ay','Next month'))+'"')}${action('calendar-today',tr('Bugün','Today'))}</div><div class="bk-dash-calendar" style="--bk-calendar-weeks:${count/7}">${cells}</div><div class="bk-dash-day-summary"><span><b>${esc(dateLabel(selectedDay))}</b> · ${selected.length} ${esc(tr('kayıt','events'))}</span>${selected.length?action('calendar-detail',tr('Göster','View')):''}</div>`,filter);
   }
   function showDayDetails(){
     const events=collectEvents().filter(e=>e.date===selectedDay&&(calendarFilter==='all'||e.type===calendarFilter));
@@ -127,8 +128,8 @@
   function html(){
     if(!session)return '';
     const p=prefs(),events=collectEvents(),views={tasks:tasksCard,calendar:()=>calendarCard(events),alerts:alertsCard,shipments:()=>shipmentsCard(events),sales:salesCard,notes:notesCard,recent:recentCard};
-    const visible=p.order.filter(k=>enabled(k)&&!p.hidden.includes(k));
-    return `<section id="bkOperationsDashboard" aria-label="${esc(tr('Genel bakış','Overview'))}"><div class="bk-dash-grid" data-count="${visible.length}">${visible.map(k=>views[k]()).join('')||empty('Tüm alanlar gizli.','All sections hidden.')}</div></section>`;
+    const visible=p.order.filter(k=>enabled(k)&&!p.hidden.includes(k)),calendarIndex=visible.indexOf('calendar'),firstRow=visible.length===7?4:visible.length===4?2:3,calendarRow=calendarIndex<0?'none':calendarIndex<firstRow?'top':'bottom';
+    return `<section id="bkOperationsDashboard" aria-label="${esc(tr('Genel bakış','Overview'))}"><div class="bk-dash-grid" data-count="${visible.length}" data-calendar-row="${calendarRow}">${visible.map(k=>views[k]()).join('')||empty('Tüm alanlar gizli.','All sections hidden.')}</div></section>`;
   }
   function close(){const d=document.getElementById('bkDashboardDialog');if(d?.open)d.close();d?.remove()}
   function clear(){close();month='';selectedDay='';taskMode='open';taskScope='all';calendarFilter='all';financialYear='';noteDraft=''}
@@ -185,5 +186,5 @@
     }catch(err){toast(err.message)}
   });
   document.addEventListener('change',e=>{if(page!=='home'||!user())return;const el=e.target,k=el.dataset.dashChange;if(k==='task-scope'){taskScope=el.value;refresh()}else if(k==='calendar-filter'){calendarFilter=el.value;refresh()}else if(k==='sales-year'){financialYear=el.value;refresh()}});
-  window.BKDashboard={html,clear,collectEvents,extraAlerts,preferencesButton:()=>action('preferences',tr('Kartları düzenle','Arrange cards'))};
+  window.BKDashboard={html,clear,collectEvents,extraAlerts,preferencesButton:()=>action('preferences',tr('Kartlar','Cards'),'title="'+esc(tr('Kartları düzenle','Arrange cards'))+'"')};
 })();
