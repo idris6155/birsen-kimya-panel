@@ -1,0 +1,144 @@
+/* Quick freight RFQ and reviewed reply import. No autonomous email send. */
+(function(){'use strict';
+const t=(a,b)=>panelTr(a,b),s=v=>String(v??'').trim(),norm=v=>s(v).toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i').replace(/\s+/g,' '),key=v=>norm(v).replace(/[^a-z0-9]/g,'');
+const allowed=()=>!!session?.user?.id&&['admin','editor'].includes(memberRole)&&page!=='vault'&&drawer?.type!=='vault',uid=()=>session?.user?.id||'';
+const list=k=>Array.isArray(state[k])?state[k]:[];
+const E=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x};
+const B=(text,fn,primary=false)=>{const b=E('button',text,'btn'+(primary?' primary':''));b.type='button';b.addEventListener('click',fn);return b};
+const note=(text)=>E('p',text,'bk-ops-note'),field=(label,x)=>{const l=E('label',undefined,'bk-feedback-field');l.append(E('span',label),x);return l};
+const inp=(value='',type='text')=>{const x=E('input');x.type=type;x.value=value;return x};
+const ta=(value='',rows=4)=>{const x=E('textarea');x.value=value;x.rows=rows;return x};
+function fill(x,items,v=''){x.replaceChildren();for(const [value,label] of items){const o=E('option',label);o.value=value;x.append(o)}if(items.some(([k])=>String(k)===String(v)))x.value=String(v)}
+function sel(items,v=''){const x=E('select');fill(x,items,v);return x}
+const blank=()=>['',t('Seçiniz','Select')],money=v=>new Intl.NumberFormat('tr-TR',{maximumFractionDigits:2}).format(v);
+const distinct=a=>[...new Map(a.map(s).filter(Boolean).map(x=>[key(x),x])).values()].sort((a,b)=>a.localeCompare(b,'tr'));
+const requestPath='panel_freight_requests';
+let d=null,body=null,account='',generation=0,busy=false;
+function alive(n=generation){return !!d?.open&&n===generation&&account===uid()&&allowed()}
+function close(force=false){if(busy&&!force)return;generation++;busy=false;const old=d;d=null;body=null;account='';if(old){if(old.open)old.close();old.remove()}}
+function setBody(...nodes){if(body){body.replaceChildren(...nodes);body.scrollTop=0}}
+function start(kind='new',seed={}){
+ if(!allowed())return;close(true);account=uid();const el=E('dialog',undefined,'bk-ops-dialog bk-rfq-dialog');el.id='bkFreightDialog';const h=E('header',undefined,'bk-feedback-head');const labels=E('div');labels.append(E('h2',t('Navlun fiyat talebi','Freight request')),E('small',t('Talep oluştur · Yanıtı işle · Karşılaştır','Request · Import reply · Compare')));h.append(labels,B('×',()=>close()));h.lastChild.setAttribute('aria-label',t('Kapat','Close'));body=E('div',undefined,'bk-feedback-body');el.append(h,body);d=el;document.body.append(el);el.addEventListener('cancel',e=>{e.preventDefault();close()});el.addEventListener('close',()=>{if(d===el)close(true)});el.showModal();if(kind==='history')void history();else compose(seed)
+}
+function bar(title,actions=[]){const a=E('div',undefined,'bk-feedback-bar');a.append(E('h3',title),...actions);return a}
+function emailParts(v){
+ const en=v.lang==='en',route=v.origin+' – '+v.port,shipment=v.count+' × '+v.equipment;
+ const subject=(en?'Freight request':'Navlun fiyat talebi')+' | '+route+' | '+shipment;
+ const lines=[v.person?(en?'Dear '+v.person+',':v.person.replace(/[, ]+$/,'')+' merhaba,'):(en?'Hello,':'Merhaba,'),en?'Could you please share your best freight rate for the shipment below?':'Aşağıdaki sevkiyat için güncel navlun teklifinizi paylaşabilir misiniz?',route+' · '+v.country,shipment];
+ if(v.cargo)lines.push((en?'Cargo: ':'Yük: ')+v.cargo);
+ if(v.weight)lines.push((en?'Total net weight: ':'Toplam net ağırlık: ')+v.weight);
+ if(v.loading)lines.push((en?'Target loading: ':'Planlanan yükleme: ')+v.loading);
+ if(v.reference)lines.push((en?'Reference: ':'Referans: ')+v.reference);
+ if(v.notes)lines.push(v.notes);
+ return {subject,body:[lines.slice(0,2).join('\n\n'),lines.slice(2).join('\n'),en?'Please include the shipping line, USD rate per container or total (specify basis), transit time, destination free time, ETD/ETA, cut-off, validity and included/excluded charges.':'Hat, USD navlun (konteyner başına veya toplam olduğunu belirtiniz), transit süre, varış free time, ETD/ETA, cut-off, geçerlilik ve dahil/hariç masrafları da rica ederiz.',en?'Best regards,\nBirsen Kimya Foreign Trade Department':'İyi çalışmalar,\nBirsen Kimya Dış Ticaret Departmanı'].join('\n\n')};
+}
+function outlookUrl(v){return 'https://outlook.office.com/mail/deeplink/compose?to='+encodeURIComponent(v.recipient)+'&subject='+encodeURIComponent(v.subject)+'&body='+encodeURIComponent(v.body)}
+function validEmail(v){return v.length<=254&&!/[\r\n\s,;]/.test(v)&&contactEmails(v).length===1&&contactEmails(v)[0]===v}
+function compose(seed={}){
+ if(!alive())return;const token=++generation;const requestId=crypto.randomUUID(),ports=list('ports').filter(x=>s(x.country)&&s(x.port)),countries=distinct(ports.map(x=>x.country));
+ if(!ports.length){setBody(note(t('Önce Navlun Teklifleri bölümünde ülke ve limanı tanımlayın.','Add a country and port under Freight Quotations first.')));return}
+ const current=ports.find(x=>x.port===seed.port&&(!seed.country||key(x.country)===key(seed.country)))||(page==='quotes'?ports.find(x=>x.port===selectedPort):null);
+ const initialCountry=current?.country||seed.country||'',initialPort=current?.port||seed.port||'';
+ const contactRows=list('contacts').flatMap(c=>contactEmails(c.email).map(email=>({company:s(c.company),person:s(c.name),email}))).filter(c=>c.company&&validEmail(c.email)).sort((a,b)=>a.company.localeCompare(b.company,'tr')||a.email.localeCompare(b.email));
+ const contacts=[...new Map(contactRows.map(c=>[key(c.company)+'|'+c.email.toLowerCase(),c])).values()];
+ const contact=sel([blank(),...contacts.map((c,i)=>[String(i),[c.company,c.person,c.email].filter(Boolean).join(' · ')])],'');
+ const matched=contacts.map((c,i)=>[c,i]).filter(([c])=>seed.forwarder&&key(c.company)===key(seed.forwarder));if(matched.length===1)contact.value=String(matched[0][1]);
+ const originValues=distinct(['Mersin','Ambarlı','Yarımca','Derince','Gemlik','İzmir','Aliağa','İskenderun',...list('documents').map(x=>x.loadingPort),...list('orders').map(x=>x.loadingPort),seed.origin]);
+ const origin=sel([blank(),...originValues.map(x=>[x,x])],seed.origin||'');
+ const country=sel([blank(),...countries.map(x=>[x,countryDisplay(x)])],initialCountry);
+ const port=sel([blank()],'');
+ function portsForCountry(want=''){const pp=distinct(ports.filter(x=>key(x.country)===key(country.value)).map(x=>x.port));fill(port,[blank(),...pp.map(x=>[x,x])],want)}
+ portsForCountry(initialPort);
+ const equip=distinct(['20 DC','40 DC','40 HC','20 RF','40 RF','45 HC',...list('quotes').map(x=>quoteParts(x).type),seed.equipment]);
+ const equipment=sel(equip.map(x=>[x,x]),seed.equipment||'40 HC');
+ const countOptions=[...new Set([...Array.from({length:40},(_,i)=>i+1),Number(seed.count)].filter(x=>Number.isInteger(x)&&x>0&&x<=999))].sort((a,b)=>a-b).map(x=>[String(x),String(x)]);
+ const count=sel(countOptions,String(seed.count||1)),lang=sel([['tr','Türkçe'],['en','English']],seed.lang||'tr');
+ const cargo=inp(seed.cargo||''),weight=inp(seed.weight||''),loading=inp(seed.date||'','date'),reference=inp(seed.reference||''),notes=ta('',2);
+ const savedOrders=list('orders').filter(x=>!x.deletedAt&&x.no),docs=list('documents').filter(x=>!x.deletedAt&&!x.__example&&x.reference);
+ const saved=[...savedOrders.map(x=>({id:'o:'+x.id,record:x,ref:x.no})),...docs.map(x=>({id:'d:'+x.id,record:x,ref:x.reference}))];
+ const order=sel([['',t('İsteğe bağlı: mevcut sipariş seç','Optional: choose saved order')],...saved.map(x=>[x.id,[x.ref,x.record.company,x.record.country].filter(Boolean).join(' · ')])],'');
+ const info=note(''),subject=inp(''),message=ta('',10),grid=E('div',undefined,'bk-feedback-grid'),preview=E('section',undefined,'bk-feedback-detail');
+ subject.maxLength=250;message.maxLength=8000;cargo.maxLength=300;notes.maxLength=2000;
+ let edited=false,changed=false;
+ function values(){const c=contact.value===''?null:contacts[Number(contact.value)];return {company:c?.company||'',recipient:c?.email||'',person:c?.person||'',origin:origin.value,country:country.value,port:port.value,equipment:equipment.value,count:Number(count.value),lang:lang.value,cargo:s(cargo.value),weight:s(weight.value),loading:loading.value,reference:s(reference.value),notes:s(notes.value)}}
+ function update(force=false){if(edited&&!force){changed=true;info.textContent=t('Seçimler değişti. Düzenlediğiniz metni korudum. Gerekirse yeniden oluşturun.','Selections changed. Your edits are preserved; regenerate if needed.');return}const v=emailParts(values());subject.value=v.subject;message.value=v.body;edited=false;changed=false;info.textContent=t('Taslak seçimlerinize göre hazır.','Draft is ready for your selections.')}
+ function applyOrder(){const r=saved.find(x=>x.id===order.value);if(!r)return;const x=r.record,route=ports.find(p=>key(p.country)===key(x.country)&&key(p.port)===key(x.port));if(route){country.value=route.country;portsForCountry(route.port)}if(originValues.includes(x.loadingPort))origin.value=x.loadingPort;const eq=s(x.containerType);if(equip.includes(eq))equipment.value=eq;if(countOptions.some(([v])=>v===String(x.containerCount)))count.value=String(x.containerCount);reference.value=r.ref;loading.value=/^\d{4}-\d{2}-\d{2}$/.test(x.loading||'')?x.loading:'';if(r.id.startsWith('d:')){try{const c=window.BK.calcDoc(x);if(c?.rows?.length&&c.rows.every(y=>Number.isFinite(y.qty)&&y.qty>0))weight.value=String(c.net)+' kg'}catch{}}update()}
+ const actions=E('div',undefined,'bk-ops-buttons'),save=B(t('Talebi kaydet ve devam et','Save request and continue'),async()=>{
+  if(!alive(token)||busy)return;const v=values();if(!v.company||!validEmail(v.recipient)||!v.origin||!ports.some(x=>x.country===v.country&&x.port===v.port)||!v.equipment||!Number.isInteger(v.count)||v.count<1||!s(subject.value)||!s(message.value)){info.textContent=t('Forwarder, yükleme limanı, ülke, varış limanı ve konteyner seçin.','Select a forwarder, origin, destination and equipment.');return}
+  if(changed){info.textContent=t('Seçimler değişti. Önce taslağı yeniden oluşturun.','Selections changed. Regenerate the draft first.');return}
+  const payload={...v,subject:s(subject.value),body:s(message.value)};busy=true;save.disabled=true;info.textContent=t('Talep kaydediliyor…','Saving request…');
+  try{let rows;try{rows=await api(requestPath+'?select=*',{method:'POST',headers:{Prefer:'return=representation'},body:{id:requestId,payload}})}catch(err){if(!alive(token))return;rows=await api(requestPath+'?id=eq.'+requestId+'&select=*');if(!rows?.length)throw err}if(!alive(token))return;const row=rows?.[0];if(!row||row.id!==requestId)throw Error('Kayıt teyit edilemedi.');busy=false;await detail(row.id)}catch(err){if(alive(token))info.textContent=t('Kaydedilemedi: ','Could not save: ')+s(err.message).slice(0,180)}finally{if(alive(token)){busy=false;save.disabled=false}}
+ },true);
+ const extra=E('details',undefined,'bk-feedback-detail');extra.append(E('summary',t('Ek bilgiler ve siparişten doldur','Optional details / use saved order')),field(t('Kayıtlı sipariş','Saved order'),order));const eg=E('div',undefined,'bk-feedback-grid');eg.append(field(t('Yük / ürün','Cargo'),cargo),field(t('Toplam net miktar','Total net weight'),weight),field(t('Yükleme tarihi','Loading date'),loading),field(t('Referans','Reference'),reference));extra.append(eg,field(t('Ek açıklama','Notes'),notes));
+ grid.append(field(t('Yükleme limanı','Origin'),origin),field(t('Ülke','Country'),country),field(t('Varış limanı','Destination port'),port),field(t('Konteyner tipi','Equipment'),equipment),field(t('Adet','Count'),count),field(t('Dil','Language'),lang));
+ preview.append(E('h3',t('Hazır e-posta','Ready email')),field(t('Konu','Subject'),subject),field(t('Metin','Message'),message),B(t('Taslağı yeniden oluştur','Regenerate draft'),()=>update(true)),info);
+ actions.append(save);
+ setBody(bar(t('Hızlı fiyat iste','Quick rate request'),[B(t('Taleplerim','Requests'),()=>{if(!busy)void history()})]),field(t('Forwarder / alıcı','Forwarder / recipient'),contact),grid,extra,preview,actions,note(t('40 HC ve 1 konteyner başlangıç seçimidir; gerçek sevkiyata göre kontrol edin. Gönderim Outlook’ta sizin onayınızla yapılır.','40 HC and 1 container are initial selections; check the actual shipment. Send in Outlook after review.')));
+ country.addEventListener('change',()=>{portsForCountry();update()});order.addEventListener('change',applyOrder);for(const x of [contact,origin,port,equipment,count,lang,cargo,weight,loading,reference,notes]){x.addEventListener('input',()=>update());x.addEventListener('change',()=>update())}for(const x of [subject,message])x.addEventListener('input',()=>{edited=true});update()
+}
+async function history(){
+ if(!alive()||busy)return;const token=++generation;const head=bar(t('Fiyat talepleri','Freight requests'),[B(t('Yeni talep','New request'),()=>compose(),true)]);setBody(head,note(t('Yükleniyor…','Loading…')));
+ try{const rows=await api(requestPath+'?select=*&order=created_at.desc,id.desc&limit=200');if(!alive(token))return;const cards=E('div',undefined,'bk-feedback-list');if(!rows?.length)cards.append(note(t('Henüz talep yok.','No requests yet.')));for(const r of rows||[]){const v=r.payload,linked=list('quotes').some(q=>q.id===r.id),status=linked?t('Teklif kaydedildi','Quote saved'):r.status==='sent'?t('Gönderildi (kullanıcı beyanı)','Sent (user confirmed)'):r.status==='cancelled'?t('İptal','Cancelled'):t('Taslak hazır','Draft ready');const b=B('',()=>void detail(r.id));b.className='bk-feedback-item';b.append(E('strong',v.company+' · '+v.port),E('small',v.origin+' → '+v.port+' · '+v.count+' × '+v.equipment),E('small',status+' · '+new Date(r.created_at).toLocaleString('tr-TR')));cards.append(b)}setBody(head,cards,note(t('Son 200 talep gösterilir. Gönderim durumu Outlook tarafından doğrulanmaz.','Latest 200 requests. Sending status is not verified by Outlook.')))}catch(e){if(alive(token))setBody(head,note(t('Talepler yüklenemedi.','Could not load requests.')),B(t('Tekrar dene','Retry'),()=>void history()))}
+}
+async function detail(id){
+ if(!alive()||busy)return;const token=++generation;const head=bar(t('Talep ayrıntısı','Request details'),[B(t('Talepler','Requests'),()=>void history())]);setBody(head,note(t('Yükleniyor…','Loading…')));
+ try{const [rows,quotes]=await Promise.all([api(requestPath+'?id=eq.'+encodeURIComponent(id)+'&select=*'),api('panel_records?kind=eq.quotes&record_id=eq.'+encodeURIComponent(id)+'&select=record_id,payload')]);if(!alive(token))return;const r=rows?.[0];if(!r){setBody(head,note(t('Talep bulunamadı.','Request not found.')));return}
+ const v=r.payload,existing=quotes?.[0]?.payload,box=E('section',undefined,'bk-feedback-detail'),actions=E('div',undefined,'bk-ops-buttons'),msg=note('');
+ box.append(E('h3',v.company+' · '+v.port),note(v.origin+' → '+v.port+' · '+v.count+' × '+v.equipment+' · '+v.recipient),note(existing?t('Teklif kaydedildi','Quote saved'):r.status==='sent'?t('Gönderildi olarak işaretlendi','Marked sent'):r.status==='cancelled'?t('İptal edildi','Cancelled'):t('Taslak hazır · gönderim teyidi yok','Draft ready · not confirmed sent')));
+ const text=ta(v.body,9);text.readOnly=true;box.append(field(t('Konu','Subject'),Object.assign(inp(v.subject),{readOnly:true})),field(t('E-posta','Email'),text));
+ const web=E('a',t('Outlook Web’de hazır e-posta','Compose in Outlook Web'),'btn primary');const url=outlookUrl(v);web.href=url;web.target='_blank';web.rel='noopener noreferrer';
+ const local=E('a',t('Posta uygulamasında aç','Open mail app'),'btn');local.href=window.BKOperations.mailto(v.recipient,v.subject,v.body);
+ const copy=B(t('E-postayı kopyala','Copy email'),async()=>{try{await navigator.clipboard.writeText('To: '+v.recipient+'\nSubject: '+v.subject+'\n\n'+v.body);msg.textContent=t('Kopyalandı.','Copied.')}catch{text.focus();text.select();msg.textContent=t('Metni elle kopyalayın.','Copy the selected text.')}});
+ if(r.status!=='cancelled'){if(url.length<=7000)actions.append(web);if(local.href.length<=7000)actions.append(local);actions.append(copy)}
+ async function mark(status){if(!alive(token)||busy||!confirm(status==='sent'?t('E-postayı gerçekten gönderdiniz mi?','Did you actually send the email?'):t('Talebi iptal etmek istiyor musunuz?','Cancel this request?')))return;busy=true;try{const out=await api(requestPath+'?id=eq.'+id+'&status=eq.'+r.status+'&select=*',{method:'PATCH',headers:{Prefer:'return=representation'},body:{status}});if(!out?.length)throw Error('Durum değişti; tekrar açın.');if(alive(token)){busy=false;void detail(id)}}catch(e){if(alive(token))msg.textContent=s(e.message)}finally{if(alive(token))busy=false}}
+ if(!existing&&r.status!=='cancelled'){if(r.status==='prepared')actions.append(B(t('Gönderildi olarak işaretle','Mark as sent'),()=>void mark('sent')));actions.append(B(t('Gelen teklifi işle','Import received quotation'),()=>reply(r),true),B(t('Talebi iptal et','Cancel request'),()=>void mark('cancelled')))}
+ if(existing)actions.append(B(t('Navlun tablosundaki teklif','Quotation in table'),()=>{if(!alive(token))return;close();window.BKEnhance?.goRecord('quotes',existing.id)},true));
+ setBody(head,box,actions,msg,note(t('Outlook bağlantısı e-postayı açmayı dener. Gönderim otomatik değildir; gerekirse metni kopyalayın.','Outlook link attempts to open a draft. Sending is not automatic; copy text if needed.')));
+ }catch(e){if(alive(token))setBody(head,note(t('Talep yüklenemedi.','Could not load request.')),B(t('Tekrar dene','Retry'),()=>void detail(id)))}
+}
+function parseReply(text){
+ const result={},warn=[],lines=s(text).split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ const take=(field,re)=>{const v=lines.map(l=>l.match(re)?.[1]?.trim()).filter(Boolean);const unique=[...new Set(v)];if(unique.length===1)result[field]=unique[0];else if(unique.length>1)warn.push(field+' · birden fazla değer')};
+ take('line',/^(?:hat|shipping line|carrier|line)\s*[:=–-]\s*(.+)$/i);
+ take('tt',/^(?:tt|transit time|transit süre(?:si)?)\s*[:=–-]\s*(.+)$/i);
+ take('ft',/^(?:ft|free time|serbest süre)\s*[:=–-]\s*(.+)$/i);
+ take('cutoff',/^(?:cut[ -]?off)\s*[:=–-]\s*(\d{4}-\d{2}-\d{2})$/i);
+ take('freeUntil',/^(?:rds|ardiyesiz tarih|free until)\s*[:=–-]\s*(\d{4}-\d{2}-\d{2})$/i);
+ take('validUntil',/^(?:valid until|geçerlilik|validity)\s*[:=–-]\s*(\d{4}-\d{2}-\d{2})$/i);
+ const candidates=lines.filter(l=>/^(?:navlun|freight(?: rate)?|fiyat|price|rate|total|toplam)\s*[:=–-]/i.test(l)&&/\bUSD\b|US\$/i.test(l));
+ if(candidates.length===1){const l=candidates[0];const m=l.match(/(?:\bUSD\s*|US\$\s*)(\d[\d., ]*)|(\d[\d., ]*)\s*(?:USD\b|US\$)/i);const raw=s(m?.[1]||m?.[2]);if(/^\d+(?:[.,]\d{1,2})?$/.test(raw)){const n=Number(raw.replace(',','.'));if(Number.isFinite(n)&&n>0)result.price=String(n)}else if(raw)warn.push('Fiyat yazımı belirsiz: '+raw);
+ if(/\b(?:per container|per cntr|per ctr|konteyner başına|birim)\b|\/\s*(?:container|cntr|ctr|40\s*(?:hc|hq|dc)|20\s*dc)/i.test(l))result.basis='unit';
+ else if(/\b(?:total|toplam|all containers)\b/i.test(l))result.basis='total';
+ }else if(candidates.length>1)warn.push('Birden fazla fiyat satırı var; fiyatı elle seçin.');
+ return {values:result,warnings:warn}
+}
+function quotePayload(r,v){
+ const p=r.payload,amount=Number(v.price),count=Number(p.count);
+ if(!Number.isFinite(amount)||amount<=0||!Number.isSafeInteger(count)||count<1||!['unit','total'].includes(v.basis))throw Error('USD fiyat ve fiyat kapsamı gerekli.');
+ const total=Math.round((v.basis==='unit'?amount*count:amount)*100)/100;
+ if(!Number.isFinite(total)||total<=0)throw Error('Toplam tutar geçersiz.');
+ return {id:r.id,requestId:r.id,company:p.company,country:p.country,port:p.port,origin:p.origin,size:p.equipment,containerCount:count,line:s(v.line),price:total,currency:'USD',priceBasis:'total',quotedPrice:amount,quotedBasis:v.basis,tt:s(v.tt),ft:s(v.ft),cutoff:v.cutoff||'',freeUntil:v.freeUntil||'',date:v.date,validUntil:v.validUntil||'',chargeNotes:s(v.notes)}
+}
+function reply(r){
+ if(!alive())return;const token=++generation,p=r.payload,raw=ta('',6),price=inp('','number'),basis=sel([blank(),['unit',t('Konteyner başına USD','USD per container')],['total',t('Tüm sevkiyat toplamı USD','Total shipment USD')]],''),line=inp(),tt=inp(),ft=inp(),cutoff=inp('','date'),freeUntil=inp('','date'),date=inp(localDate(),'date'),validUntil=inp('','date'),notes=ta('',2),info=note('');
+ raw.placeholder=t('Forwarder cevabını buraya yapıştırın. Örn. Navlun: 2400 USD / container\nHat: MSC\nTT: 35 gün\nFT: 14 gün','Paste the reply here. E.g. Freight: 2400 USD / container\nLine: MSC\nTT: 35 days\nFT: 14 days');price.min='0.01';price.step='0.01';notes.maxLength=2000;
+ const checks=E('input');checks.type='checkbox';checks.checked=false;
+ const total=note('');
+ const read=()=>({price:price.value,basis:basis.value,line:line.value,tt:tt.value,ft:ft.value,cutoff:cutoff.value,freeUntil:freeUntil.value,date:date.value,validUntil:validUntil.value,notes:notes.value});
+ function updateTotal(){checks.checked=false;try{const q=quotePayload(r,read());total.textContent=t('Tabloya yazılacak toplam: ','Total saved in table: ')+money(q.price)+' USD · '+p.count+' × '+p.equipment}catch{total.textContent=t('Fiyatı ve kapsamını seçin.','Enter price and its basis.')}}
+ const extract=B(t('Cevaptan alanları doldur','Extract fields from reply'),()=>{const parsed=parseReply(raw.value);const controls={price,basis,line,tt,ft,cutoff,freeUntil,validUntil};for(const [k,v] of Object.entries(parsed.values))if(controls[k])controls[k].value=v;info.textContent=Object.keys(parsed.values).length?t('Bulunan alanlar dolduruldu; tüm değerleri doğrulayın. ','Extracted fields; verify all values. ')+parsed.warnings.join(' · '):t('Kesin alan bulunamadı; ilgili değerleri elle girin. ','No definite fields found; enter values manually. ')+parsed.warnings.join(' · ');updateTotal()});
+ const grid=E('div',undefined,'bk-feedback-grid');for(const [label,x] of [[t('USD fiyat','USD price'),price],[t('Fiyat kapsamı','Price basis'),basis],[t('Hat','Shipping line'),line],['TT',tt],['FT',ft],['Cut-off',cutoff],['RDS / Ardiyesiz',freeUntil],[t('Teklif tarihi','Quote date'),date],[t('Geçerlilik tarihi','Valid until'),validUntil]]){grid.append(field(label,x));x.addEventListener('input',updateTotal);x.addEventListener('change',updateTotal)}
+ notes.addEventListener('input',()=>{checks.checked=false});raw.addEventListener('input',()=>{checks.checked=false});
+ const save=B(t('Onayla ve navlun tablosuna kaydet','Confirm and save to freight table'),async()=>{
+  if(!alive(token)||busy||saveBusy||!checks.checked){info.textContent=t('Önce fiyat, kapsam ve diğer alanları kontrol edip onaylayın.','Review and confirm all fields first.');return}
+  let q;try{q=quotePayload(r,read());if(!/^\d{4}-\d{2}-\d{2}$/.test(q.date))throw Error('Teklif tarihi gerekli.');window.BK.normalizeRecord('quotes',q,new FormData())}catch(e){info.textContent=s(e.message);return}
+  busy=true;saveBusy=true;save.disabled=true;
+  try{const old=await api('panel_records?kind=eq.quotes&record_id=eq.'+r.id+'&select=record_id');if(!alive(token))return;if(old?.length)throw Error(t('Bu talep zaten tabloya aktarılmış. Teklifi mevcut kayıttan düzenleyin.','A quotation already exists for this request. Edit the existing record.'));
+   await saveRecord('quotes',q,true);if(!alive(token))return;toast(t('Teklif navlun tablosuna kaydedildi.','Quotation saved to the freight table.'));busy=false;saveBusy=false;await detail(r.id);if(page==='quotes'&&!drawer){selectedPort=q.port;filters={};render()}
+  }catch(e){if(alive(token))info.textContent=t('Kayıt tamamlanamadı: ','Could not save: ')+s(e.message).slice(0,200)}finally{saveBusy=false;if(alive(token)){busy=false;save.disabled=false}}
+ },true);
+ setBody(bar(t('Gelen navlun teklifini işle','Import reply'),[B(t('Geri','Back'),()=>{if(!busy)void detail(r.id)})]),note(p.company+' · '+p.origin+' → '+p.port+' · '+p.count+' × '+p.equipment),field(t('Gelen e-posta metni (isteğe bağlı)','Received email text (optional)'),raw),extract,grid,field(t('Masraflar / geçerlilik notu','Charges / validity notes'),notes),total,field(t('USD fiyatını, fiyat kapsamını ve alanları teyit ettim.','I verified the USD price, basis and fields.'),checks),info,save,note(t('Metinden yalnızca açıkça etiketlenmiş alanlar alınır. Ham e-posta kaydedilmez. Bir talebe bir teklif aktarılır; alternatif teklifler normal Yeni teklif ile eklenebilir.','Only explicit labelled fields are extracted. Raw email is not stored. One quotation per request; add alternatives via New quotation.')));updateTotal()
+}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-rfq-open]');if(!b)return;e.preventDefault();e.stopPropagation();start(b.dataset.rfqOpen==='history'?'history':'new')},true);
+window.BKFreight={open:start,close:()=>close(true),emailParts,parseReply,quotePayload,outlookUrl};
+})();
