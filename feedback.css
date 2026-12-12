@@ -154,3 +154,6 @@
 .bk-bot-voice{flex:0 0 auto;min-width:38px}
 @media(max-width:780px){#bkWorkflowDialog{max-height:calc(100dvh - 18px);width:calc(100vw - 16px);max-width:calc(100vw - 16px)}#bkWorkflowDialog :is(input:not([type=checkbox]),select,textarea){font-size:16px;min-height:44px}#bkWorkflowDialog .btn,.bk-flow-drawer-tools .btn{min-height:44px}.bk-offline-banner{bottom:calc(8px + env(safe-area-inset-bottom,0px))}}
 @media print{#bkWorkflowDialog,.bk-offline-banner,.bk-flow-drawer-tools{display:none!important}}
+
+/* V3.24: respect conditional fields in the freight request form. */
+#bkFreightDialog .bk-feedback-field[hidden]{display:none!important}

@@ -25,7 +25,7 @@ function read(){try{const p=JSON.parse(localStorage.getItem(prefsKey())||'{}');r
 function write(p){const key=prefsKey();if(!key)return false;try{localStorage.setItem(key,JSON.stringify(p));return true}catch{return false}}
 function settingsHTML(){
  const p=read(),row=(k,a,b)=>'<label><input type="checkbox" data-bot-pref="'+k+'" '+(p[k]?'checked':'')+'> <span>'+t(a,b)+'</span></label>';
- return '<div class="bk-bot-settings">'+row('enabled','BİRBot görünsün','Show BİRBot')+row('motion','Hareket ve kanat animasyonu','Movement and wing animation')+row('alerts','Otomatik hata ve yardım uyarıları','Automatic error and help alerts')+'<button class="btn" type="button" data-bot-reset>'+t('Varsayılan ayarlar','Default settings')+'</button><small>'+t('Tercihler bu cihazda hesabınıza özeldir. Sesli komut desteklenen tarayıcıda mikrofonla çalışır; komut önce metne çevrilir, Sor düğmesiyle onaylanır. BİRBot otomatik kayıt değiştirmez.','Preferences are personal to this device. BİRBot does not change records.')+'</small></div>';
+ return '<div class="bk-bot-settings">'+row('enabled','BİRBot görünsün','Show BİRBot')+row('motion','Hareket ve kanat animasyonu','Movement and wing animation')+row('alerts','Otomatik hata ve yardım uyarıları','Automatic error and help alerts')+'<button class="btn" type="button" data-bot-reset>'+t('Varsayılan ayarlar','Default settings')+'</button><small>'+t('Tercihler bu cihazda hesabınıza özeldir. Sesli komut desteklenen tarayıcıda mikrofonla çalışır; komut önce metne çevrilir, Sor düğmesiyle onaylanır. BİRBot dahili panel kayıtları ve bilgi merkeziyle çalışır. Harici yapay zekâ API’si bağlı değildir; otomatik kayıt değiştirmez.','Preferences are personal to this device. BİRBot uses internal panel records and the knowledge center. No external AI API is connected; it does not change records automatically.')+'</small></div>';
 }
 function setOpen(next){
  if(!next)stopVoice();if(next&&root.hidden)return;
@@ -207,6 +207,7 @@ function draw(){
   body.append(make('p','',''+(g?.intro||t('Hangi işlemde yardımcı olayım?','How can I help?'))));
   if(window.BKFeedback){const feedback=make('div','bk-bot-feedback-actions');feedback.append(button(t('Sorun bildir / Öneri gönder','Report an issue / Suggestion'),()=>openFeedback('new'),'btn primary'),button(t('Bildirimlerim','My reports'),()=>openFeedback('list'),'btn'));body.append(feedback)}
   body.append(button(t('Evrak denetçisi','Document auditor'),()=>{view='audit';draw()}));
+  body.append(make('p','bk-bot-note',t('Dahili sistem · Kayıtlar ve bilgi merkezi','Internal system · Records and knowledge center')));
   questionBox();
   if(window.BKOperations){
    sectionTitle(t('İş araçları','Work tools'));const tools=make('div','bk-bot-list');

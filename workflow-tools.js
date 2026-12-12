@@ -23,7 +23,7 @@ function quoteSeed(q,o={},source=null){
  if(o.id&&!sameRoute(q,o))throw Error('Sipariş ve teklif rotası uyuşmuyor.');
  if(source&&!sameRoute(q,source))throw Error('Evrak ve teklif rotası uyuşmuyor.');
  if(o.id&&bookingLocked(o))throw Error('Booking/yükleme bulunan siparişin navlunu otomatik değiştirilemez.');
- const tt=s(q.tt).match(/^(\d+)\s*(?:gün|days?)?$/i),data={...o,quoteId:q.id,country:o.country||source?.country||q.country,port:o.port||source?.port||q.port,forwarder:q.company,line:q.line||'',price,currency:'USD',containerType:a.type,containerCount:a.count,loadingPort:q.origin||o.loadingPort||source?.loadingPort||'',cutoff:date(q.cutoff),transitDays:tt?Number(tt[1]):'',freightBasis:q.priceBasis||'legacy',sourceDocumentId:source?.id||o.sourceDocumentId||''};
+ const tt=s(q.tt).match(/^(\d+)\s*(?:gün|days?)?$/i),data={...o,quoteId:q.id,country:o.country||source?.country||q.country,port:o.port||source?.port||q.port,forwarder:q.company,line:q.line||'',price,currency:'USD',containerType:a.type,containerCount:a.count,loadingPort:q.departurePort||o.loadingPort||source?.loadingPort||(!q.incoterm?q.origin:'')||'',freightOrigin:q.origin||'',freightIncoterm:q.incoterm||'',freightDeliveryAddress:q.deliveryAddress||'',cutoff:date(q.cutoff),transitDays:tt?Number(tt[1]):'',freightBasis:q.priceBasis||'legacy',sourceDocumentId:source?.id||o.sourceDocumentId||''};
  if(source){data.company=o.company||source.company;data.no=o.no||source.reference}
  return data;
 }
