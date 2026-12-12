@@ -8,12 +8,16 @@
  const key=()=>uid()?'bk-view-v1:'+uid():null;
  const defaults=['transit','arriving','stock','loading','papers','documents','followups'];
  const retiredWidgets=new Set(['customers','products','quotes','orders']);
+ const notificationTypes=['stock','loading','eta','papers','follow'];
+ const notificationDefaults=()=>({types:[...notificationTypes],loading:3,eta:7});
+ const validDays=(v,fallback)=>Number.isInteger(v)&&v>=1&&v<=30?v:fallback;
+ function normalizeNotifications(p){return {types:Array.isArray(p?.types)?notificationTypes.filter(x=>p.types.includes(x)):[...notificationTypes],loading:validDays(p?.loading,3),eta:validDays(p?.eta,7)}}
  function read(){
-  try{const p=JSON.parse(localStorage.getItem(key())||'{}');return {density:p.density==='compact'?'compact':'normal',widgets:Array.isArray(p.widgets)?p.widgets.filter(x=>typeof x==='string'&&!retiredWidgets.has(x)).slice(0,20):defaults,read:Array.isArray(p.read)?p.read.filter(x=>typeof x==='string').slice(-500):[]}}catch{return {density:'normal',widgets:[...defaults],read:[]}}
+  try{const p=JSON.parse(localStorage.getItem(key())||'{}');return {density:p.density==='compact'?'compact':'normal',widgets:Array.isArray(p.widgets)?p.widgets.filter(x=>typeof x==='string'&&!retiredWidgets.has(x)).slice(0,20):defaults,read:Array.isArray(p.read)?p.read.filter(x=>typeof x==='string').slice(-500):[],notifications:normalizeNotifications(p.notifications)}}catch{return {density:'normal',widgets:[...defaults],read:[],notifications:notificationDefaults()}}
  }
- function write(p){if(!key())return;try{localStorage.setItem(key(),JSON.stringify(p))}catch{}}
+ function write(p){if(!key())return false;try{localStorage.setItem(key(),JSON.stringify(p));return true}catch{return false}}
  function allowed(kind){return !!uid()&&!!memberRole&&(['orders','quotes','contacts','labels'].includes(kind)||(canSales()&&['documents','customers','products','opportunities','crm_activities'].includes(kind)))}
- function alerts(today=localDate()){
+ function alerts(today=localDate(),horizons={loading:3,eta:7}){
   if(!uid())return [];
   const out=[], add=(type,kind,record,title,detail,signature,level='info')=>{if(allowed(kind))out.push({type,kind,id:String(record.id),title,detail,level,key:[type,kind,record.id,signature].join(':')})};
   const ref=o=>[o.company,o.no?'#'+o.no:''].filter(Boolean).join(' ');
@@ -24,8 +28,8 @@
   for(const o of arr('orders')){
    const loading=diff(o.loading,today),eta=diff(o.eta,today);
    const isLoaded=o.loadingStatus==='Yükleme yapıldı';
-   if(!isLoaded&&loading!==null&&loading>=0&&loading<=3)add('loading','orders',o,tr('Yaklaşan yükleme','Upcoming loading')+' · '+ref(o),dateFmt(o.loading)+' · '+loading+' '+tr('gün','days'),o.loading,'info');
-   if(eta!==null&&eta>=0&&eta<=7)add('eta','orders',o,tr('Tahmini varış','Estimated arrival')+' · '+ref(o),dateFmt(o.eta)+' · '+eta+' '+tr('gün; teslim teyidi değil','days; not confirmed delivery'),o.eta,'info');
+   if(!isLoaded&&loading!==null&&loading>=0&&loading<=horizons.loading)add('loading','orders',o,tr('Yaklaşan yükleme','Upcoming loading')+' · '+ref(o),dateFmt(o.loading)+' · '+loading+' '+tr('gün','days'),o.loading,'info');
+   if(eta!==null&&eta>=0&&eta<=horizons.eta)add('eta','orders',o,tr('Tahmini varış','Estimated arrival')+' · '+ref(o),dateFmt(o.eta)+' · '+eta+' '+tr('gün; teslim teyidi değil','days; not confirmed delivery'),o.eta,'info');
    if(isLoaded&&docs(o)!=='Hazır')add('papers','orders',o,tr('Evrak kontrolü','Document review')+' · '+ref(o),tr('Yüklemesi teyitli; SS, BL veya menşe bilgilerini kontrol edin.','Load confirmed; review SS, BL or origin documents.'),[o.ss,o.bl,o.origin].join('|'),'warning');
   }
   if(canSales()){
@@ -34,6 +38,7 @@
   }
   const weight={danger:0,warning:1,info:2};return out.sort((a,b)=>weight[a.level]-weight[b.level]||a.title.localeCompare(b.title,'tr'));
  }
+ function notificationAlerts(){const p=read().notifications;return alerts(localDate(),p).filter(x=>p.types.includes(x.type))}
  function widgets(){
   const s=homeSummary(arr('orders'),arr('labels')),as=alerts(),ds=canSales()?arr('documents').filter(d=>!d.__example):[];
   return [
@@ -100,10 +105,10 @@
   input.addEventListener('input',draw);el.querySelectorAll('[data-search-category]').forEach(b=>b.onclick=()=>{category=b.dataset.searchCategory;el.querySelectorAll('[data-search-category]').forEach(x=>x.classList.toggle('primary',x===b));draw()});bindResults(el);draw();input.focus();
  }
  function updateBell(){
-  const el=document.getElementById('bkAlertCount');if(!el)return;const readSet=new Set(read().read),count=alerts().filter(x=>!readSet.has(x.key)).length;el.hidden=!count;el.textContent=count>99?'99+':String(count);
+  const el=document.getElementById('bkAlertCount');if(!el)return;const readSet=new Set(read().read),count=notificationAlerts().filter(x=>!readSet.has(x.key)).length;el.hidden=!count;el.textContent=count>99?'99+':String(count);
  }
  function openAlerts(){
-  const list=alerts(),seen=new Set(read().read),el=modal(tr('Bildirim merkezi','Notification centre'),'<p class="bk-results-count">'+esc(tr('Kayıtlı tarihler ve stok verilerinden hesaplanan panel içi uyarılar.','In-panel alerts calculated from saved dates and stock records.'))+'</p><div class="bk-results">'+(list.length?list.map(x=>'<button type="button" class="bk-result-row bk-alert-row '+esc(x.level)+'" data-result-kind="'+esc(x.kind)+'" data-result-id="'+esc(x.id)+'"><span class="bk-alert-dot'+(seen.has(x.key)?' seen':'')+'"></span><span class="bk-result-content"><b>'+esc(x.title)+'</b><small>'+esc(x.detail)+'</small></span><span>›</span></button>').join(''):'<p class="bk-results-count">'+esc(tr('Aktif uyarı yok.','No active alerts.'))+'</p>')+'</div>','<button class="btn" type="button" data-read>'+esc(tr('Tümünü okundu işaretle','Mark all as read'))+'</button>');
+  const list=notificationAlerts(),seen=new Set(read().read),el=modal(tr('Bildirim merkezi','Notification centre'),'<p class="bk-results-count">'+esc(tr('Kayıtlı tarihler ve stok verilerinden hesaplanan panel içi uyarılar.','In-panel alerts calculated from saved dates and stock records.'))+'</p><div class="bk-results">'+(list.length?list.map(x=>'<button type="button" class="bk-result-row bk-alert-row '+esc(x.level)+'" data-result-kind="'+esc(x.kind)+'" data-result-id="'+esc(x.id)+'"><span class="bk-alert-dot'+(seen.has(x.key)?' seen':'')+'"></span><span class="bk-result-content"><b>'+esc(x.title)+'</b><small>'+esc(x.detail)+'</small></span><span>›</span></button>').join(''):'<p class="bk-results-count">'+esc(tr('Aktif uyarı yok.','No active alerts.'))+'</p>')+'</div>','<button class="btn" type="button" data-read>'+esc(tr('Tümünü okundu işaretle','Mark all as read'))+'</button>');
   if(!el)return;bindResults(el);el.querySelector('[data-read]').onclick=()=>{const p=read();p.read=list.map(x=>x.key).slice(-500);write(p);updateBell();el.querySelectorAll('.bk-alert-dot').forEach(x=>x.classList.add('seen'));toast(tr('Uyarılar okundu olarak işaretlendi.','Alerts marked as read.'))};
  }
  function apply(){if(!uid())return;document.documentElement.dataset.density=read().density;updateBell()}
@@ -111,8 +116,17 @@
   const p=read(),list=widgets(),chosen=new Set(p.widgets),el=modal(tr('Görünümü düzenle','Customize view'),'<div class="bk-preference-head"><h3>'+esc(tr('Kayıt görünümü','Record density'))+'</h3><div class="bk-density-options"><label><input type="radio" name="density" value="normal" '+(p.density==='normal'?'checked':'')+'> '+esc(tr('Normal','Normal'))+'</label><label><input type="radio" name="density" value="compact" '+(p.density==='compact'?'checked':'')+'> '+esc(tr('Kompakt','Compact'))+'</label></div><small>'+esc(tr('Kompakt görünüm tablo satırlarının boşluğunu azaltır; veriler değişmez.','Compact reduces table row spacing; data is unchanged.'))+'</small></div><h3>'+esc(tr('Genel bakış göstergeleri','Overview widgets'))+'</h3><div class="bk-widget-options">'+list.map(w=>'<label><input type="checkbox" value="'+esc(w[0])+'" data-widget '+(chosen.has(w[0])?'checked':'')+'><span><b>'+esc(w[1])+'</b><small>'+esc(w[3])+'</small></span></label>').join('')+'</div><p class="bk-results-count">'+esc(tr('Tercihler bu cihazda yalnızca mevcut hesabınız için saklanır.','Preferences are stored on this device for your account only.'))+'</p>','<button type="button" class="btn" data-reset>'+esc(tr('Varsayılana dön','Reset defaults'))+'</button><button type="button" class="btn primary" data-apply>'+esc(tr('Uygula','Apply'))+'</button>');
   if(!el)return;el.querySelector('[data-reset]').onclick=()=>{el.querySelector('[value="normal"]').checked=true;el.querySelectorAll('[data-widget]').forEach(x=>x.checked=defaults.includes(x.value))};el.querySelector('[data-apply]').onclick=()=>{const next=read();next.density=el.querySelector('[name="density"]:checked')?.value==='compact'?'compact':'normal';next.widgets=[...el.querySelectorAll('[data-widget]:checked')].map(x=>x.value);write(next);close();apply();if(page==='home')render();toast(tr('Görünüm kaydedildi.','View saved.'))};
  }
- function onClick(e){const b=e.target.closest('[data-enhancement]');if(!b)return;const x=b.dataset.enhancement;if(x==='search')openSearch();if(x==='alerts')openAlerts();if(x==='preferences')openPreferences()}
+ function notificationSettings(){
+  if(!uid())return;const p=read().notifications,owner=uid();
+  const labels=[['stock',tr('Etiket stok uyarıları','Label stock alerts'),tr('Minimum stok ve kullanılabilir miktar','Minimum stock and available quantity')],['loading',tr('Yaklaşan yüklemeler','Upcoming loads'),tr('Yükleme tarihi yaklaşınca','When loading is approaching')],['eta',tr('Yaklaşan varışlar','Upcoming arrivals'),tr('Tahmini varış tarihi yaklaşınca','When ETA is approaching')],['papers',tr('Eksik evraklar','Missing documents'),tr('Yükleme sonrası evrak kontrolü','Document checks after loading')],...(canSales()?[['follow',tr('CRM müşteri ve fırsat takibi','CRM customer and opportunity follow-up'),tr('Takip tarihi geldiğinde','When follow-up is due')]]:[])];
+  const opt=(value)=>Array.from({length:30},(_,i)=>i+1).map(n=>'<option value="'+n+'"'+(n===value?' selected':'')+'>'+n+' '+esc(tr('gün','days'))+'</option>').join('');
+  const el=modal(tr('Bildirim ayarları','Notification settings'),'<p>'+esc(tr('Panel içinde görmek istediğiniz uyarıları seçin. Bu tercihler bu cihazda hesabınıza özeldir; e-posta veya telefon bildirimi gönderilmez.','Choose in-panel alerts. Preferences are account-specific on this device; no email or push notifications are sent.'))+'</p><div class="bk-widget-options bk-notification-options">'+labels.map(([k,a,b])=>'<label><input type="checkbox" data-notif-type="'+k+'" '+(p.types.includes(k)?'checked':'')+'><span><b>'+esc(a)+'</b><small>'+esc(b)+'</small></span></label>').join('')+'</div><div class="bk-settings-notification-days"><label>'+esc(tr('Yükleme uyarısı kaç gün önce?','Loading alert lead time'))+'<select data-notif-days="loading">'+opt(p.loading)+'</select></label><label>'+esc(tr('ETA uyarısı kaç gün önce?','ETA alert lead time'))+'<select data-notif-days="eta">'+opt(p.eta)+'</select></label></div>','<button class="btn" type="button" data-notif-reset>'+esc(tr('Varsayılana dön','Reset defaults'))+'</button><button class="btn primary" type="button" data-notif-save>'+esc(tr('Kaydet','Save'))+'</button>');
+  if(!el)return;
+  el.querySelector('[data-notif-reset]').onclick=()=>{el.querySelectorAll('[data-notif-type]').forEach(x=>x.checked=true);el.querySelector('[data-notif-days="loading"]').value='3';el.querySelector('[data-notif-days="eta"]').value='7'};
+  el.querySelector('[data-notif-save]').onclick=()=>{if(owner!==uid())return;const next=read(),visible=new Set(labels.map(x=>x[0])),types=[...next.notifications.types.filter(x=>!visible.has(x)),...Array.from(el.querySelectorAll('[data-notif-type]:checked'),x=>x.dataset.notifType)];next.notifications=normalizeNotifications({types,loading:Number(el.querySelector('[data-notif-days="loading"]').value),eta:Number(el.querySelector('[data-notif-days="eta"]').value)});if(!write(next)){toast(tr('Tercihler kaydedilemedi.','Could not save preferences.'));return}close();apply();toast(tr('Bildirim tercihleri kaydedildi.','Notification preferences saved.'))};
+ }
+ function onClick(e){const b=e.target.closest('[data-enhancement]');if(!b)return;const x=b.dataset.enhancement;if(x==='search')openSearch();if(x==='alerts')openAlerts();if(x==='preferences')openPreferences();if(x==='notification-settings')notificationSettings()}
  document.addEventListener('click',onClick);
  document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&uid()&&!document.querySelector('dialog[open]')){e.preventDefault();openSearch()}});
- window.BKEnhance={apply,close,homeMetrics,widgets,alerts,search,goRecord,openSearch,openAlerts,openPreferences};
+ window.BKEnhance={apply,close,homeMetrics,widgets,alerts,search,goRecord,openSearch,openAlerts,openPreferences,notificationSettings};
 })();
