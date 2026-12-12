@@ -47,7 +47,7 @@
   const openAttrs=(kind,id)=>`data-kind="${esc(kind)}" data-id="${esc(id)}"`;
   function card(k,body,actions=''){
     const hints={tasks:tr('Ekip görevleri ortak veritabanında saklanır.','Team tasks are saved in the shared database.'),calendar:tr('ETD ve ETA tahmini tarihlerdir.','ETD and ETA are estimated dates.'),alerts:tr('Kayıtlı tarihler ve durumlardan hesaplanır.','Calculated from saved dates and statuses.'),shipments:tr('Bugün ve sonraki 14 gün. ETD/ETA tahminidir.','Today and next 14 days. ETD/ETA are estimates.'),notes:tr('Notlar yalnız bu tarayıcı ve hesabınızda saklanır.','Notes are stored only in this browser for your account.'),sales:tr('Kesin sipariş/arşiv kayıtları; fiili ihracat veya muhasebe geliri değildir. Dövizler ayrı gösterilir.','Confirmed/archived orders; not actual exports or accounting revenue. Currencies are shown separately.')};
-    return `<section class="card bk-dash-card bk-dash-${k}" data-dash-section="${k}"><div class="bk-dash-card-head"><h2 title="${esc(hints[k]||names()[k])}">${esc(names()[k])}</h2>${actions?`<div class="bk-dash-controls">${actions}</div>`:''}</div><div class="bk-dash-card-body">${body}</div></section>`;
+    return `<section class="card bk-dash-card bk-dash-${k==='calendar'?'calendar-card':k}" data-dash-section="${k}"><div class="bk-dash-card-head"><h2 title="${esc(hints[k]||names()[k])}">${esc(names()[k])}</h2>${actions?`<div class="bk-dash-controls">${actions}</div>`:''}</div><div class="bk-dash-card-body">${body}</div></section>`;
   }
   function tasksCard(){
     const all=taskList(), open=all.filter(t=>!t.done), done=all.filter(t=>t.done);
