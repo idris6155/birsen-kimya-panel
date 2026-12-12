@@ -36,9 +36,105 @@ const fieldText=(key,label,value='')=>fieldWrap(label,`<textarea data-df="${esc(
 const action=(name,label,cls='',idVal='',extra='')=>`<button class="btn ${esc(cls)}" type="button" data-bk="${esc(name)}"${idVal?` data-bkid="${esc(idVal)}"`:''} ${extra}>${esc(label)}</button>`;
 const tableCard=(headers,rows,empty='Kayıt bulunamadı.')=>`<div class="card">${table(headers,rows,empty)}</div>`;
 const selectedQuotes=(c,p)=>state.quotes.filter(q=>countryKey(q.country)===countryKey(c)&&low(q.port)===low(p)&&numeric(q.price)!==null);
+// Logistics company picker: use only records already available to the current account.
+const companyNorm=v=>clean(v).toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i').replace(/[^a-z0-9]+/g,' ').trim();
+const companyCountry=v=>companyNorm(countryKey(v));
+function orderCompanyChoices(data,allowSales){
+ const rows=[],crm=[],map=new Map();
+ const add=(name,country,port,source,when='',full='',aliases=[])=>{
+  name=clean(name);country=clean(country);port=clean(port);if(!name)return null;
+  const k=companyNorm(name)+'|'+companyCountry(country);
+  let x=map.get(k);
+  if(!x){x={name,country,port:'',portDate:'',portSource:'',full:clean(full)||name,aliases:[],sources:[],recent:'',preferred:false};map.set(k,x);rows.push(x)}
+  x.sources=[...new Set([...x.sources,source])];
+  x.aliases=[...new Set([...x.aliases,...aliases,name,full].map(clean).filter(Boolean))];
+  if(when>x.recent)x.recent=when;
+  if(port&&(source==='crm'||!x.preferred&&(!x.port||when>x.portDate))){x.port=port;x.portDate=when;x.portSource=source;x.preferred=source==='crm'}
+  return x;
+ };
+ const array=v=>Array.isArray(v)?v:[];
+ if(allowSales)for(const c of array(data.customers)){
+  const full=customerName(c),name=clean(c.shortName)||full;if(!full)continue;
+  const x=add(name,c.country,c.port,'crm','',full,[full,c.shortName]);
+  if(x)crm.push(x);
+ }
+ const matchCRM=(name,country)=>{
+  if(!clean(country))return null;
+  const found=[...new Set(crm.filter(c=>companyCountry(c.country)===companyCountry(country)&&c.aliases.some(n=>companyNorm(n)===companyNorm(name))))];
+  return found.length===1?found[0]:null;
+ };
+ const historical=(r,source,when)=>{
+  const hit=matchCRM(r.company,r.country);
+  add(hit?.name||r.company,hit?.country||r.country,r.port,source,when,hit?.full||r.company,[r.company]);
+ };
+ for(const o of array(data.orders))if(!o.deletedAt)historical(o,'orders',clean(o.loading||o.etd||o.orderDate||o.eta));
+ if(allowSales)for(const d of array(data.documents))if(!d.deletedAt&&!d.__example)historical(d,'documents',clean(d.invoiceDate||d.orderDate));
+ return rows.sort((a,b)=>b.recent.localeCompare(a.recent)||a.full.localeCompare(b.full,'tr')||a.country.localeCompare(b.country,'tr'));
+}
+function orderCompanyField(label,o,req){
+ const name=clean(o.company);
+ if(memberRole==='viewer')return oldFormField(['company',label,'text',req],o);
+ return '<div class="field wide bk-order-company"><label for="bkOrderCompany">'+esc(ui('Firma / müşteri','Company / customer'))+'</label><div class="bk-company-input-row"><input id="bkOrderCompany" name="company" type="text" value="'+esc(name)+'" placeholder="'+esc(ui('Firma adı yazın veya seçin','Enter or select a company'))+'" autocomplete="off" '+(req?'required':'')+'><button class="btn" type="button" data-company-picker-toggle aria-expanded="false" aria-controls="bkCompanyPicker">'+esc(ui('Firma seç','Select company'))+'</button></div><div id="bkCompanyPicker" class="bk-company-picker" hidden><label for="bkCompanySearch">'+esc(ui('Kayıtlı firmalarda ara','Search saved companies'))+'</label><input id="bkCompanySearch" type="search" autocomplete="off" placeholder="'+esc(ui('Firma, kısa kod, ülke veya liman','Company, short code, country or port'))+'"><div data-company-results class="bk-company-results"></div><small data-company-summary aria-live="polite"></small></div><small class="bk-company-hint">'+esc(ui('Kayıtlı firmayı seçin veya yeni firma adını doğrudan yazın.','Select a saved company or enter a new company name directly.'))+'</small></div>';
+}
+function companyPickerRender(){
+ const box=$('#bkCompanyPicker'),list=box?.querySelector('[data-company-results]'),search=$('#bkCompanySearch');if(!box||!list||!search||drawer?.type!=='orders'||memberRole==='viewer')return;
+ const q=companyNorm(search.value),tokens=q.split(' ').filter(Boolean),all=orderCompanyChoices(state,isSales()),hits=all.filter(c=>tokens.every(t=>companyNorm([c.name,c.full,c.country,c.port,...c.aliases].join(' ')).includes(t)));
+ // Use buttons and textContent, never inject company data as markup.
+ list.replaceChildren();const shown=hits.slice(0,30);
+ for(const c of shown){
+  const b=document.createElement('button');b.type='button';b.className='bk-company-choice';
+  const top=document.createElement('strong');top.textContent=c.full===c.name?c.name:c.name+' · '+c.full;
+  const meta=document.createElement('small');meta.textContent=[c.country,c.port?((c.preferred?ui('Tercih edilen liman','Preferred port'):ui('Kayıtlı liman','Saved port'))+': '+c.port):'',c.sources.includes('crm')?'CRM':c.sources.includes('orders')?ui('Lojistik','Logistics'):ui('Evrak','Documents')].filter(Boolean).join(' · ');
+  b.append(top,meta);b.addEventListener('click',()=>applyOrderCompany(c));list.append(b);
+ }
+ const note=box.querySelector('[data-company-summary]');if(note)note.textContent=hits.length?(hits.length>30?ui('İlk 30 firma gösteriliyor. Aramayı daraltın.','Showing first 30 companies. Narrow your search.'):hits.length+' '+ui('firma bulundu.','companies found.')):ui('Kayıtlı firma bulunamadı. Firma adını elle yazabilirsiniz.','No saved company found. You can enter the company name manually.');
+}
+function companyPickerOpen(open,query='',focus=false){
+ const box=$('#bkCompanyPicker'),toggle=$('[data-company-picker-toggle]'),search=$('#bkCompanySearch');if(!box||!toggle||!search)return;
+ box.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
+ if(open){search.value=query;companyPickerRender();if(focus)search.focus()}
+}
+function applyOrderCompany(c){
+ if(!session||drawer?.type!=='orders'||memberRole==='viewer')return;
+ const input=$('#bkOrderCompany');if(!input||!clean(c.name))return;
+ const priorCountry=getCombo('country'),priorPort=getCombo('port'),oldQuote=$('#editForm [data-order-quote]')?.value||'';
+ input.value=c.name;
+ if(c.country){
+  setOrderCompanyCombo('country',c.country);
+  const port=c.port||(companyCountry(priorCountry)===companyCountry(c.country)?priorPort:'');
+  updateComboList('port',portsFor(c.country,port),port,true);
+  setOrderCompanyCombo('port',port);
+ }else if(c.port&&priorCountry){updateComboList('port',portsFor(priorCountry,c.port),c.port,true);setOrderCompanyCombo('port',c.port)}
+ updateQuoteChoice();companyPickerOpen(false);
+ const quoteChanged=oldQuote&&!$('#editForm [data-order-quote]')?.value;
+ if(quoteChanged)toast(ui('Firma ve varış bilgileri aktarıldı. Önceki navlun teklifini yeniden kontrol edin.','Company and destination filled. Recheck the previous freight quote.'));
+ input.focus({preventScroll:true});
+}
+function setOrderCompanyCombo(name,value){
+ setDrawerValue(name,value);
+ const custom=$('#editForm [name="'+name+'_custom"]');if(custom){custom.hidden=true;custom.disabled=true;custom.required=false;custom.value=''}
+}
+document.addEventListener('click',e=>{
+ if(drawer?.type!=='orders'||memberRole==='viewer')return;
+ const toggle=e.target.closest?.('[data-company-picker-toggle]');
+ if(toggle){e.preventDefault();const box=$('#bkCompanyPicker');companyPickerOpen(!!box?.hidden,'',true);return}
+ if(!e.target.closest?.('.bk-order-company'))companyPickerOpen(false);
+});
+document.addEventListener('input',e=>{
+ if(drawer?.type!=='orders'||memberRole==='viewer')return;
+ if(e.target.id==='bkOrderCompany')companyPickerOpen(true,e.target.value,false);
+ else if(e.target.id==='bkCompanySearch')companyPickerRender();
+});
+document.addEventListener('keydown',e=>{
+ if(drawer?.type!=='orders'||!e.target.closest?.('.bk-order-company'))return;
+ const box=$('#bkCompanyPicker');
+ if(e.key==='Escape'&&!box?.hidden){e.preventDefault();e.stopImmediatePropagation();companyPickerOpen(false);$('#bkOrderCompany')?.focus()}
+ else if(e.key==='Enter'&&e.target.matches('#bkCompanySearch,#bkOrderCompany')&&!box?.hidden){e.preventDefault();e.stopPropagation();const choices=box.querySelectorAll('.bk-company-choice');if(choices.length===1)choices[0].click();else if(e.target.id==='bkOrderCompany')companyPickerOpen(false)}
+},true);
 function logisticsFormField(f,o){
  const [k,label,type,req]=f,kind=drawer?.type;
  if(kind==='orders'||kind==='quotes'||kind==='ports'){
+   if(k==='company'&&kind==='orders')return orderCompanyField(label,o,req);
    if(k==='country')return fieldWrap(label,combo(k,kind==='quotes'?state.ports.map(p=>p.country):countryList(),o[k],'Ülke seçiniz',kind!=='quotes',!!req));
    if(k==='port'&&kind!=='ports')return fieldWrap(label,combo(k,portsFor(o.country,o.port,kind==='quotes'),o[k],'Önce ülke / liman seçiniz',kind==='orders',kind==='quotes'));
    if(k==='line')return fieldWrap('Denizyolu hattı / taşıyıcı',combo(k,carriers(),o[k],'Hat seçiniz',true));
@@ -90,6 +186,7 @@ function normalizeRecord(kind,o,form){
  for(const key of ['country','port','line','company','forwarder','size','bag']){
   if(o[key]==='__custom__'){o[key]=clean(form.get(key+'_custom'));if(!o[key])throw Error('Yeni '+key+' değerini girin.')}
  }
+ if(kind==='orders'){o.company=clean(o.company);if(!o.company)throw Error(ui('Firma adı girin veya kayıtlı bir firma seçin.','Enter a company name or select a saved company.'))}
  if(kind==='products'){o.code=clean(o.code)||clean(o.name);o.hs=clean(o.hs)||DEFAULT_HS_CODE;o.label=clean(o.label)||clean(o.name);o.currency=o.currency||'USD'}
  if(kind==='quotes'){if(clean(o.containerCount)!==''&&(!Number.isSafeInteger(Number(o.containerCount))||Number(o.containerCount)<1))throw Error(ui('Konteyner adedi pozitif tam sayı olmalı.','Container quantity must be a positive integer.'));const q=quoteParts(o);o.size=q.type;o.containerCount=q.count??''}
  if(kind==='orders'||kind==='quotes'){
