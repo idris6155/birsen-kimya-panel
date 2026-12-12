@@ -121,3 +121,17 @@
 @media(max-width:780px){#bkFreightDialog{width:calc(100vw - 16px);max-width:calc(100vw - 16px);max-height:calc(100dvh - 18px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}#bkFreightDialog :is(input:not([type=checkbox]),select,textarea){font-size:16px;min-height:44px}#bkFreightDialog .btn{min-height:44px}#bkFreightDialog .bk-feedback-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:359px){#bkFreightDialog .bk-feedback-grid{grid-template-columns:1fr}}
 @media print{#bkFreightDialog{display:none!important}}
+
+/* 3.22.0 — multi-forwarder selection and individual request tracking */
+#bkFreightDialog .bk-rfq-recipients{display:flex;flex-direction:column;gap:9px;min-width:0}
+#bkFreightDialog .bk-rfq-recipient-list{display:flex;flex-direction:column;gap:5px;max-height:270px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:10px;padding:7px;background:var(--soft,var(--paper))}
+#bkFreightDialog .bk-rfq-recipient{display:flex;flex-direction:column;gap:5px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);min-width:0}
+#bkFreightDialog .bk-rfq-recipient-label{display:flex;align-items:center;gap:10px;min-height:42px;cursor:pointer;min-width:0}
+#bkFreightDialog .bk-rfq-recipient-label input{flex:0 0 20px;width:20px;height:20px}
+#bkFreightDialog .bk-rfq-recipient-text{display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere}
+#bkFreightDialog .bk-rfq-recipient-text small{font-size:11px;color:var(--muted);line-height:1.4}
+#bkFreightDialog .bk-rfq-recipient select{min-height:36px;font-size:13px}
+#bkFreightDialog .bk-rfq-batch-card .bk-record-content-click{font-size:15px;font-weight:700}
+#bkFreightDialog .bk-rfq-state{font-size:12px;color:var(--muted)}
+#bkFreightDialog .bk-rfq-batch-card .bk-ops-buttons{gap:6px;align-items:stretch}
+@media(max-width:780px){#bkFreightDialog .bk-rfq-recipient-list{max-height:min(32dvh,260px)}#bkFreightDialog .bk-rfq-recipient-label{min-height:44px}#bkFreightDialog .bk-rfq-recipient select{font-size:16px;min-height:44px}#bkFreightDialog .bk-rfq-batch-card .bk-ops-buttons>.btn{flex:1 1 120px}}
