@@ -1,4 +1,4 @@
-/* Birsen Kimya operations dashboard v3.12.0 */
+/* Birsen Kimya operations dashboard v3.12.3 */
 (function dashboardInit(){
   'use strict';
   const tr=(a,b)=>panelTr(a,b), str=v=>String(v??'').trim(), arr=k=>Array.isArray(state[k])?state[k]:[], writable=()=>['admin','editor'].includes(memberRole), user=()=>session?.user?.id, locale=()=>window.BKI18n?.locale?.()||'tr-TR';
@@ -71,8 +71,13 @@
     }
     const selected=dayMap.get(selectedDay)||[];
     const typeOpts=Object.entries(eventNames()).filter(([k])=>writable()||!['follow','payment','task'].includes(k)).map(([k,v])=>`<option value="${k}"${calendarFilter===k?' selected':''}>${esc(v)}</option>`).join('');
-    const dayEvents=selected.map(e=>`<button class="bk-dash-event" type="button" data-dash="open-record" ${openAttrs(e.kind,e.id)}><i class="bk-event-${e.type}"></i><span><b>${esc(eventNames()[e.type])} · ${esc(e.name)}</b>${e.detail?`<small>${esc(e.detail)}</small>`:''}</span><span>›</span></button>`).join('');
-    return card('calendar',`<div class="bk-dash-cal-toolbar">${action('calendar-prev','‹','aria-label="'+esc(tr('Önceki ay','Previous month'))+'"') }<b>${esc(title)}</b>${action('calendar-next','›','aria-label="'+esc(tr('Sonraki ay','Next month'))+'"')}${action('calendar-today',tr('Bugün','Today'))}<select class="bk-dash-select" data-dash-change="calendar-filter" aria-label="${esc(tr('Takvim türü','Calendar event type'))}"><option value="all">${esc(tr('Tüm kayıtlar','All events'))}</option>${typeOpts}</select></div><div class="bk-dash-calendar">${cells}</div><div class="bk-dash-day-list"><b>${esc(dateLabel(selectedDay))} · ${selected.length} ${esc(tr('kayıt','events'))}</b><div class="bk-dash-scroll short">${dayEvents||empty('Bu gün için kayıt yok.','No events on this day.')}</div></div>`);
+
+    return card('calendar',`<div class="bk-dash-cal-toolbar">${action('calendar-prev','‹','aria-label="'+esc(tr('Önceki ay','Previous month'))+'"') }<b>${esc(title)}</b>${action('calendar-next','›','aria-label="'+esc(tr('Sonraki ay','Next month'))+'"')}${action('calendar-today',tr('Bugün','Today'))}<select class="bk-dash-select" data-dash-change="calendar-filter" aria-label="${esc(tr('Takvim türü','Calendar event type'))}"><option value="all">${esc(tr('Tümü','All'))}</option>${typeOpts}</select></div><div class="bk-dash-calendar" style="--bk-calendar-weeks:${count/7}">${cells}</div><div class="bk-dash-day-summary"><span><b>${esc(dateLabel(selectedDay))}</b> · ${selected.length} ${esc(tr('kayıt','events'))}</span>${selected.length?action('calendar-detail',tr('Göster','View')):''}</div>`);
+  }
+  function showDayDetails(){
+    const events=collectEvents().filter(e=>e.date===selectedDay&&(calendarFilter==='all'||e.type===calendarFilter));
+    const rows=events.map(e=>`<button class="bk-dash-event" type="button" data-dash="open-record" ${openAttrs(e.kind,e.id)}><i class="bk-event-${e.type}"></i><span><b>${esc(eventNames()[e.type])} · ${esc(e.name)}</b>${e.detail?`<small>${esc(e.detail)}</small>`:''}</span><span>›</span></button>`).join('');
+    modal(dateLabel(selectedDay),`<div class="bk-dash-modal-events">${rows||empty('Kayıt yok.','No events.')}</div>`);
   }
   function extraAlerts(fin=financialRows()){
     const now=today(), result=[];
@@ -173,9 +178,10 @@
       else if(a==='calendar-next')changeMonth(1);
       else if(a==='calendar-today'){selectedDay=today();month=selectedDay.slice(0,7);refresh()}
       else if(a==='calendar-day'&&validDate(b.dataset.value)){selectedDay=b.dataset.value;refresh()}
+      else if(a==='calendar-detail')showDayDetails();
       else if(a==='edit-note')noteEditor();
       else if(a==='preferences')preferencesEditor();
-      else if(a==='open-record'){const kind=b.dataset.kind;if(kind==='dashboard_tasks'&&t)taskEditor(t);else if(kind!=='dashboard_tasks')window.BKEnhance?.goRecord(kind,idValue)}
+      else if(a==='open-record'){const kind=b.dataset.kind;if(document.getElementById('bkDashboardDialog'))close();if(kind==='dashboard_tasks'&&t)taskEditor(t);else if(kind!=='dashboard_tasks')window.BKEnhance?.goRecord(kind,idValue)}
     }catch(err){toast(err.message)}
   });
   document.addEventListener('change',e=>{if(page!=='home'||!user())return;const el=e.target,k=el.dataset.dashChange;if(k==='task-scope'){taskScope=el.value;refresh()}else if(k==='calendar-filter'){calendarFilter=el.value;refresh()}else if(k==='sales-year'){financialYear=el.value;refresh()}});
