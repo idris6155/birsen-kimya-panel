@@ -53,3 +53,8 @@
 }
 @media(max-width:359px){.bk-feedback-grid{grid-template-columns:minmax(0,1fr)}}
 @media print{#bkFeedbackDialog{display:none!important}}
+
+/* BIRBot feedback shortcuts */
+.bk-bot-feedback-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
+.bk-bot-feedback-actions>.btn{width:100%;min-height:42px;justify-content:center;white-space:normal;overflow-wrap:break-word;text-align:center}
+@media(max-width:780px){.bk-bot-feedback-actions>.btn{min-height:44px}}
