@@ -124,7 +124,19 @@ function knowledgeData(){
  const only=a=>Array.isArray(a)?a:[];
  return {sales,documents:sales?only(state.documents):[],products:sales?only(state.products):[],customers:sales?only(state.customers):[],warranties:sales?only(state.doc_settings).filter(x=>typeof x.id==='string'&&x.id.startsWith('warranty-')&&Array.isArray(x.rows)):[],orders:only(state.orders),quotes:only(state.quotes),ports:only(state.ports),contacts:only(state.contacts),shortcuts:only(state.shortcuts),calc:d=>window.BK.calcDoc(d)};
 }
-function ask(value){question=String(value||'').trim().slice(0,300);if(!question)return;view='answer';draw()}
+function feedbackIntent(value){
+ const q=String(value||'').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+ if(/\b(?:oneri(?:m|yi|si)? (?:var|gonder|bildir)|iyilestirme onerisi|geri bildirim (?:gonder|ver)|ozellik istegi|suggestion|feature request)\b/.test(q))return 'suggestion';
+ if(/\b(?:sorun bildir|hata bildir|bug report|report (?:a )?(?:bug|issue|problem)|(?:burada|surada|bu sayfada|bu ekranda|burasi) (?:bir )?(?:hata|sorun|problem|sikinti)(?: var| oluyor| olustu)?|(?:hata|sorun|problem|sikinti) var|calismiyor|kaydetmiyor|acilmiyor|yuklenmiyor|gozukmuyor|gorunmuyor|hata aliyorum|hata veriyor)\b/.test(q))return 'bug';
+ return '';
+}
+function openFeedback(mode='new',text='',category='bug'){
+ const feedback=window.BKFeedback;if(!feedback)return;
+ const context=feedback.currentContext();setOpen(false);
+ const subject=text.trim().slice(0,160);
+ feedback.open(mode,context,text?{category,subject,description:text}:null);
+}
+function ask(value){question=String(value||'').trim().slice(0,300);if(!question)return;const category=feedbackIntent(question);if(category&&window.BKFeedback){openFeedback('new',question,category);question='';return}view='answer';draw()}
 function questionBox(){
  const f=make('form','bk-bot-question'),label=make('label','',''+t('BİRBot’a sor','Ask BİRBot'));label.htmlFor='bkBotQuestion';
  const input=make('input');input.id='bkBotQuestion';input.type='search';input.maxLength=300;input.autocomplete='off';input.placeholder=t('Örn. Konşimento nedir?','E.g. What is a bill of lading?');input.value=question;
@@ -174,6 +186,7 @@ function draw(){
  if(!opened)return;body.replaceChildren();const c=context(),g=guideFor();
  if(view==='home'){
   body.append(make('p','',''+(g?.intro||t('Hangi işlemde yardımcı olayım?','How can I help?'))));
+  if(window.BKFeedback){const feedback=make('div','bk-bot-feedback-actions');feedback.append(button(t('Sorun bildir / Öneri gönder','Report an issue / Suggestion'),()=>openFeedback('new'),'btn primary'),button(t('Bildirimlerim','My reports'),()=>openFeedback('list'),'btn'));body.append(feedback)}
   questionBox();
   const quick=make('div','bk-bot-suggestions');for(const example of ['Konşimento nedir?','Nijerya evrakları nasıl hazırlanır?','Nijerya’ya en son kaç ton sattık?','Bacillus subtilis hangi üründe var?'])quick.append(button(example,()=>ask(example),'bk-bot-chip'));body.append(quick);
   body.append(button(t('Bilgi kütüphanesi · tüm rehberler','Knowledge library · all guides'),()=>{view='library';draw()}));
@@ -193,10 +206,10 @@ function draw(){
   if(result.review)body.append(make('p','bk-bot-note',t('Proforma hazırlık kontrolü: bazı alanlar taslak kaydetmek için zorunlu olmayabilir.','Quotation readiness review: some fields may not be mandatory for saving a draft.')));
   if(!result.scope)body.append(make('p','',t('Önce düzenlenebilir bir kayıt veya evrak açın.','First open an editable record or document.')));
   else if(!result.issues.length){setAlert(false);body.append(make('p','',t('Bu kontrolde eksik veya geçersiz alan bulunmadı. Son kayıt ve çıktı kontrolleri ayrıca yapılır.','No missing or invalid fields found in this check. Final save and export checks still apply.')))}
-  else{body.append(make('p','',result.issues.length+' '+t('kontrol edilmesi gereken alan bulundu.','fields need review.')));const list=make('div','bk-bot-list');for(const issue of result.issues)list.append(menuRow(issue.message,()=>openIssue(issue)));body.append(list)}
+  else{body.append(make('p','',result.issues.length+' '+t('kontrol edilmesi gereken alan bulundu.','fields need review.')));const list=make('div','bk-bot-list');for(const issue of result.issues)list.append(menuRow(issue.message,()=>openIssue(issue)));body.append(list);if(window.BKFeedback)body.append(button(t('Bu sorunları bildir','Report these issues'),()=>openFeedback('new',result.issues.map(x=>x.message).join('\n').slice(0,5000),'bug')))}
   body.append(button(t('Tekrar kontrol et','Check again'),draw),button(t('Yardım menüsüne dön','Back to help menu'),back));
  }else if(view==='problem'){
-  sectionTitle(t('Sorun giderme','Troubleshooting'));if(lastNotice)body.append(make('p','',lastNotice.message));
+  sectionTitle(t('Sorun giderme','Troubleshooting'));if(lastNotice)body.append(make('p','',lastNotice.message));if(window.BKFeedback)body.append(button(t('Bu sorunu bildir','Report this issue'),()=>openFeedback('new',lastNotice?.message||'','bug'),'btn primary'),button(t('Bildirimlerim','My reports'),()=>openFeedback('list')));
   const list=make('div','bk-bot-list');
   list.append(menuRow(t('Kaydetme veya eksik alan sorunu','Saving or missing field issue'),()=>{view='issues';draw()}),menuRow(t('Bağlantı ve güncel kayıtlar','Connection and current records'),()=>{body.append(make('p','bk-bot-note',t('İnternet bağlantısını kontrol edin. Açık değişiklikleri kaydedip kapattıktan sonra Verileri yenile düğmesini kullanın. Kaydedilmemiş bilgileri silmeyin.','Check your connection. Save and close edits before using Refresh data. Do not discard unsaved changes.')));const el=targetOf('[data-action="refresh"]');if(el)body.append(button(t('Yenile düğmesini göster','Show refresh button'),()=>reveal(el,'',false)))}),menuRow(t('Bu ekranı nasıl kullanırım?','How do I use this page?'),()=>{view='guide';stepIndex=0;draw()}),menuRow(t('Bildirimleri ve uyarıları aç','Open notifications'),()=>{setOpen(false);window.BKEnhance?.openAlerts()}));
   body.append(list,button(t('Yardım menüsüne dön','Back to help menu'),back));
