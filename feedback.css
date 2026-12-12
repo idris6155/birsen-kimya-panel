@@ -135,3 +135,22 @@
 #bkFreightDialog .bk-rfq-state{font-size:12px;color:var(--muted)}
 #bkFreightDialog .bk-rfq-batch-card .bk-ops-buttons{gap:6px;align-items:stretch}
 @media(max-width:780px){#bkFreightDialog .bk-rfq-recipient-list{max-height:min(32dvh,260px)}#bkFreightDialog .bk-rfq-recipient-label{min-height:44px}#bkFreightDialog .bk-rfq-recipient select{font-size:16px;min-height:44px}#bkFreightDialog .bk-rfq-batch-card .bk-ops-buttons>.btn{flex:1 1 120px}}
+
+/* 3.23.0 — compact operation tools, draft recovery, voice control */
+#bkWorkflowDialog{width:min(700px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);margin:auto;padding:0;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+#bkWorkflowDialog[open]{display:flex;flex-direction:column}
+#bkWorkflowDialog::backdrop{background:#10243780}
+#bkWorkflowDialog .bk-feedback-body{overflow:auto;overscroll-behavior:contain;min-height:0;gap:12px}
+#bkWorkflowDialog :is(input:not([type=checkbox]),select,textarea){width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;background:var(--input,var(--paper));color:var(--ink);border:1px solid var(--line);border-radius:7px;min-height:42px;font:inherit}
+#bkWorkflowDialog .btn{min-height:40px;white-space:normal;overflow-wrap:anywhere}
+.bk-flow-results{display:flex;flex-direction:column;gap:8px;min-width:0}
+.bk-flow-pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+.bk-flow-check{display:flex;align-items:center;gap:12px;flex-direction:row;justify-content:space-between;min-height:44px;padding:8px;border:1px solid var(--line);border-radius:8px}
+.bk-flow-check input{flex:0 0 20px;accent-color:#f15a24}
+.bk-flow-drawer-tools{display:flex;flex-wrap:wrap;gap:7px;padding:8px 15px;border-bottom:1px solid var(--line)}
+.bk-flow-drawer-tools .btn{min-height:36px}
+.bk-offline-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:10000;max-width:min(680px,calc(100vw - 24px));width:max-content;box-sizing:border-box;padding:9px 13px;background:var(--paper);color:var(--ink);border:1px solid #f15a24;border-radius:9px;box-shadow:0 6px 18px #0002;font-size:12px;line-height:1.5;pointer-events:none}
+.bk-offline-banner[hidden]{display:none!important}
+.bk-bot-voice{flex:0 0 auto;min-width:38px}
+@media(max-width:780px){#bkWorkflowDialog{max-height:calc(100dvh - 18px);width:calc(100vw - 16px);max-width:calc(100vw - 16px)}#bkWorkflowDialog :is(input:not([type=checkbox]),select,textarea){font-size:16px;min-height:44px}#bkWorkflowDialog .btn,.bk-flow-drawer-tools .btn{min-height:44px}.bk-offline-banner{bottom:calc(8px + env(safe-area-inset-bottom,0px))}}
+@media print{#bkWorkflowDialog,.bk-offline-banner,.bk-flow-drawer-tools{display:none!important}}
