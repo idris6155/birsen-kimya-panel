@@ -134,7 +134,7 @@
   const uid=session.user?.id;
   el.querySelectorAll('[data-format]').forEach(b=>b.onclick=()=>{if(!allowed(k)||session.user?.id!==uid){close();return}try{
    const r=build(k),art=artwork(),format=b.dataset.format;if(format==='xlsx'){download(window.BK.makeDocBook(asModels(r,art)),r.title+' - '+r.date+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');close();toast(t('Rapor indirildi.','Report downloaded.'))}
-   else{const win=window.open('','_blank');if(!win){toast(t('Tarayıcı açılır pencereyi engelledi. İzin verip tekrar deneyin.','The browser blocked the print window. Allow pop-ups and retry.'));return}win.opener=null;win.document.open();win.document.write(printable(r,art));win.document.close();close();win.focus()}
+   else{const html=printable(r,art),filename=r.title+' - '+r.date+'.pdf';close();window.BK.openDocumentPrint(html,filename,false,()=>allowed(k)&&session?.user?.id===uid)}
   }catch(err){toast(t('Rapor oluşturulamadı: ','Report could not be generated: ')+err.message)}});
   document.body.appendChild(el);el.showModal();
  }
