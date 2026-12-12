@@ -706,57 +706,52 @@ const API_URL="https://tgwqisteiersoraxkcxj.supabase.co",API_KEY="sb_publishable
 let enteringPanel=false;
 // 30-minute foreground-to-background resume window. Never store the account password.
 // Auth tokens remain subject to server-side validation, expiry and revocation.
-const PANEL_RESUME_MS=30*60*1000, PANEL_REMEMBER_KEY=SESSION_KEY+'-remember-v1';
-let panelRememberId='',panelLastActive=0,panelAuthEpoch=0,panelStorageMode='local',panelPersisted=false;
-try{localStorage.getItem(PANEL_REMEMBER_KEY)}catch{panelStorageMode='session'}
-function panelStorage(){return panelStorageMode==='local'?localStorage:sessionStorage}
-function validPanelRemember(r){return !!(r&&typeof r.id==='string'&&r.id&&Number.isFinite(r.lastActive)&&r.lastActive<=Date.now()+60000&&r.auth?.user?.id&&typeof r.auth.access_token==='string'&&typeof r.auth.refresh_token==='string')}
+// Authentication is scoped to the current top-level browser tab; never restore from localStorage.
+const PANEL_REMEMBER_KEY=SESSION_KEY+'-tab-v1', LEGACY_PANEL_REMEMBER_KEY=SESSION_KEY+'-remember-v1';
+let panelRememberId='',panelAuthEpoch=0,panelPersisted=false;
+try{localStorage.removeItem(LEGACY_PANEL_REMEMBER_KEY);localStorage.removeItem(SESSION_KEY)}catch{}
+try{sessionStorage.removeItem(LEGACY_PANEL_REMEMBER_KEY);sessionStorage.removeItem(SESSION_KEY)}catch{}
+function panelStorage(){return sessionStorage}
+function validPanelRemember(r){return !!(r&&typeof r.id==='string'&&r.id&&r.auth?.user?.id&&typeof r.auth.access_token==='string'&&typeof r.auth.refresh_token==='string')}
 function readPanelRemember(){try{const r=JSON.parse(panelStorage().getItem(PANEL_REMEMBER_KEY)||'null');return validPanelRemember(r)?r:null}catch{return null}}
-function panelResumeExpired(last,now=Date.now()){return !Number.isFinite(last)||last<=0||now-last>=PANEL_RESUME_MS||last>now+60000}
 function panelTokenSnapshot(s){return {access_token:s.access_token,refresh_token:s.refresh_token,expires_at:s.expires_at,user:s.user}}
 function persistPanelRemember(){
  if(!session||!panelRememberId||!session.user?.id)return false;
  try{
   const previous=readPanelRemember();if(panelPersisted&&previous?.id!==panelRememberId)return false;
-  if(previous?.id===panelRememberId)panelLastActive=Math.max(panelLastActive,previous.lastActive);
-  const record={id:panelRememberId,lastActive:panelLastActive,auth:panelTokenSnapshot(session)};
+  const record={id:panelRememberId,auth:panelTokenSnapshot(session)};
   panelStorage().setItem(PANEL_REMEMBER_KEY,JSON.stringify(record));panelPersisted=true;
   try{sessionStorage.removeItem(SESSION_KEY)}catch{}return true;
  }catch{
-  // If the OS denies persistent storage, the current in-memory session still works.
+  // If the browser denies tab storage, keep the current in-memory session.
   panelPersisted=false;return false;
  }
 }
 function keepSession(s){
  if(!s){
-  const old=panelRememberId;session=null;panelAuthEpoch++;refreshTokenTask=null;panelRememberId='';panelLastActive=0;panelPersisted=false;
-  try{if(old&&readPanelRemember()?.id===old)panelStorage().removeItem(PANEL_REMEMBER_KEY)}catch{}
+  session=null;panelAuthEpoch++;refreshTokenTask=null;panelRememberId='';panelPersisted=false;
+  try{panelStorage().removeItem(PANEL_REMEMBER_KEY)}catch{}
   try{sessionStorage.removeItem(SESSION_KEY)}catch{}return;
  }
- if(!session||!panelRememberId){panelAuthEpoch++;refreshTokenTask=null;panelRememberId=crypto.randomUUID();panelLastActive=Date.now();panelPersisted=false}
+ if(!session||!panelRememberId){panelAuthEpoch++;refreshTokenTask=null;panelRememberId=crypto.randomUUID();panelPersisted=false}
  session=s;persistPanelRemember();
 }
 function syncPanelRemember(){
  if(!session||!panelPersisted)return !!session;
  const r=readPanelRemember();
  if(!r||r.id!==panelRememberId||r.auth.user.id!==session.user?.id){showGate('Oturum kapatıldı veya başka bir hesapla değiştirildi.');return false}
- // Preserve newly verified user data; use only the newest shared token pair.
+ // Preserve newly verified user data and the current tab's token pair.
  session={...session,access_token:r.auth.access_token,refresh_token:r.auth.refresh_token,expires_at:r.auth.expires_at};
- panelLastActive=Math.max(panelLastActive,r.lastActive);return true;
+ return true;
 }
 function restorePanelSession(){
  const r=readPanelRemember();
- if(r){
-  if(panelResumeExpired(r.lastActive)){try{panelStorage().removeItem(PANEL_REMEMBER_KEY);sessionStorage.removeItem(SESSION_KEY)}catch{}return false}
-  session=r.auth;panelRememberId=r.id;panelLastActive=r.lastActive;panelAuthEpoch++;panelPersisted=true;return true;
- }
- // One-time migration of the existing temporary session; no password re-entry needed.
- try{const s=JSON.parse(sessionStorage.getItem(SESSION_KEY)||'null');if(s?.access_token&&s?.refresh_token&&s?.user?.id){keepSession(s);return true}}catch{}
- return false;
+ if(!r)return false;
+ session=r.auth;panelRememberId=r.id;panelAuthEpoch++;panelPersisted=true;return true;
 }
 function touchPanelIdle(){
  if(!session||enteringPanel||!syncPanelRemember())return;
- panelLastActive=Date.now();persistPanelRemember();
+ // No application inactivity timeout. The server may still revoke or expire authentication.
 }
 async function authCall(path,body,token){const h={apikey:API_KEY,'Content-Type':'application/json'};if(token)h.Authorization='Bearer '+token;let r=await fetch(API_URL+'/auth/v1/'+path,{method:body===undefined?'GET':'POST',headers:h,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});let t=await r.text();let v;try{v=t?JSON.parse(t):null}catch{v=null}if(!r.ok){const err=Error(v?.msg||v?.message||v?.error_description||'Kimlik doğrulama başarısız ('+r.status+')');err.httpStatus=r.status;throw err}return v}
 function sessionWithExpiry(s){return {...s,expires_at:s.expires_at||Math.floor(Date.now()/1000)+(s.expires_in||3600)}}
@@ -778,8 +773,8 @@ async function refreshSession(force=false){
    if(session&&panelAuthEpoch===epoch&&[400,401,403].includes(err.httpStatus))showGate('Oturum süresi doldu. Yeniden giriş yapın.');throw err;
   }
  };
- // Serialize refresh-token rotation across same-origin tabs where Web Locks is supported.
- const task=typeof navigator.locks?.request==='function'&&panelStorageMode==='local'&&panelPersisted?navigator.locks.request(PANEL_REMEMBER_KEY+':refresh',refresh):refresh();
+ // Independent tab sessions; refreshTokenTask deduplicates rotation within this tab.
+ const task=refresh();
  refreshTokenTask=task;try{return await task}finally{if(refreshTokenTask===task)refreshTokenTask=null}
 }
 async function api(path,opt={},retry=true){if(navigator.onLine===false){window.BKOffline?.reportProblem();throw Error(panelTr('İnternet bağlantısı yok.','No internet connection.'))}let token;try{token=await refreshSession()}catch(err){if(err instanceof TypeError||navigator.onLine===false)window.BKOffline?.reportProblem();throw err}const h={apikey:API_KEY,Authorization:'Bearer '+token,'Content-Type':'application/json',...(opt.headers||{})};let r;try{r=await fetch(API_URL+'/rest/v1/'+path,{method:opt.method||'GET',headers:h,body:opt.body===undefined?undefined:JSON.stringify(opt.body),cache:'no-store'})}catch(err){window.BKOffline?.reportProblem();throw err}if(r.status===401&&retry){await refreshSession(true);return api(path,opt,false)}let t=await r.text();let v;try{v=t?JSON.parse(t):null}catch{v=null}if(!r.ok){if(r.status===401)showGate('Oturum sona erdi.');throw Error(v?.message||'Sunucu işlemi başarısız ('+r.status+')')}window.BKOffline?.reportConnected();return v}
@@ -1080,7 +1075,7 @@ function settingsPage(){
  const themes=PANEL_THEMES.map(([value,label])=>'<option value="'+esc(value)+'"'+(value===document.documentElement.dataset.palette?' selected':'')+'>'+esc(window.BKI18n?.t(label)||label)+'</option>').join('');
  const language=window.BKI18n?.lang()||'tr';
  const role=({admin:t('Yönetici','Administrator'),editor:t('Editör','Editor'),viewer:t('İzleyici','Viewer')})[memberRole]||'—';
- const account='<div class="bk-settings-account"><span>'+esc(t('Hesap','Account'))+'</span><strong data-no-i18n>'+esc(session?.user?.email||'—')+'</strong><span>'+esc(t('Yetki','Role'))+'</span><strong>'+esc(role)+'</strong><span>'+esc(t('Arka planda oturum süresi','Background session timeout'))+'</span><strong>'+esc(t('30 dakika','30 minutes'))+'</strong></div>'+b(t('Çıkış yap','Sign out'),'data-action="logout"')+(memberRole==='admin'?'<a class="btn" href="https://supabase.com/dashboard/project/tgwqisteiersoraxkcxj/auth/users" target="_blank" rel="noopener noreferrer">'+esc(t('Kullanıcı yönetimi (yetkili yönetici konsolu)','User management (administrator console)'))+'</a><small>'+esc(t('Üye ekleme ve rol değişiklikleri mevcut yönetici konsolundan yapılır. Paneldeki erişim kuralları korunur.','Membership creation and role changes are handled in the existing administrator console. Panel access rules remain unchanged.'))+'</small>':'');
+ const account='<div class="bk-settings-account"><span>'+esc(t('Hesap','Account'))+'</span><strong data-no-i18n>'+esc(session?.user?.email||'—')+'</strong><span>'+esc(t('Yetki','Role'))+'</span><strong>'+esc(role)+'</strong><span>'+esc(t('Oturum süresi','Session duration'))+'</span><strong>'+esc(t('Sekme kapanana kadar','Until tab closes'))+'</strong></div>'+b(t('Çıkış yap','Sign out'),'data-action="logout"')+(memberRole==='admin'?'<a class="btn" href="https://supabase.com/dashboard/project/tgwqisteiersoraxkcxj/auth/users" target="_blank" rel="noopener noreferrer">'+esc(t('Kullanıcı yönetimi (yetkili yönetici konsolu)','User management (administrator console)'))+'</a><small>'+esc(t('Üye ekleme ve rol değişiklikleri mevcut yönetici konsolundan yapılır. Paneldeki erişim kuralları korunur.','Membership creation and role changes are handled in the existing administrator console. Panel access rules remain unchanged.'))+'</small>':'');
  const appearance='<label class="bk-settings-field">'+esc(t('Renk teması','Color theme'))+'<select id="bkSettingsTheme" aria-label="'+esc(t('Renk teması','Color theme'))+'">'+themes+'</select></label><div class="bk-settings-field"><span>'+esc(t('Arayüz dili','Interface language'))+'</span><div class="bk-settings-lang">'+b('Türkçe','data-ui-lang="tr" aria-pressed="'+(language==='tr')+'"')+b('English','data-ui-lang="en" aria-pressed="'+(language==='en')+'"')+'</div></div>'+b(t('Yazı yoğunluğu ve özet göstergeleri','Display density and summary widgets'),'data-enhancement="preferences"')+b(t('Ana ekran kartlarını düzenle','Arrange dashboard cards'),'data-dash="preferences"')+'<small>'+esc(t('Tema ve dil tarayıcıda; özet ve kart tercihleri bu cihazda hesabınıza özel saklanır.','Theme and language are stored in the browser; overview and card preferences are account-specific on this device.'))+'</small>';
  const notification=b(t('Bildirim tercihlerini düzenle','Configure notifications'),'data-enhancement="notification-settings"')+b(t('Bildirim merkezini aç','Open notification center'),'data-enhancement="alerts"')+'<small>'+esc(t('Stok, yükleme, varış, eksik evrak ve CRM takip uyarıları. Yükleme ve ETA için hatırlatma günü seçilebilir.','Stock, loading, ETA, missing documents and CRM follow-ups. Choose the lead time for loading and ETA reminders.'))+'</small>';
  const admin=memberRole==='admin'?card(t('Şirket ve evrak ayarları','Company and document settings'),t('Ortak şirket bilgileri ve belge şablonlarını yönetin.','Manage shared company information and document templates.'),b(t('Şirket / banka ayarları','Company / bank settings'),'data-bk="seller-profiles"')+b(t('Logo / kaşe ayarları','Logo / stamp settings'),'data-bk="brand-settings"')+b(t('Logo / çuval görselleri','Logo / bag images'),'data-bk="doc-assets"')+b(t('Ülke evrak kuralları','Country document rules'),'data-bk="country-rules"')):'';
@@ -1152,7 +1147,6 @@ async function resumePanel(){
  panelResuming=true;
  try{
   if(!syncPanelRemember())return;
-  if(panelResumeExpired(panelLastActive)){await logout('30 dakikalık oturum hatırlama süresi doldu. Yeniden giriş yapın.');return}
   touchPanelIdle();
   // Existing auth token validation and membership checks remain in the normal refresh flow.
   if(!drawer&&!vaultRows&&!saveBusy)void refreshData();
@@ -1160,12 +1154,11 @@ async function resumePanel(){
 }
 window.addEventListener('pagehide',()=>{if(session&&panelWasVisible&&!enteringPanel){touchPanelIdle();rememberPanelView()}panelWasVisible=false});
 window.addEventListener('pageshow',e=>{panelWasVisible=!document.hidden;if(e.persisted)void resumePanel()});
-window.addEventListener('storage',e=>{if(e.key===PANEL_REMEMBER_KEY&&panelStorageMode==='local'&&session&&panelPersisted)syncPanelRemember()});
 $('#panelBootRetry').addEventListener('click',()=>{if(session)void enter(true);else showGate()});
 $('#panelBootLogout').addEventListener('click',()=>void logout());
 (async()=>{try{if(restorePanelSession()){await enter(true);return}showGate('Yetkilendirilmiş hesabınıza giriş yapın.')}catch{showGate('Yetkilendirilmiş hesabınıza giriş yapın.')}})();
-// The foreground application remains signed in; only background/closed time counts toward resume expiry.
-setInterval(()=>{if(session&&!document.hidden&&!enteringPanel&&!panelResuming){if(panelResumeExpired(panelLastActive)){void resumePanel();return}touchPanelIdle();if(!drawer&&!vaultRows&&!saveBusy)void refreshData()}},30000);
+// The tab stays signed in while open; server authentication and membership checks continue.
+setInterval(()=>{if(session&&!document.hidden&&!enteringPanel&&!panelResuming){touchPanelIdle();if(!drawer&&!vaultRows&&!saveBusy)void refreshData()}},30000);
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){if(panelWasVisible&&session&&!enteringPanel){touchPanelIdle();rememberPanelView()}panelWasVisible=false}
  else{panelWasVisible=true;void resumePanel()}
