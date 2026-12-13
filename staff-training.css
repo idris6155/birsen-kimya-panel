@@ -61,3 +61,32 @@
 }
 @media(prefers-reduced-motion:reduce){.bk-academy-fill{transition:none}}
 @media print{.bk-academy-dialog,[data-bk-training-return]{display:none!important}}
+
+/* Curriculum is collapsible on phones; no nested scrolling when reading a lesson. */
+.bk-academy-curriculum{min-width:0;position:sticky;top:0;max-height:calc(100dvh - 180px);overflow:auto;overscroll-behavior:contain}
+.bk-academy-curriculum>summary{cursor:pointer;font-size:12px;font-weight:700;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--paper);margin-bottom:5px}
+.bk-academy-curriculum .bk-academy-nav{position:static;max-height:none;overflow:visible}
+.bk-academy-lesson-title:focus{outline:none}
+.bk-academy-lesson,.bk-academy-section,.bk-academy-check,.bk-academy-option,.bk-academy-intro-top>div{min-width:0;max-width:100%;box-sizing:border-box}
+.bk-academy-check>span,.bk-academy-option>span{min-width:0;overflow-wrap:anywhere}
+.bk-academy-feedback{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.bk-help-entry{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0;margin:0 0 10px;padding:12px;background:var(--paper);border:1px solid var(--line);border-radius:8px}
+.bk-help-entry>div{min-width:0;flex:1 1 180px}.bk-help-entry h2{font-size:15px;margin:0 0 4px}.bk-help-entry p{font-size:12px;color:var(--muted);margin:0}
+.bk-guide-hint{padding:7px 9px;border:1px solid #a6aeb4;border-radius:6px;font-size:12px!important}
+@media(max-width:780px){
+ #bkOpsDialog.bk-academy-dialog{width:calc(100vw - 12px)!important;max-width:calc(100vw - 12px)!important;min-width:0!important;height:calc(100dvh - 16px)!important;max-height:calc(100dvh - 16px)!important}
+ #bkOpsDialog.bk-academy-dialog>.bk-feedback-body{min-width:0;max-width:100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding:10px!important}
+ .bk-academy{font-size:14px}
+ .bk-academy-curriculum{position:static;max-height:none;overflow:visible}
+ .bk-academy-curriculum .bk-academy-nav{max-height:240px;overflow-y:auto}
+ .bk-academy-intro-top{flex-wrap:wrap}
+ .bk-academy-intro-top>div:first-child{flex:1 1 180px}
+ .bk-academy-progress-number{white-space:normal;font-size:12px}
+ .bk-academy-lesson{padding:10px}
+ .bk-academy-section{gap:8px}
+ .bk-academy-section h4{font-size:14px}
+ .bk-academy-check,.bk-academy-option{min-height:44px}
+ .bk-academy-footer>.btn{flex:1 1 100px;min-height:44px;white-space:normal}
+ .bk-academy-bottom>.btn{flex:1 1 130px;min-height:42px}
+ .bk-help-entry>.btn{width:100%;min-height:40px}
+}
