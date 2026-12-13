@@ -23,6 +23,35 @@ const customerById=x=>state.customers.find(c=>c.id===x);
 const products=()=>state.products||[];
 const salesKinds=['documents','doc_settings','customers','opportunities','products','crm_activities'];
 const countryAlias={nigeria:'nijerya',egypt:'mısır',turkey:'türkiye',turkiye:'türkiye',jordan:'ürdün',iraq:'ırak',ghana:'gana',senegal:'senegal',gambia:'gambiya',thegambia:'gambiya',tanzania:'tanzanya',ethiopia:'etiyopya',guinea:'gine',zambia:'zambiya',zimbabwe:'zimbabve',madagascar:'madagaskar',bangladesh:'bangladeş',india:'hindistan',indonesia:'endonezya',malaysia:'malezya',thailand:'tayland',philippines:'filipinler',cambodia:'kamboçya',lebanon:'lübnan',syria:'suriye'};const countryKey=v=>{const s=String(v??'').trim().toLocaleLowerCase('en-US').replace(/\s+/g,'');return countryAlias[s]||s};
+
+// CRM geography is derived from the country; old manual region values are not used for filtering.
+const crmRegionCodes=[
+ ['Afrika','Africa','DZ AO BJ BW BF BI CM CV CF TD KM CG CD DJ EG GQ ER SZ ET GA GM GH GN GW CI KE LS LR LY MG MW ML MR MU MA MZ NA NE NG RW ST SN SC SL SO ZA SS SD TZ TG TN UG ZM ZW EH RE YT SH'],
+ ['Asya','Asia','AF AM AZ BH BD BT BN KH CN CY GE HK IN ID IR IQ IL JP JO KZ KW KG LA LB MO MY MV MN MM NP KP OM PK PS PH QA SA SG KR LK SY TW TJ TH TL TR TM AE UZ VN YE'],
+ ['Avrupa','Europe','AL AD AT BY BE BA BG HR CZ DK EE FI FR DE GI GR GG HU IS IE IM IT JE XK LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA AX FO SJ'],
+ ['Kuzey Amerika','North America','AG BS BB BZ CA CR CU DM DO SV GD GT HT HN JM MX NI PA KN LC VC TT US AI AW BM BQ VG KY CW GL GP MQ MS PR BL MF SX PM TC VI'],
+ ['Güney Amerika','South America','AR BO BR CL CO EC GY PY PE SR UY VE FK GF GS'],
+ ['Okyanusya','Oceania','AU NZ FJ KI MH FM NR PW PG WS SB TO TV VU AS CK GU NC NU NF MP PN PF TK WF']
+];
+const crmGeoKey=v=>String(v??'').normalize('NFD').toLocaleLowerCase('en-US').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i').replace(/[^a-z0-9]/g,'');
+const crmRegionMap=new Map();
+for(const [region,,codes] of crmRegionCodes){
+ for(const code of codes.split(' ')){
+  crmRegionMap.set(crmGeoKey(code),region);
+  for(const lang of ['tr','en'])try{const name=new Intl.DisplayNames([lang],{type:'region'}).of(code);if(name)crmRegionMap.set(crmGeoKey(name),region)}catch{}
+ }
+}
+for(const [region,names] of [
+ ['Afrika','Nijerya|Nigeria|Gana|Ghana|Kenya|Uganda|Tanzanya|Tanzania|Senegal|Gambiya|Gambia|Sierra Leone|Gine|Guinea|Sudan|Mısır|Egypt|Etiyopya|Ethiopia|Zambiya|Zambia|Zimbabve|Zimbabwe|Madagaskar|Madagascar|Mali|Fildişi Sahili|Ivory Coast|Güney Afrika|South Africa|Demokratik Kongo Cumhuriyeti|Kongo|Cezayir|Fas|Tunus|Libya'],
+ ['Asya','Yemen|Irak|Iraq|Erbil|Ürdün|Jordan|Pakistan|Bangladeş|Bangladesh|Nepal|Sri Lanka|Hindistan|India|Endonezya|Indonesia|Malezya|Malaysia|Vietnam|Viet Nam|Filipinler|Philippines|Tayland|Thailand|Kamboçya|Cambodia|Lübnan|Lebanon|Suriye|Syria|Türkiye|Turkey|Afganistan|Afghanistan|Laos|Myanmar|Çin|China|Japonya|Japan|BAE|UAE|Suudi Arabistan|Saudi Arabia'],
+ ['Avrupa','Hollanda|Netherlands|Bulgaristan|Bulgaria|Almanya|Germany|İngiltere|England|United Kingdom|UK|Rusya|Russia|Fransa|France|İtalya|Italy|Yunanistan|Greece'],
+ ['Kuzey Amerika','ABD|USA|United States|Amerika Birleşik Devletleri|Kanada|Canada|Meksika|Mexico'],
+ ['Güney Amerika','Brezilya|Brazil|Arjantin|Argentina|Kolombiya|Colombia|Şili|Chile'],
+ ['Okyanusya','Avustralya|Australia|Yeni Zelanda|New Zealand']
+])for(const name of names.split('|'))crmRegionMap.set(crmGeoKey(name),region);
+const crmRegionFor=country=>crmRegionMap.get(crmGeoKey(country))||'Belirtilmedi';
+const crmRegionLabel=region=>{const row=crmRegionCodes.find(x=>x[0]===region);return row?ui(row[0],row[1]):ui('Belirtilmedi','Unspecified')};
+
 const countryList=()=>distinct([...countryChoices,...state.ports.map(x=>x.country),...state.orders.map(x=>x.country),...(state.customers||[]).map(x=>x.country)].filter(x=>clean(x).length>=2));
 const portsFor=(country,current='',onlyMaster=false)=>distinct([...state.ports.filter(x=>countryKey(x.country)===countryKey(country)).map(x=>x.port),...(!onlyMaster?state.orders.filter(x=>countryKey(x.country)===countryKey(country)).map(x=>x.port):[]),current]);
 const carriers=()=>distinct([...carrierChoices,...state.orders.map(x=>x.line),...state.quotes.map(x=>x.line)]);
@@ -284,7 +313,7 @@ function setCrmFeature(key,on){
 function syncCrmCustomerSchema(){
  const pref=crmFeaturePrefs();
  schemas.customers=crmBaseCustomerSchema.map(([label,fields])=>[label,fields.filter(([key])=>key!=='nextContact'||pref.followups).map(f=>[...f])]);
- if(pref.countryFilter)schemas.customers[0][1].push(['crmRegion','Bölge','text']);
+ // Region is automatically calculated from country and shown in CRM details and filters.
  if(pref.interests)schemas.customers.push(['Ürün ilgi alanları',[['productInterests','İlgilenilen ürünler / kategoriler','textarea']]]);
  if(pref.research)schemas.customers.push(['Müşteri araştırması',[['researchNotes','Firma / pazar araştırma notları','textarea'],['researchSource','Araştırma kaynağı / bağlantı','text']]]);
 }
@@ -337,8 +366,8 @@ function crmCustomerStats(documents,calculate){
  }
  return {count,tonnage,missingAmount,missingWeight,latest,totals:[...currencies].sort((a,b)=>a[0].localeCompare(b[0]))}
 }
-function crmOptionList(id,label,options,value){
- return '<label class="bk-crm-filter"><span>'+esc(label)+'</span><select id="'+id+'"><option value="">'+esc(ui('Tümü','All'))+'</option>'+options.map(v=>'<option value="'+esc(v)+'"'+(v===value?' selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label>'
+function crmOptionList(id,label,options,value,display=v=>v){
+ return '<label class="bk-crm-filter"><span>'+esc(label)+'</span><select id="'+id+'"><option value="">'+esc(ui('Tümü','All'))+'</option>'+options.map(v=>'<option value="'+esc(v)+'"'+(v===value?' selected':'')+'>'+esc(display(v))+'</option>').join('')+'</select></label>'
 }
 function crmRowEdit(kind,o,caption){
  return '<tr data-row="'+kind+'" data-id="'+esc(o.id)+'"><td class="cell-title">'+text(caption)+'</td>';
@@ -357,7 +386,7 @@ function crmDetail(c,records,pref){
  const orderDocs=records.documents.filter(crmConfirmed),offerDocs=records.documents.filter(d=>d.purpose==='proforma'&&!d.archivedAt);
  const actions=action('crm-edit',t('Düzenle','Edit'),'primary',c.id)+action('new-doc-customer',t('Proforma hazırla','Create proforma'),'',c.id)+(pref.activities?action('new-activity',t('Görüşme ekle','Add activity'),'',c.id):'')+(pref.opportunities?action('new-opportunity',t('Yeni fırsat','New opportunity'),'',c.id):'');
  const cards=[
- crmSection(t('Firma ve iletişim','Company and contact'),'<dl class="bk-crm-detail-fields">'+field(t('Firma adı','Company name'),customerName(c))+field(t('Ülke / şehir','Country / city'),[c.country,c.city].filter(Boolean).join(' / '))+field(t('Durum','Status'),c.status)+(pref.countryFilter?field(t('Bölge','Region'),c.crmRegion):'')+field(t('Yetkili','Contact'),c.person)+field(t('E-posta','Email'),c.email)+field(t('Telefon','Phone'),c.phone)+field(t('WhatsApp / mobil','WhatsApp / mobile'),c.mobile)+field(t('Web sitesi','Website'),c.website)+field(t('Adres','Address'),c.address)+field(t('Vergi / NTN no','Tax / NTN no'),c.taxId)+field(t('Liman','Port'),c.port)+field(t('Ödeme koşulu','Payment terms'),c.payment)+field(t('Teslim şekli','Incoterms'),c.incoterm)+field(t('Sorumlu','Owner'),c.owner)+field(t('Son iletişim','Last contact'),c.lastContact)+(pref.followups?field(t('Takip tarihi','Follow-up date'),c.nextContact):'')+field(t('Genel notlar','General notes'),c.notes)+'</dl>'),
+ crmSection(t('Firma ve iletişim','Company and contact'),'<dl class="bk-crm-detail-fields">'+field(t('Firma adı','Company name'),customerName(c))+field(t('Ülke / şehir','Country / city'),[c.country,c.city].filter(Boolean).join(' / '))+field(t('Durum','Status'),c.status)+(pref.countryFilter?field(t('Bölge','Region'),crmRegionLabel(crmRegionFor(c.country))):'')+field(t('Yetkili','Contact'),c.person)+field(t('E-posta','Email'),c.email)+field(t('Telefon','Phone'),c.phone)+field(t('WhatsApp / mobil','WhatsApp / mobile'),c.mobile)+field(t('Web sitesi','Website'),c.website)+field(t('Adres','Address'),c.address)+field(t('Vergi / NTN no','Tax / NTN no'),c.taxId)+field(t('Liman','Port'),c.port)+field(t('Ödeme koşulu','Payment terms'),c.payment)+field(t('Teslim şekli','Incoterms'),c.incoterm)+field(t('Sorumlu','Owner'),c.owner)+field(t('Son iletişim','Last contact'),c.lastContact)+(pref.followups?field(t('Takip tarihi','Follow-up date'),c.nextContact):'')+field(t('Genel notlar','General notes'),c.notes)+'</dl>'),
  ...(pref.interests?[crmSection(t('Ürün ilgi alanları','Product interests'),'<p class="bk-crm-notes">'+text(c.productInterests)+'</p>'+action('crm-edit',t('Düzenle','Edit'),'tiny',c.id))]:[]),
  ...(pref.research?[crmSection(t('Müşteri araştırmaları','Customer research'),'<p class="bk-crm-notes">'+text(c.researchNotes)+'</p><dl class="bk-crm-detail-fields">'+field(t('Kaynak / bağlantı','Source / link'),c.researchSource)+'</dl>'+action('crm-edit',t('Düzenle','Edit'),'tiny',c.id))]:[]),
  ...(pref.history?[crmSection(t('Sipariş geçmişi','Order history'),table([t('Referans','Reference'),t('Tarih','Date'),t('Durum','Status'),t('Sipariş tutarı','Order total'),t('İşlem','Action')],crmDocRows(orderDocs)),t('Kesin siparişler ve arşiv kayıtları; proformalar hariç.','Confirmed orders and archived records; excludes proformas.')),crmSection(t('Lojistik geçmişi','Logistics history'),table([t('Sipariş no','Order no'),t('Liman','Port'),'ETD','ETA',t('İşlem','Action')],records.logistics.map(o=>'<tr><td>'+text(o.no)+'</td><td>'+text(o.port)+'</td><td>'+dateFmt(o.etd)+'</td><td>'+dateFmt(o.eta)+'</td><td>'+action('crm-logistics',t('Aç','Open'),'tiny',o.id)+'</td></tr>')),t('Lojistik kayıtları satış tutarına ikinci kez eklenmez.','Logistics records are not added to sales totals a second time.'))]:[]),
@@ -375,20 +404,20 @@ function crmStatsHTML(s){
 function crmPage(){
  const t=ui;if(!isSales())return heading('CRM',t('Bu alan yönetici ve editörlere açıktır.','For administrators and editors.'));
  const pref=crmFeaturePrefs(),tabs=crmTabs(),index=crmCustomerIndex(state),all=state.customers||[],today=localDate();
- if(!tabs.some(([k])=>k===crmTab))crmTab='customers';
+ if(!tabs.some(([k])=>k===crmTab))crmTab='customers';if(crmRegion&&!all.some(c=>crmRegionFor(c.country)===crmRegion))crmRegion='';
  if(crmCustomerId){const c=all.find(x=>x.id===crmCustomerId);if(c)return crmDetail(c,index.get(c.id),pref);crmCustomerId=''}
  const match=(...args)=>!crmQuery||companyNorm(args.join(' ')).includes(companyNorm(crmQuery));
- const scoped=all.filter(c=>!pref.countryFilter||(!crmCountry||countryKey(c.country)===countryKey(crmCountry))&&(!crmRegion||clean(c.crmRegion)===crmRegion)&&(!crmStatus||clean(c.status)===crmStatus));
- const customerMatch=c=>match(customerName(c),c.shortName,c.country,c.city,c.person,c.email,c.phone,c.mobile,c.notes,pref.interests?c.productInterests:'',pref.research?c.researchNotes:'');
+ const scoped=all.filter(c=>!pref.countryFilter||(!crmCountry||countryKey(c.country)===countryKey(crmCountry))&&(!crmRegion||crmRegionFor(c.country)===crmRegion)&&(!crmStatus||clean(c.status)===crmStatus));
+ const customerMatch=c=>match(customerName(c),c.shortName,c.country,crmRegionFor(c.country),c.city,c.person,c.email,c.phone,c.mobile,c.notes,pref.interests?c.productInterests:'',pref.research?c.researchNotes:'');
  const filtered=scoped.filter(customerMatch),ids=new Set(scoped.map(c=>c.id)),visibleIds=new Set(filtered.map(c=>c.id));
  const op=pref.opportunities?(state.opportunities||[]).filter(o=>ids.has(o.customerId)&&(visibleIds.has(o.customerId)||crmTab==='opportunities'&&match(o.title,o.reference,o.stage,o.notes))):[];
  const acts=pref.activities?(state.crm_activities||[]).filter(o=>ids.has(o.customerId)&&(visibleIds.has(o.customerId)||crmTab==='activities'&&match(o.subject,o.notes,o.channel))):[];
  const due=filtered.filter(c=>c.nextContact&&c.nextContact<=today&&c.status!=='Pasif').length;
- const filterHTML=pref.countryFilter?crmOptionList('crmCountry',t('Ülke','Country'),distinct(all.map(c=>c.country)),crmCountry)+crmOptionList('crmRegion',t('Bölge','Region'),distinct(all.map(c=>c.crmRegion)),crmRegion)+crmOptionList('crmStatus',t('Durum','Status'),distinct(all.map(c=>c.status)),crmStatus):'';
+ const filterHTML=pref.countryFilter?crmOptionList('crmCountry',t('Ülke','Country'),distinct(all.map(c=>c.country)),crmCountry)+crmOptionList('crmRegion',t('Bölge','Region'),distinct(all.map(c=>crmRegionFor(c.country))),crmRegion,crmRegionLabel)+crmOptionList('crmStatus',t('Durum','Status'),distinct(all.map(c=>c.status)),crmStatus):'';
  const controls='<div class="bk-crm-navrow"><div class="tabs">'+tabs.map(([k,label])=>action('crm-tab',label,crmTab===k?'primary':'',k)).join('')+'</div><div class="bk-crm-summary"><span>'+esc(t('Müşteri','Customers'))+' <b>'+all.length+'</b></span>'+(pref.followups?'<span>'+esc(t('Takibi gelen','Due'))+' <b>'+due+'</b></span>':'')+'</div><div class="bk-crm-actions" aria-label="'+esc(t('CRM işlemleri','CRM actions'))+'"></div></div><div class="toolbar bk-crm-toolbar bk-crm-filters"><label class="bk-crm-filter bk-crm-search"><span>'+esc(t('Müşteri ara','Search customer'))+'</span><input class="field-control search" id="crmSearch" placeholder="'+esc(t('Firma, ülke, kişi veya ürün','Company, country, contact or product'))+'" value="'+esc(crmQuery)+'"></label>'+filterHTML+action('crm-search',t('Ara','Search'))+action('crm-reset',t('Temizle','Clear'))+'</div>';
  const customerRows=(crmTab==='prospects'?filtered.filter(c=>crmIsProspect(c,index.get(c.id))):filtered).sort((a,b)=>customerName(a).localeCompare(customerName(b),'tr')).map(c=>{
   const r=index.get(c.id),follow=c.nextContact&&c.nextContact<=today?badge(dateFmt(c.nextContact),'orange'):dateFmt(c.nextContact);
-  return '<tr data-row="customers" data-id="'+esc(c.id)+'"><td class="cell-title">'+esc(customerName(c))+'<small>'+esc(c.city||'')+'</small></td><td>'+text(c.country)+'</td><td>'+text(c.person)+(clean(c.email)?'<small>'+esc(c.email)+'</small>':'')+(clean(c.mobile||c.phone)?'<small>'+esc(c.mobile||c.phone)+'</small>':'')+'</td><td>'+badge(c.status||'Yeni aday',c.status==='Aktif müşteri'?'green':'blue')+'</td>'+(pref.followups?'<td>'+follow+'</td>':'')+(pref.history?'<td>'+r.documents.filter(crmConfirmed).length+'</td>':'')+'<td><div class="bk-inline">'+action('new-doc-customer',t('Proforma','Proforma'),'tiny',c.id)+(pref.activities?action('new-activity',t('Görüşme','Activity'),'tiny',c.id):'')+(pref.opportunities?action('new-opportunity',t('Fırsat','Opportunity'),'tiny',c.id):'')+'</div></td></tr>'
+  return '<tr data-row="customers" data-id="'+esc(c.id)+'"><td class="cell-title">'+esc(customerName(c))+'<small>'+esc(c.city||'')+'</small></td><td>'+text(c.country)+(pref.countryFilter?'<small>'+esc(crmRegionLabel(crmRegionFor(c.country)))+'</small>':'')+'</td><td>'+text(c.person)+(clean(c.email)?'<small>'+esc(c.email)+'</small>':'')+(clean(c.mobile||c.phone)?'<small>'+esc(c.mobile||c.phone)+'</small>':'')+'</td><td>'+badge(c.status||'Yeni aday',c.status==='Aktif müşteri'?'green':'blue')+'</td>'+(pref.followups?'<td>'+follow+'</td>':'')+(pref.history?'<td>'+r.documents.filter(crmConfirmed).length+'</td>':'')+'<td><div class="bk-inline">'+action('new-doc-customer',t('Proforma','Proforma'),'tiny',c.id)+(pref.activities?action('new-activity',t('Görüşme','Activity'),'tiny',c.id):'')+(pref.opportunities?action('new-opportunity',t('Fırsat','Opportunity'),'tiny',c.id):'')+'</div></td></tr>'
  });
  let body;
  if(['customers','prospects'].includes(crmTab)){
@@ -468,13 +497,13 @@ function csvLikeExport(kind,headers,rows,name){download(makeXlsx({[kind]:[header
 function exportCRM(){
  if(!isSales())return;
  const p=crmFeaturePrefs(),fields=[['Firma','company'],['Ülke','country'],['Şehir','city'],['Adres','address'],['Vergi No','taxId'],['Yetkili','person'],['E-posta','email'],['Telefon','phone'],['Mobil','mobile'],['Web','website'],['Liman','port'],['Durum','status'],['Son iletişim','lastContact'],...(p.followups?[['Sonraki takip','nextContact']]:[]),['Sorumlu','owner'],['Not','notes'],...(p.countryFilter?[['Bölge','crmRegion']]:[]),...(p.interests?[['Ürün ilgileri','productInterests']]:[]),...(p.research?[['Araştırma','researchNotes'],['Kaynak','researchSource']]:[])];
- const sheets={'Müşteriler':[fields.map(x=>x[0]),...state.customers.map(c=>fields.map(x=>c[x[1]]??''))]},index=crmCustomerIndex(state);
+ const sheets={'Müşteriler':[fields.map(x=>x[0]),...state.customers.map(c=>fields.map(x=>x[1]==='crmRegion'?crmRegionFor(c.country):c[x[1]]??''))]},index=crmCustomerIndex(state);
  if(p.opportunities)sheets['Fırsatlar']=[['Müşteri','Konu','Referans','Aşama','Para birimi','Tutar','Olasılık %','Beklenen tarih','Takip','Sorumlu','Not'],...state.opportunities.map(o=>[customerName(customerById(o.customerId)),o.title,o.reference,o.stage,o.currency,numeric(o.amount),numeric(o.probability),o.expectedDate,o.nextContact,o.owner,o.notes])];
  if(p.activities)sheets['Görüşmeler']=[['Müşteri','Tarih','Kanal','Konu','Takip','Not'],...state.crm_activities.map(o=>[customerName(customerById(o.customerId)),o.date,o.channel,o.subject,o.nextContact,o.notes])];
  const docRows=type=>[["Müşteri","Referans","Tarih","Durum","Para birimi","Tutar"],...state.customers.flatMap(c=>index.get(c.id).documents.filter(type).map(d=>{let total=null;try{total=calcDoc(d).total}catch{}return [customerName(c),d.reference,d.orderDate||d.invoiceDate,d.status,d.currency,total]}))];
  if(p.history)sheets['Siparişler']=docRows(crmConfirmed);
  if(p.offers)sheets['Teklifler']=docRows(d=>d.purpose==='proforma'&&!d.archivedAt);
- if(p.prospects)sheets['Potansiyel müşteriler']=[fields.map(x=>x[0]),...state.customers.filter(c=>crmIsProspect(c,index.get(c.id))).map(c=>fields.map(x=>c[x[1]]??''))];
+ if(p.prospects)sheets['Potansiyel müşteriler']=[fields.map(x=>x[0]),...state.customers.filter(c=>crmIsProspect(c,index.get(c.id))).map(c=>fields.map(x=>x[1]==='crmRegion'?crmRegionFor(c.country):c[x[1]]??''))];
  if(p.analytics)sheets['Satış istatistikleri']=[['Müşteri','Sipariş sayısı','Bilinen tonaj (MT)','Para birimi','Sipariş toplamı','Eksik tutar sayısı','Eksik miktar sayısı'],...state.customers.flatMap(c=>{const s=crmCustomerStats(index.get(c.id).documents,calcDoc);return (s.totals.length?s.totals:[['',null]]).map(([cur,n])=>[customerName(c),s.count,s.tonnage,cur,n,s.missingAmount,s.missingWeight])})];
  download(makeXlsx(sheets),'CRM - '+localDate()+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');toast(ui('CRM Excel çıktısı oluşturuldu.','CRM Excel created.'));
 }
@@ -486,7 +515,7 @@ const defaultDoc=()=>({id:id(),purpose:'order',documentLanguage:'en',invoiceUnit
 function getDefaults(){const s=state.doc_settings.find(x=>x.id==='company-defaults');if(!s)return {};const allowed=['sellerName','sellerAddress','sellerPhone','sellerEmail','sellerFax','sellerCity','sellerPostal','sellerCountry','sellerTax','bankName','swift','iban','bankCurrency','origin','packageKg','packageType','grossFactor','loadingPort','shippingMethod','netLimitMt'];return {...Object.fromEntries(allowed.filter(k=>s[k]!==undefined).map(k=>[k,s[k]])),bankReviewed:s.reviewRequired===false?'Onaylandı':'Kontrol edilmedi'}}
 const deep=o=>JSON.parse(JSON.stringify(o));
 function chooseCustomer(d,c){if(!c)return;if(countryKey(c.country)==='nijerya'&&/bsf/i.test(customerName(c))){if(!d.blType)d.blType='ORIGINAL';if(!d.freightTerm)d.freightTerm='PREPAID'}const changed=d.customerId!==c.id;if(changed){d.formM='';d.baNumber='';d.signatureApproved=false;d.sourceOrderId='';d.port='';d.packingPort=''}if(changed&&d.health){d.health={...d.health,country:upperCountry(c.country),reviewed:false,checklist:{},warranties:{}}}Object.assign(d,{customerId:c.id,company:customerName(c),country:c.country||'',city:c.city||'',address:c.address||'',taxId:c.taxId||'',person:c.person||'',email:c.email||'',phone:c.phone||'',mobile:c.mobile||'',website:c.website||'',port:c.port||d.port||'',payment:c.payment||(changed?'':d.payment)||'',incoterm:c.incoterm||(changed?'':d.incoterm)||''})}
-function chooseOrder(d,o){if(!o)return;d.sourceOrderId=o.id;const c=state.customers.find(x=>(low(customerName(x))===low(o.company)||low(x.shortName)===low(o.company))&&countryKey(x.country)===countryKey(o.country));if(c)chooseCustomer(d,c);Object.assign(d,{company:c?customerName(c):(o.company||d.company),country:o.country||d.country,reference:o.no||d.reference,port:o.port||d.port,booking:o.booking||d.booking,containerType:o.containerType||d.containerType,containerCount:numeric(o.containerCount)??d.containerCount});if(numeric(o.price)!==null&&(!o.currency||o.currency===d.currency))d.freightCost=o.price;fitContainers(d);}
+function chooseOrder(d,o){if(!o)return;const c=state.customers.find(x=>(low(customerName(x))===low(o.company)||low(x.shortName)===low(o.company))&&countryKey(x.country)===countryKey(o.country));if(c)chooseCustomer(d,c);d.sourceOrderId=o.id;Object.assign(d,{company:c?customerName(c):(o.company||d.company),country:o.country||d.country,reference:o.no||d.reference,port:o.port||d.port,booking:o.booking||d.booking,containerType:o.containerType||d.containerType,containerCount:numeric(o.containerCount)??d.containerCount});if(numeric(o.price)!==null&&(!o.currency||o.currency===d.currency))d.freightCost=o.price;fitContainers(d);}
 function ensureManualContainers(d){
  if(d.allocationMode==='manual')return;
  // Preserve previously computed loads in legacy saved records, not newly created ones.
@@ -2228,7 +2257,7 @@ function getViewState(){
 function restoreViewState(v){
  if(!v||!isSales())return false;
  const val=(k,n=180)=>typeof v[k]==='string'?v[k].slice(0,n):'';
- if(page==='crm'){if(crmTabs().some(([k])=>k===v.crmTab))crmTab=v.crmTab;crmQuery=val('crmQuery');crmCustomerId=val('crmCustomerId');crmCountry=val('crmCountry');crmRegion=val('crmRegion');crmStatus=val('crmStatus');}
+ if(page==='crm'){if(crmTabs().some(([k])=>k===v.crmTab))crmTab=v.crmTab;crmQuery=val('crmQuery');crmCustomerId=val('crmCustomerId');crmCountry=val('crmCountry');crmRegion=[...crmRegionCodes.map(x=>x[0]),'Belirtilmedi'].includes(val('crmRegion'))?val('crmRegion'):'';crmStatus=val('crmStatus');}
  if(page==='products'){catalogCountry=val('catalogCountry');productQuery=val('productQuery');productDetailId=val('productDetailId');}
  if(page==='documents'){
   if(['quotes','active','history'].includes(v.docHistoryTab)||v.docHistoryTab==='trash'&&mayTrashDocs())docHistoryTab=v.docHistoryTab;
