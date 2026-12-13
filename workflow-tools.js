@@ -7,7 +7,7 @@ let dialog=null,body=null,owner='',seq=0,busy=false;
 function alive(q=seq){return !!dialog?.open&&q===seq&&owner===uid()&&allowed()}
 function close(force=false){if(busy&&!force)return;seq++;busy=false;const d=dialog;dialog=null;body=null;owner='';if(d){if(d.open)d.close();d.remove()}}
 function show(kind,seed={}){
- if(!allowed()||window.BKFeatureCenter?.available(kind,true)===false)return;close(true);owner=uid();const d=E('dialog',undefined,'bk-ops-dialog bk-flow-dialog'),head=E('header',undefined,'bk-feedback-head'),titles={freight:'Navlun → Booking → Lojistik',booking:tr('Booking talebi','Booking request'),tasks:tr('Sipariş görevleri','Order checklist'),prices:tr('Ürün fiyat geçmişi','Product price history'),revision:tr('Evrak revizyon karşılaştırması','Document revision comparison'),performance:tr('Forwarder performansı','Forwarder performance')};
+ if(!allowed()||window.BKFeatureCenter?.available(kind,true)===false)return;close(true);owner=uid();const d=E('dialog',undefined,'bk-ops-dialog bk-flow-dialog'),head=E('header',undefined,'bk-feedback-head'),titles={freight:'Navlun → Booking → Lojistik',booking:tr('Booking talebi','Booking request'),tasks:tr('Sipariş zaman çizelgesi ve görevler','Order timeline and tasks'),prices:tr('Ürün fiyat geçmişi','Product price history'),revision:tr('Evrak revizyon karşılaştırması','Document revision comparison'),performance:tr('Forwarder performansı','Forwarder performance')};
  if(document.querySelector('dialog[open]'))return;
  d.id='bkWorkflowDialog';head.append(E('h2',titles[kind]||'BİRBot'),B('×',()=>close()));body=E('div',undefined,'bk-feedback-body');d.append(head,body);dialog=d;document.body.append(d);d.addEventListener('cancel',e=>{e.preventDefault();close()});d.addEventListener('close',()=>{if(dialog===d)close(true)});d.showModal();
  try{({freight:freightView,booking:bookingView,tasks:tasksView,prices:pricesView,revision:revisionView,performance:performanceView}[kind]||tasksView)(seed)}catch(e){body.replaceChildren(note(tr('İşlem açılamadı: ','Could not open: ')+s(e.message)))}
@@ -56,7 +56,36 @@ function bookingView(seed){
  link.addEventListener('click',e=>{updateLink();if(!alive()||!recipient.value||link.href.length>7000){e.preventDefault();status.textContent=tr('Alıcı seçin veya metni kopyalayın.','Choose a recipient or copy the text.')}});for(const x of [recipient,lang,subject,message])x.addEventListener('change',updateLink);updateLink();
  body.append(note([o.company,o.no,o.forwarder].filter(Boolean).join(' · ')),field(tr('Alıcı','Recipient'),recipient),field(tr('Dil','Language'),lang),field(tr('Konu','Subject'),subject),field(tr('Metin','Message'),message),link,status,note(tr('Booking numarası ve gerçek tarihleri gelen teyitten sonra lojistik kaydına girin.','Enter the booking number and dates in the logistics record after receiving confirmation.')))
 }
-const stages=[['rate','Navlun teklifini teyit et','Confirm freight quote'],['booking','Booking teyidini al','Obtain booking confirmation'],['production','Üretim ve parti bilgilerini kontrol et','Check production and batch'],['labels','Etiket ve ambalajı kontrol et','Check labels and packaging'],['docs','Evrak setini hazırla / kontrol et','Prepare and check documents'],['loading','Yükleme talimatını ve planı teyit et','Confirm loading instructions'],['bl','BL / menşe / CoA kontrolü','Review BL / origin / CoA'],['dispatch','Vesaik gönderimini takip et','Follow document dispatch']];
+const stages=[
+ ['quote','Teklif / proforma onayı','Quotation / proforma approval','order',0],
+ ['accept','Müşteri kabulü ve ödeme koşullarını teyit et','Confirm customer acceptance and payment','loading',-10],
+ ['rate','Navlun teklifini teyit et','Confirm freight quote','loading',-9],
+ ['booking','Booking teyidini al','Obtain booking confirmation','loading',-7],
+ ['production','Üretim ve parti bilgilerini kontrol et','Check production and batch','loading',-5],
+ ['labels','Etiket ve ambalajı kontrol et','Check labels and packaging','loading',-3],
+ ['quality','Reçete, analiz ve SKT teyidi','Verify formulation, analysis and expiry','loading',-2],
+ ['docs','Evrak setini hazırla / kontrol et','Prepare and check documents','loading',-2],
+ ['instructions','Yükleme talimatını hazırla','Prepare loading instruction','loading',-1],
+ ['loading','Yükleme talimatını ve planı teyit et','Confirm loading instructions','loading',0],
+ ['customs','Beyanname ve gümrük çıkışını takip et','Follow declaration and customs clearance','cutoff',-1],
+ ['cutoff','Cut-off / taşıyıcı evrak teslimi teyidi','Confirm cut-off / carrier document submission','cutoff',0],
+ ['bl','BL / menşe / CoA kontrolü','Review BL / origin / CoA','etd',0],
+ ['departure','Fiili çıkış teyidi ve müşteri bilgilendirmesi','Confirm departure and inform customer','etd',0],
+ ['dispatch','Vesaik gönderimini takip et','Follow document dispatch','etd',2],
+ ['payment','Tahsilat ve bakiye teyidi','Confirm payment and outstanding balance','payment',0],
+ ['arrival','Varış ve teslim takibi','Track arrival and delivery','eta',0],
+ ['finish','Sipariş kapanışı ve arşiv kontrolü','Order closure and archive review','eta',3]
+];
+function plusDay(v,offset){if(!date(v)||!Number.isInteger(offset)||Math.abs(offset)>3650)return '';const x=new Date(v+'T12:00:00Z');if(Number.isNaN(x.valueOf())||x.toISOString().slice(0,10)!==v)return '';x.setUTCDate(x.getUTCDate()+offset);return x.toISOString().slice(0,10)}
+function planDates(record,logistics={},doc={},options={}){
+ const cutoff=date(options.cutoff)||date(logistics.cutoff)||date(record.cutoff),etd=date(logistics.etd)||date(record.etd),eta=date(logistics.eta)||date(record.eta),order=date(doc.orderDate)||date(record.orderDate)||date(record.date);
+ const offset=Math.min(30,Math.max(0,Number.isInteger(Number(options.loadingLead))&&options.loadingLead!==''?Number(options.loadingLead):2));
+ const loading=date(options.loading)||date(logistics.loading)||date(record.loading)||plusDay(cutoff,-offset);
+ const payment=date(doc.paymentDue)||date(doc.dueDate)||'';
+ const anchors={order,loading,cutoff,etd,eta,payment};
+ const shifts=options.shifts||{};
+ return {anchors,rows:stages.map(([key,tl,en,anchor,days])=>({key,title:tr(tl,en),anchor,offset:Number.isInteger(shifts[key])?Math.max(-90,Math.min(90,shifts[key])):days,due:plusDay(anchors[anchor],Number.isInteger(shifts[key])?Math.max(-90,Math.min(90,shifts[key])):days)})),warning:loading&&cutoff&&loading>cutoff?'Yükleme tarihi cut-off sonrasında. Planı yeniden kontrol edin.':loading&&etd&&loading>etd?'Yükleme tarihi ETD sonrasında. Planı yeniden kontrol edin.':''};
+}
 function taskRelation(kind,record,data=null){
  const docs=data?.documents||[],orders=data?.orders||[],linked=kind==='orders'?docs.find(d=>d.id===record.sourceDocumentId||d.sourceOrderId===record.id):record,logistics=kind==='documents'?(orders.find(o=>o.id===record.sourceOrderId||o.sourceDocumentId===record.id)):record;
  if(linked?.id&&kind==='orders')return {kind:'documents',id:linked.id,alternate:logistics?.id};
@@ -64,21 +93,40 @@ function taskRelation(kind,record,data=null){
  return {kind:'orders',id:record.id,alternate:record.sourceDocumentId||''};
 }
 function relatedTask(task,rel){return task.relatedKind===rel.kind&&task.relatedId===rel.id||!!rel.alternate&&task.relatedKind!==rel.kind&&task.relatedId===rel.alternate}
-function taskSeed(kind,record,existing=[],assignee='',now=new Date().toISOString(),data=null){
+function taskSeed(kind,record,existing=[],assignee='',now=new Date().toISOString(),data=null,options={}){
  const label=[record.company,orderRef(record)].filter(Boolean).join(' · '),rel=taskRelation(kind,record,data),linked=rel.kind,rid=rel.id;
- return stages.filter(([k])=>!existing.some(t=>relatedTask(t,rel)&&t.checklistKey===k)).map(([k,tl,en])=>({id:'check-'+rid+'-'+k,title:(label+' · '+tr(tl,en)).slice(0,180),assignee,due:k==='loading'?date(record.loading):'',priority:'normal',notes:'',done:false,createdAt:now,relatedKind:linked,relatedId:rid,checklistKey:k}))
+ const docs=data?.documents||[],orders=data?.orders||[],logistics=kind==='orders'?record:orders.find(o=>o.id===record.sourceOrderId||o.sourceDocumentId===record.id)||{},doc=kind==='documents'?record:docs.find(d=>d.id===record.sourceDocumentId||d.sourceOrderId===record.id)||{},plan=planDates(record,logistics,doc,options);
+ return plan.rows.filter(x=>!existing.some(t=>relatedTask(t,rel)&&t.checklistKey===x.key)).map(x=>({id:'check-'+rid+'-'+x.key,title:(label+' · '+x.title).slice(0,180),assignee,due:x.due,priority:'normal',notes:'Planlanan tarih; ilgili taraflardan teyit alın.',done:false,createdAt:now,relatedKind:linked,relatedId:rid,checklistKey:x.key}));
 }
 function tasksView(seed){
- const choices=[...arr('orders').map(o=>['orders:'+o.id,[o.no,o.company,tr('Lojistik','Logistics')].filter(Boolean).join(' · ')]),...arr('documents').filter(d=>confirmed(d)&&!d.archivedAt&&!d.sourceOrderId).map(o=>['documents:'+o.id,[o.reference,o.company,tr('Evrak','Documents')].filter(Boolean).join(' · ')])];
- const linkedDoc=seed.kind==='documents'?arr('documents').find(x=>x.id===seed.id):null,linkedOrder=linkedDoc?arr('orders').find(x=>x.id===linkedDoc.sourceOrderId||x.sourceDocumentId===linkedDoc.id):null,chosen=linkedOrder?'orders:'+linkedOrder.id:seed.id?seed.kind+':'+seed.id:'',sel=select([empty(),...choices],chosen),list=E('div',undefined,'bk-flow-results'),msg=note('');body.append(field(tr('Sipariş','Order'),sel),list,msg);
+ const choices=[...arr('orders').map(o=>['orders:'+o.id,[o.no,o.company,tr('Lojistik','Logistics')].filter(Boolean).join(' · ')]),...arr('documents').filter(d=>!d.deletedAt&&!d.__example&&!d.archivedAt&&!arr('orders').some(o=>o.id===d.sourceOrderId||o.sourceDocumentId===d.id)).map(o=>['documents:'+o.id,[o.reference,o.company,o.purpose==='proforma'?'Proforma':'Evrak'].filter(Boolean).join(' · ')])];
+ const linkedDoc=seed.kind==='documents'?arr('documents').find(x=>x.id===seed.id):null,linkedOrder=linkedDoc?arr('orders').find(x=>x.id===linkedDoc.sourceOrderId||x.sourceDocumentId===linkedDoc.id):null,chosen=linkedOrder?'orders:'+linkedOrder.id:seed.id?seed.kind+':'+seed.id:'',sel=select([empty(),...choices],chosen),list=E('div',undefined,'bk-flow-results'),msg=note('');
+ const dateControls=E('div',undefined,'bk-timeline-controls'),cutoff=input('','date'),loading=input('','date'),lead=input('2','number'),who=input(session.user.email||'');lead.min='0';lead.max='30';lead.step='1';who.maxLength=200;const shiftOverrides={};let lastId='',previewPlan=null,plannedTasks=[],scope=null;
+ dateControls.append(field('Cut-off (plan)',cutoff),field('Yükleme tarihi (isteğe bağlı)',loading),field('Cut-off öncesi yükleme (gün)',lead),field('Görev sorumlusu (e-posta)',who));
+ body.append(note('Siparişten teslimata kadar görevler. Varsayılan yükleme: cut-off tarihinden 2 takvim günü önce. Üretim, etiket, kalite ve evrak süreleri öneridir; tatil ve iş günü hesaplaması yapılmaz. Kayıtlı görevlerin tarihleri otomatik değiştirilmez.'),field(tr('Sipariş / teklif','Order / quotation'),sel),dateControls,list,msg);
  function picked(){const [kind,id]=sel.value.split(':');return {kind,record:arr(kind).find(x=>x.id===id)}}
- function draw(){list.replaceChildren();const {kind,record}=picked();if(!record){list.append(note(tr('Sipariş seçin.','Choose an order.')));return}
-  const all=arr('dashboard_tasks'),data={documents:arr('documents'),orders:arr('orders')},rel=taskRelation(kind,record,data),old=all.filter(t=>!t.archivedAt&&relatedTask(t,rel)),remaining=taskSeed(kind,record,all,session.user.email||'',new Date().toISOString(),data);
-  list.append(E('h3',old.filter(x=>x.done).length+'/'+old.length+' '+tr('görev tamamlandı','tasks completed')));
-  for(const t of old){const cb=input('','checkbox');cb.checked=!!t.done;const label=field(t.title,cb);label.className='bk-flow-check';cb.addEventListener('change',async()=>{if(!alive()||busy||saveBusy){cb.checked=!cb.checked;return}busy=true;saveBusy=true;try{await saveRecord('dashboard_tasks',{...t,done:cb.checked,completedAt:cb.checked?new Date().toISOString():''},false,revisionMap.get(rk('dashboard_tasks',t.id)));if(alive())draw()}catch(e){cb.checked=!cb.checked;msg.textContent=s(e.message)}finally{busy=false;saveBusy=false}});list.append(label)}
-  if(remaining.length)list.append(B(remaining.length+' '+tr('kontrol görevini oluştur','create checklist tasks'),async()=>{if(!alive()||busy||saveBusy)return;const token=seq;busy=true;saveBusy=true;try{const rows=await api('panel_records?select=kind,record_id,payload,revision',{method:'POST',headers:{Prefer:'return=representation'},body:remaining.map(x=>({kind:'dashboard_tasks',record_id:x.id,payload:x}))});if(!alive(token))return;if(rows?.length!==remaining.length)throw Error('Görevler teyit edilemedi.');for(const r of rows){revisionMap.set(rk('dashboard_tasks',r.record_id),r.revision);state.dashboard_tasks=state.dashboard_tasks.filter(t=>t.id!==r.record_id).concat(r.payload)}draw();if(page==='home'&&!drawer)render();msg.textContent=tr('Görevler ana ekrandaki Görevler kartına da eklendi.','Tasks also appear on the dashboard Tasks card.')}catch(e){if(alive(token))msg.textContent=s(e.message)+' · '+tr('Gerekirse paneli yenileyin.','Refresh the panel if needed.')}finally{busy=false;saveBusy=false}},true));
-  list.append(note(tr('Kontrol adımları manuel tamamlanır. Aynı sipariş için aynı adım ikinci kez oluşturulmaz.','Mark each step manually. The same step is not generated twice.')))
- }sel.onchange=draw;draw()
+ function draw(){list.replaceChildren();const {kind,record}=picked();scope=null;plannedTasks=[];if(!record){list.append(note(tr('Sipariş seçin.','Choose an order.')));return}
+  const all=arr('dashboard_tasks'),data={documents:arr('documents'),orders:arr('orders')},rel=taskRelation(kind,record,data),old=all.filter(t=>!t.archivedAt&&relatedTask(t,rel)),logistics=kind==='orders'?record:data.orders.find(o=>o.id===record.sourceOrderId||o.sourceDocumentId===record.id)||{},doc=kind==='documents'?record:data.documents.find(d=>d.id===record.sourceDocumentId||d.sourceOrderId===record.id)||{};
+  if(lastId!==record.id){lastId=record.id;cutoff.value=date(logistics.cutoff)||date(record.cutoff);loading.value=date(logistics.loading)||date(record.loading);lead.value='2';for(const k of Object.keys(shiftOverrides))delete shiftOverrides[k]}
+  const opts={cutoff:cutoff.value,loading:loading.value,loadingLead:lead.value,shifts:shiftOverrides};previewPlan=planDates(record,logistics,doc,opts);
+  if(previewPlan.warning)list.append(E('p',previewPlan.warning,'bk-timeline-warning'));else if(!previewPlan.anchors.loading)list.append(note('Cut-off veya yükleme tarihi girilene kadar ilgili görevler tarihsiz kalır.'));
+  const milestones=E('div',undefined,'bk-timeline-milestones');for(const [k,t] of [['order','Teklif / sipariş'],['loading','Yükleme'],['cutoff','Cut-off'],['etd','ETD'],['eta','ETA']]){const b=E('div');b.append(E('small',t),E('b',previewPlan.anchors[k]||'Teyit bekliyor'));milestones.append(b)}list.append(milestones,E('h3',old.filter(x=>x.done).length+'/'+old.length+' kayıtlı görev tamamlandı'));
+  const upcoming=previewPlan.rows.map((x,i)=>({...x,index:i,existing:old.find(t=>t.checklistKey===x.key)})).sort((a,b)=>(a.existing?.due||a.due||'9999').localeCompare(b.existing?.due||b.due||'9999')||a.index-b.index);
+  for(const x of upcoming){const t=x.existing,row=E('div',undefined,'bk-timeline-row'),textBox=E('div'),title=E('b',x.title),dateLabel=t?.due||x.due||'Tarih bekleniyor';textBox.append(title,E('small',dateLabel+(t?' · '+(t.assignee||'Atanmamış'):' · Önerilen tarih')));row.append(textBox);
+    if(t){const cb=input('','checkbox');cb.checked=!!t.done;cb.setAttribute('aria-label',x.title+' tamamlandı');cb.onchange=async()=>{if(!alive()||busy||saveBusy){cb.checked=!cb.checked;return}busy=true;saveBusy=true;try{await saveRecord('dashboard_tasks',{...t,done:cb.checked,completedAt:cb.checked?new Date().toISOString():''},false,revisionMap.get(rk('dashboard_tasks',t.id)));if(alive())draw()}catch(e){cb.checked=!cb.checked;msg.textContent=s(e.message)}finally{busy=false;saveBusy=false}};row.append(E('span',t.done?'Tamamlandı':t.due&&t.due<localDate()?'Gecikti':'Açık','bk-ops-note'),cb)}
+    else{const offset=input(String(x.offset),'number');offset.min='-90';offset.max='90';offset.step='1';offset.setAttribute('aria-label',x.title+' gün farkı');offset.title='Bağlı tarihe göre gün farkı';offset.onchange=()=>{const n=Number(offset.value);if(Number.isInteger(n)&&n>=-90&&n<=90)shiftOverrides[x.key]=n;draw()};row.append(field('Gün farkı · '+({loading:'Yükleme',cutoff:'Cut-off',etd:'ETD',eta:'ETA',order:'Sipariş',payment:'Ödeme'})[x.anchor],offset))}
+    list.append(row);
+  }
+  // Preserve older/custom checklist tasks, including completed historical entries.
+  for(const t of old.filter(t=>!stages.some(x=>x[0]===t.checklistKey))){const row=E('div',undefined,'bk-timeline-row');row.append(E('span',t.title),E('span',(t.due||'Tarih yok')+' · '+(t.done?'Tamamlandı':'Açık')));list.append(row)}
+  plannedTasks=taskSeed(kind,record,all,who.value.trim(),new Date().toISOString(),data,opts);scope={kind,record,old,plan:previewPlan};
+  if(plannedTasks.length)list.append(B(plannedTasks.length+' planlanan görevi oluştur',savePlan,true));
+  const blanks=old.filter(t=>!t.done&&!t.due&&previewPlan.rows.some(x=>x.key===t.checklistKey&&x.due));
+  if(blanks.length)list.append(B('Mevcut tarihsiz görevlere önerilen tarihleri ekle ('+blanks.length+')',async()=>{if(!alive()||busy||saveBusy||previewPlan.warning)return;if(!confirm('Sadece açık ve tarihi boş olan '+blanks.length+' görev güncellensin mi?'))return;busy=true;saveBusy=true;let done=0;try{for(const t of blanks){const x=previewPlan.rows.find(x=>x.key===t.checklistKey);await saveRecord('dashboard_tasks',{...t,due:x.due},false,revisionMap.get(rk('dashboard_tasks',t.id)));done++}}catch(e){msg.textContent=s(e.message)}finally{busy=false;saveBusy=false;if(alive()){draw();msg.textContent=done+'/'+blanks.length+' görev güncellendi.'}}}));
+  list.append(note('Oluşturulan görevler Genel Bakış → Görevler ve takvimde görünür. Teyit edilmemiş tarihler görev önerisidir; lojistik tarihleri kendiliğinden değişmez.'));
+ }
+ async function savePlan(){if(!alive()||busy||saveBusy||!scope||previewPlan.warning)return;if(!plannedTasks.length)return;if(!confirm(plannedTasks.length+' görev, gösterilen tarihler ve sorumlu ile oluşturulsun mu?'))return;const jobs=plannedTasks.map(x=>({...x,assignee:who.value.trim()})),token=seq;busy=true;saveBusy=true;try{const rows=await api('panel_records?select=kind,record_id,payload,revision',{method:'POST',headers:{Prefer:'return=representation'},body:jobs.map(x=>({kind:'dashboard_tasks',record_id:x.id,payload:x}))});if(!alive(token))return;if(rows?.length!==jobs.length)throw Error('Görevler teyit edilemedi.');for(const r of rows){revisionMap.set(rk('dashboard_tasks',r.record_id),r.revision);state.dashboard_tasks=state.dashboard_tasks.filter(t=>t.id!==r.record_id).concat(r.payload)}draw();if(page==='home'&&!drawer)render();msg.textContent='Görevler ve tarihleri kaydedildi.'}catch(e){if(alive(token))msg.textContent=s(e.message)+' · Gerekirse paneli yenileyin.'}finally{busy=false;saveBusy=false}}
+ sel.onchange=draw;for(const el of [cutoff,loading,lead,who])el.onchange=draw;draw();
 }
 function productKey(x){return s(x.productId)?'id:'+s(x.productId):'name:'+key(x.name)}
 function historyRows(docs,products=[]){
@@ -137,5 +185,5 @@ function transferDoc(orderId){
  const user=uid();const action=()=>{if(allowed()&&uid()===user)window.BK.openShipmentDocument(d,o)};if(drawer)void requestDrawerClose().then(ok=>{if(ok)action()});else action()
 }
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-flow]');if(!b)return;e.preventDefault();e.stopPropagation();if(!allowed())return;const action=b.dataset.flow,kind=b.dataset.kind||'',id=b.dataset.id||'';if(action==='document'){transferDoc(id);return}show(action,{kind,id})},true);
-window.BKFlow={show,close:()=>close(true),quoteSeed,taskSeed,historyRows,priceChanges,compareDocs,transferDoc};
+window.BKFlow={show,close:()=>close(true),quoteSeed,taskSeed,planDates,historyRows,priceChanges,compareDocs,transferDoc};
 })();
