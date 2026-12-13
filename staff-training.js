@@ -143,7 +143,7 @@ function renderTraining(host,ctx){
  const loadStep=()=>{const l=course[index],d=p.drafts[l.key]||{};taskDone=d.taskDone===true;choice=Number.isInteger(d.choice)?d.choice:null;answered=d.answered===true&&choice===l.correct;feedback=answered?'Doğru. '+l.why:''};
  const persistStep=()=>{const l=course[index];p.cursor=l.key;if(p.completed[l.key]!==true)p.drafts[l.key]={taskDone,choice,answered};return write(p)};
  loadStep();
- function move(n){if(n<0||n>=course.length||n>nextIndex(course,p)||!valid())return;if(!persistStep())return;index=n;loadStep();expandedModules.add(course[n].module.id);p.cursor=course[n].key;p.practice='';write(p);draw();host.scrollTop=0;host.querySelector?.('.bk-academy-lesson-title')?.focus({preventScroll:true})}
+ function move(n){if(n<0||n>=course.length||n>nextIndex(course,p)||!valid())return;if(!persistStep())return;index=n;loadStep();expandedModules.add(course[n].module.id);p.cursor=course[n].key;p.practice='';write(p);sync();draw();host.scrollTop=0;host.querySelector?.('.bk-academy-lesson-title')?.focus({preventScroll:true})}
  function draw(){
   if(!valid())return;host.replaceChildren();const count=progress(course,p),limit=nextIndex(course,p),l=course[index],done=p.completed[l.key]===true;
   const wrap=el('div','bk-academy'),intro=el('div','bk-academy-intro'),top=el('div','bk-academy-intro-top'),copy=el('div');
@@ -169,7 +169,7 @@ function renderTraining(host,ctx){
   const verify=btn('Cevabı kontrol et',safe(()=>{if(choice===null||done||answered)return;if(choice===l.correct){answered=true;feedback='Doğru. '+l.why}else{feedback='Henüz doğru değil. Öğren ve uygula bölümlerini tekrar inceleyip yeniden dene.';choice=null}persistStep();for(const radio of options.querySelectorAll?.('input')||[]){radio.checked=choice!==null&&Number(radio.value)===choice;radio.disabled=answered}refreshFooter()}),true);verify.disabled=done||answered||choice===null;step3.append(verify);main.append(step3);
   const foot=el('div','bk-academy-footer'),prev=btn('Önceki ders',safe(()=>move(index-1))),advance=btn(done?(index===course.length-1?'Eğitim özetini indir':'Sonraki ders'):'Dersi tamamla ve ilerle',safe(()=>{
    if(done&&index===course.length-1){report(course,p);return}
-   if(!done){if(!taskDone||!answered)return;p.completed[l.key]=true;p.practice='';if(!write(p)){delete p.completed[l.key];return}}
+   if(!done){if(!taskDone||!answered)return;p.completed[l.key]=true;p.practice='';if(!write(p)){delete p.completed[l.key];return}sync()}
    if(index<course.length-1)move(index+1);else{p.cursor=l.key;write(p);draw();host.scrollTop=0;toast('Eğitim tamamlandı. Kişisel eğitim özetini indirebilirsin.')}
   }),true);prev.disabled=index===0;foot.append(prev,advance);
   function refreshFooter(){verify.disabled=done||answered||choice===null;advance.disabled=!done&&!(taskDone&&answered);msg.textContent=done?'Tamamlandı. '+l.why:feedback;msg.className='bk-academy-feedback'+(done||answered?' good':feedback?' retry':'')}
