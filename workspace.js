@@ -2088,6 +2088,7 @@ function costSaleCalculation(v){
  return {totalCost,unitCost,sale,kg,revenue,profit,margin,markup};
 }
 function openCalculator(sale=false){
+ if(window.BKFeatureCenter?.available(sale?'saleCalc':'calculator',true)===false)return;
  const tr=(a,b)=>ui(a,b),owner=session?.user?.id;if(!owner)return;
  const current=()=>session?.user?.id===owner,doc=page==='documents'&&canWrite()&&docDraft&&(!docDraft.archivedAt||archiveEditMode&&mayTrashDocs())?docDraft:null;
  const old=document.getElementById('bkCalcDialog');if(old){if(old.open)old.close();old.remove()}
@@ -2132,7 +2133,7 @@ function openCalculator(sale=false){
   q('bkCalcHint').textContent=(v||!q('bkCalcCost').value?'':tr('Maliyet, miktar ve hesaplama değerlerini kontrol edin. ','Check cost, quantity and calculation values. '))+info+(doc&&q('bkCalcCurrency').value!==doc.currency?' '+tr('Evraka aktarmak için evrak para birimini seçin.','Select the document currency to apply a price.'):'');
   const apply=el.querySelector('[data-calc="apply"]');if(apply)apply.disabled=!v||!canApply();
  }
- function switchTab(tab){for(const p of el.querySelectorAll('[data-calc-panel]'))p.hidden=p.dataset.calcPanel!==tab;for(const x of el.querySelectorAll('[data-calc-tab]'))x.setAttribute('aria-pressed',String(x.dataset.calcTab===tab));el.classList.toggle('bk-calc-sale-open',tab==='sale');if(tab==='sale')draw();(tab==='sale'?q('bkCalcCost'):input).focus()}
+ function switchTab(tab){if(tab==='sale'&&window.BKFeatureCenter?.available('saleCalc',true)===false)return;for(const p of el.querySelectorAll('[data-calc-panel]'))p.hidden=p.dataset.calcPanel!==tab;for(const x of el.querySelectorAll('[data-calc-tab]'))x.setAttribute('aria-pressed',String(x.dataset.calcTab===tab));el.classList.toggle('bk-calc-sale-open',tab==='sale');if(tab==='sale')draw();(tab==='sale'?q('bkCalcCost'):input).focus()}
  function compute(){try{const v=calculateExpression(input.value);out.textContent=String(v);input.value=String(v);return v}catch{out.textContent=tr('Geçersiz işlem','Invalid calculation');return null}}
  el.addEventListener('cancel',e=>{e.preventDefault();close()});
  el.addEventListener('input',e=>{if(e.target.closest('[data-calc-panel="sale"]'))draw()});
@@ -2142,7 +2143,7 @@ function openCalculator(sale=false){
   const tab=e.target.closest('[data-calc-tab]')?.dataset.calcTab;if(tab){switchTab(tab);return}
   const a=e.target.closest('[data-calc]')?.dataset.calc;if(!a)return;
   if(a==='close'){close();return}
-  if(a==='to-cost'){const v=compute();if(v!==null&&v>=0){q('bkCalcCost').value=String(v);switchTab('sale')}return}
+  if(a==='to-cost'){if(window.BKFeatureCenter?.available('saleCalc',true)===false)return;const v=compute();if(v!==null&&v>=0){q('bkCalcCost').value=String(v);switchTab('sale')}return}
   if(a==='reset-sale'){q('bkCalcCurrency').value=cur;q('bkCalcUnit').value='mt';q('bkCalcCost').value='';q('bkCalcQty').value='1';q('bkCalcFreight').value='';q('bkCalcExtra').value='';q('bkCalcMode').value='markup';q('bkCalcTarget').value='25';if(q('bkCalcItem'))q('bkCalcItem').value='';draw();return}
   if(a==='apply'){const v=value(),i=Number(q('bkCalcItem')?.value),x=doc?.items[i];if(!canApply()||!x||!v)return;const price=round(v.kg,6);if(!Number.isFinite(price))return;x.price=price;x.priceScope=null;x.priceReference=null;doc.signatureApproved=false;docDirty=!doc.__example;close();render();toast(tr('Satış fiyatı aktarıldı.','Selling price applied.'));return}
   if(a==='AC'){input.value='';out.textContent='0'}else if(a==='⌫')input.value=input.value.slice(0,-1);else if(a==='=')compute();else input.value+=a;input.focus()
