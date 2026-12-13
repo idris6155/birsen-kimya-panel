@@ -36,8 +36,8 @@
     }
     for(const o of arr('labels'))if(Number(o.pending)>0)add(o.expectedDate,'label','labels',o,format(Number(o.pending))+' '+tr('paket','packs'));
     if(writable()){
-      for(const o of arr('customers'))if(o.status!=='Pasif')add(o.nextContact,'follow','customers',o);
-      for(const o of arr('opportunities'))if(!['Kazanıldı','Kaybedildi'].includes(o.stage))add(o.nextContact,'follow','opportunities',o);
+      for(const o of arr('customers'))if(window.BK?.crmFeatureEnabled('followups')!==false&&o.status!=='Pasif')add(o.nextContact,'follow','customers',o);
+      for(const o of arr('opportunities'))if(window.BK?.crmFeatureEnabled('followups')!==false&&window.BK?.crmFeatureEnabled('opportunities')!==false&&!['Kazanıldı','Kaybedildi'].includes(o.stage))add(o.nextContact,'follow','opportunities',o);
       for(const {d,c} of financialRows())if(!d.archivedAt&&c.outstanding!==null&&c.outstanding>0.005&&str(d.currency))add(d.paymentDue,'payment','documents',d,money(c.outstanding,d.currency));
       for(const t of taskList())if(!t.done)add(t.due,'task','dashboard_tasks',t,taskAssignee(t));
     }
