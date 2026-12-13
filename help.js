@@ -38,14 +38,12 @@ labels:guide('Etiket Stok','Her renk için muhasebe ve laboratuvar sayımların�
  step('Teslim alınan etiketi işle','Teslim alınan paket ve teslim tarihini kaydet. İlgili katın tam paket sayımını artır, bekleyen paketi azalt; bu iki işlem otomatik yapılmaz.','.bk-label-table','5 paket bekliyor, 2 geldi → ilgili kata +2 paket, bekleyen 3'),
  step('Uyarı ve ihtiyaç kontrolü yap','Kullanılabilir stok minimumun altına düştüğünde uyarıya bak. Alınacak paket alanı bekleyen siparişi de hesaba katar. Kaydet.','#bkContextActions')
 ],['Birimleri karıştırma: açık adet ve ayrılan miktar adet; tam/bekleyen paket paket cinsidir.','İki kat da sayılmadan toplam kesinleşmez.','Teslimi iki kez fiziksel stoka ekleme.'],'Sonuç: gerçek stok, boştaki adet ve ilave sipariş ihtiyacı.'),
-crm:guide('CRM & Satış','Müşteri kartı, satış fırsatı, görüşme geçmişi ve takip tarihlerini birbirinden ayırarak yönet.',[
- step('Müşteri kartı aç','Müşteriler sekmesinde Yeni müşteri ile resmî firma adı, ülke, adres ve iletişimi gir. Mevcut firmayı aramadan ikinci kart açma.','[data-bk="new-customer"]','Yeni aday → aktif müşteri veya takipte','customers'),
- step('Satış fırsatını oluştur','Müşteri satırındaki Fırsat veya Yeni fırsat düğmesini kullan. Ürün/teklif konusu, aşama, tahmini tutar, kazanma olasılığı ve takip tarihi gir.','[data-bk="new-opportunity"]','Örnek: Premix teklifi · 20.000 USD · %40','opportunities'),
- step('Her görüşmeyi kaydet','Görüşme ekle ile tarih, kanal, konu, kısa not ve bir sonraki iletişim tarihini gir. Bir müşteri için birden fazla görüşme olabilir.','[data-bk="new-activity"]','Örnek: E-posta · Numune gönderildi · 18 Aralık tekrar görüş','activities'),
- step('Takip listesini kontrol et','Bugün ve geciken müşteri, açık satış fırsatı ve son görüşme kayıtları listelenir. Görüşme sonrası yeni takip tarihini güncelle; kapanan fırsatın aşamasını değiştir.','.tabs','Takip listesi boşsa bugün/gecikmiş takip bulunmayabilir.','followups'),
- step('Sipariş / evrak aç','Müşteri satırındaki Sipariş / evrak veya fırsattaki Evrak hazırla ile bilgileri yeni belge dosyasına aktar. Müşteri kartı tek başına satış veya sipariş oluşturmaz.','[data-bk="new-doc-customer"]','','customers'),
- step('CRM kayıtlarını dışa aktar','Gerekirse CRM Excel çıktısını kullan. Güncel kayıtları düzenlemek için satıra tıkla ve Kaydet.','[data-bk="crm-export"]')
-],['Müşteri bilgileri bir kez tanımlanır; fırsat ve görüşmeler ayrı kayıtlardır.','Tahmini tutar gerçekleşmiş satış değildir.','Takip tarihi girilmezse takip listesine düşmez.'],'Sonuç: düzenli müşteri geçmişi, açık fırsatlar ve siparişe dönüşen kayıtlar.'),
+crm:guide('CRM & Satış','Müşteri ve satış takip merkezini kullan.',[
+ step('Müşteri kartı aç','Yeni müşteri ile firma, ülke ve iletişim bilgilerini kaydet. Müşteri kartında mevcut sipariş ve proformaları incele.','[data-bk="new-customer"]','','customers'),
+ step('Listeyi filtrele','Arama ve açık ülke/bölge/durum filtrelerini kullan.','.bk-crm-filters','','customers'),
+ step('Özellikleri yönet','Satış fırsatları, görüşmeler ve diğer isteğe bağlı CRM özellikleri Ayarlar > Özellik yönetimi bölümünden açılır veya kapatılır. Kapalı kayıtlar silinmez.','.bk-crm-navrow'),
+ step('Excel çıktısı al','Aktif CRM özelliklerinin verilerini Excel olarak indir.','[data-bk="crm-export"]')
+],['Müşteri bilgileri bir kez kaydedilir.','Teklif ve sipariş geçmişi kayıtlı evraklardan gelir.'],'Sonuç: sade, özelleştirilebilir müşteri takibi.'),
 products:guide('Ürün Kataloğu','Ürün kartını doğrula, ülkeye özel ambalajı tanımla ve güncel fiyatlarla geçmiş referansları ayrı tut.',[
  step('Ürünü bul veya ekle','Arama ile mevcut ürünleri kontrol et. Yeni ürün ile ad, kategori, HS kodu ve varsa ürün kodunu gir. Aynı ürünün farklı reçetelerini karıştırma.','#productSearch'),
  step('Ambalaj ağırlığı ve birimi gir','Ürün kartında ambalaj kg, genel çuval ve etiket adını gir. Bunlar ülkeye özel kural yoksa kullanılabilir; gerçek sevkiyatla kontrol et.','[data-bk="new-product"]','Örnek: 25 kg çuval'),
