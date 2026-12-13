@@ -1726,7 +1726,7 @@ document.addEventListener('keydown',e=>{if(guideStep>=0&&e.key==='Escape'){e.pre
 window.addEventListener?.('resize',guideGeometry);
 function maybeGuide(){if(!session||page!=='home'||guideStep>=0)return;let seen=false;try{seen=localStorage.getItem('bk-guide-v32-'+session.user.id)==='1'}catch{}if(!seen)startGuide()}
 function helpPage(){
- return heading('Nasıl Kullanılır?','Yeni başlayanlar için adım adım dış ticaret çalışma akışı.',action('guide-start','Ekran üzerinde tanıtımı başlat','primary'))+`<div class="bk-help-grid">${makeGuideSteps().slice(1).map((x,i)=>`<div class="card bk-form"><div class="bk-help-number">${i+1}</div><h2>${esc(x.title.replace(/^\d+\.\s*/,''))}</h2><p>${esc(x.body)}</p><button class="btn" data-page="${esc(x.p)}">Bölümü aç</button></div>`).join('')}</div>`;
+ return heading('Nasıl Kullanılır?','Yeni başlayanlar için adım adım dış ticaret çalışma akışı.','<button class="btn primary" type="button" data-ops-open="training">'+esc(ui('Personel Eğitim Merkezi','Staff Training Center'))+'</button>'+action('guide-start','Ekran üzerinde tanıtımı başlat'))+`<div class="bk-help-grid">${makeGuideSteps().slice(1).map((x,i)=>`<div class="card bk-form"><div class="bk-help-number">${i+1}</div><h2>${esc(x.title.replace(/^\d+\.\s*/,''))}</h2><p>${esc(x.body)}</p><button class="btn" data-page="${esc(x.p)}">Bölümü aç</button></div>`).join('')}</div>`;
 }
 
 
