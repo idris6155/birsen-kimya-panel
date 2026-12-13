@@ -1,0 +1,67 @@
+/* Final responsive constraints: loaded after legacy inline styles. */
+#drawerRoot .bk-record-page :is(.drawer,.drawer-head,.drawer-body,.drawer-foot,.form-section,.form-grid,.field),#content :is(.form-grid,.bk-form-grid,.bk-form,.field,.bk-v35-company-grid,.bk-geography,.bk-doc-block){box-sizing:border-box;min-width:0;min-inline-size:0}
+#drawerRoot .bk-record-page .form-grid>.field,#content :is(.form-grid,.bk-form-grid,.bk-v35-company-grid)>.field{min-width:0!important;min-inline-size:0!important;max-width:100%;max-inline-size:100%}
+#drawerRoot .bk-record-page .field :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]),select,textarea),#content :is(.form-grid,.bk-form-grid,.bk-form,.bk-v35-company-grid,.bk-geography,.bk-doc-block) .field :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]),select,textarea){box-sizing:border-box!important;min-width:0!important;min-inline-size:0!important;max-width:100%!important;max-inline-size:100%!important}
+#drawerRoot .bk-record-page .field>label,#content .field>label{white-space:normal;overflow-wrap:anywhere;min-width:0}
+#drawerRoot .bk-record-page .field>label :is(button,.bkh-field-help),#content .field>label :is(button,.bkh-field-help){flex-shrink:0}
+#drawerRoot .bk-record-page .field input[type=date],#content .field input[type=date],.bk-suite-dialog input[type=date],.bk-ops-dialog input[type=date]{box-sizing:border-box!important;display:block;min-width:0!important;min-inline-size:0!important;width:100%!important;inline-size:100%!important;max-width:100%!important;max-inline-size:100%!important;text-align:left}
+:is(#drawerRoot,#content,dialog) input[type=date]::-webkit-date-and-time-value{min-width:0;margin:0;text-align:left;min-height:1.2em}
+:is(#drawerRoot,#content,dialog) input[type=date]::-webkit-datetime-edit{min-width:0;padding:0}
+.bk-training-return-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;flex:0 0 auto;flex-wrap:wrap;padding:8px 10px;margin:0 0 8px;background:var(--paper);border:1px solid var(--line);border-radius:8px}
+.bk-training-return-bar>div:first-child{flex:1;min-width:140px;overflow-wrap:anywhere;display:grid;gap:2px}
+.bk-training-return-bar strong{font-size:12px}
+.bk-training-return-bar small{font-size:11px;color:var(--muted)}
+.bk-training-return-bar .bk-training-return-actions{display:flex;flex-wrap:wrap;gap:5px}
+.bk-training-return-bar .btn{min-height:32px;height:auto;white-space:normal}
+@media(max-width:780px){
+ #drawerRoot .bk-record-page{position:fixed!important;inset:0!important;width:100%!important;max-width:100%!important;height:100vh!important;height:100dvh!important;max-height:100dvh!important;padding:0!important;overflow:hidden!important;align-items:stretch!important}
+ #drawerRoot .bk-record-page>.drawer{display:flex!important;flex-direction:column!important;position:relative!important;width:100%!important;max-width:100%!important;min-width:0!important;height:100%!important;max-height:100%!important;border-radius:0!important;margin:0!important;overflow:hidden!important}
+ #drawerRoot .bk-record-page .drawer-head{position:relative!important;inset:auto!important;flex:0 0 auto!important;display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px!important;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px!important;min-height:0!important;overflow:visible!important;z-index:5}
+ #drawerRoot .bk-record-page .bk-record-head-start{min-width:0;flex:1 1 150px;display:flex;align-items:center;gap:7px!important}
+ #drawerRoot .bk-record-page .bk-record-head-start>div{min-width:0}
+ #drawerRoot .bk-record-page .bk-record-head-start h2{font-size:16px;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
+ #drawerRoot .bk-record-page .drawer-head>.bk-inline{display:flex;align-items:center;justify-content:flex-end;flex:0 1 auto;min-width:0;gap:5px;flex-wrap:wrap}
+ #drawerRoot .bk-record-page .drawer-head :is(.btn,.bk-record-back){min-height:38px!important;height:auto!important;max-height:none!important;white-space:normal;font-size:12px;padding:6px 9px!important}
+ #drawerRoot .bk-record-page .bk-flow-drawer-tools{position:relative!important;inset:auto!important;flex:0 0 auto!important;display:flex;flex-wrap:wrap;gap:5px!important;min-width:0!important;padding:6px 12px!important;overflow:visible!important;z-index:2}
+ #drawerRoot .bk-record-page .bk-flow-drawer-tools>.btn{flex:0 1 auto;max-width:100%;min-height:36px!important;height:auto!important;max-height:none!important;white-space:normal}
+ html #drawerRoot .bk-record-page .drawer-body,html[data-bk-record-density] #drawerRoot .bk-record-page .drawer-body{position:relative!important;inset:auto!important;flex:1 1 0%!important;min-height:0!important;min-width:0!important;width:100%!important;max-width:100%!important;overflow-y:auto!important;overflow-x:auto!important;overscroll-behavior-y:contain;scroll-padding-top:12px;scroll-padding-bottom:16px;padding:10px 12px 16px!important;-webkit-overflow-scrolling:touch}
+ html #drawerRoot .bk-record-page .drawer-body>.form-section,html[data-bk-record-density] #drawerRoot .bk-record-page .drawer-body>.form-section{max-width:100%!important;width:100%;padding:9px 0!important;margin:0!important}
+ html #drawerRoot .bk-record-page .form-grid,html[data-bk-record-density] #drawerRoot .bk-record-page .form-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-rows:auto!important;gap:10px 12px!important;align-items:start!important;min-width:0;width:100%}
+ #drawerRoot .bk-record-page .form-grid>.field{width:100%!important;min-width:0!important;max-width:100%!important;min-height:0!important;height:auto!important;max-height:none!important;gap:4px!important;overflow:visible}
+ #drawerRoot .bk-record-page .form-grid>.field.wide,#drawerRoot .bk-record-page .form-grid>.field:has(textarea){grid-column:1/-1}
+ #drawerRoot .bk-record-page .field>label{font-size:12px!important;line-height:1.4;min-height:0}
+ #drawerRoot .bk-record-page .field small{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+ html #drawerRoot .bk-record-page .field :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]),select),html[data-bk-record-density] #drawerRoot .bk-record-page .field :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]),select){box-sizing:border-box!important;display:block;flex:0 1 auto!important;width:100%!important;inline-size:100%!important;min-width:0!important;max-width:100%!important;height:44px!important;min-height:44px!important;max-height:44px!important;block-size:44px!important;min-block-size:44px!important;max-block-size:44px!important;padding:7px 10px!important;font-size:16px!important;line-height:1.3!important;margin:0!important}
+ #drawerRoot .bk-record-page .field select{padding-right:28px!important;text-overflow:ellipsis}
+ #drawerRoot .bk-record-page .field>textarea{box-sizing:border-box!important;width:100%!important;min-height:74px!important;height:auto!important;font-size:16px!important}
+ #drawerRoot .bk-record-page .field>div:has(>input){min-width:0!important;max-width:100%!important;width:100%;box-sizing:border-box!important}
+ #drawerRoot .bk-record-page .field>div:has(>input)>input{flex:1 1 0%!important;width:0!important;inline-size:0!important;min-width:0!important}
+ #drawerRoot .bk-record-page .field>div:has(>input)>:not(input){flex:0 0 auto}
+ #drawerRoot .bk-record-page .drawer-foot{position:relative!important;inset:auto!important;display:flex!important;align-items:center;justify-content:flex-end;flex:0 0 auto!important;gap:6px!important;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px))!important;min-width:0!important;flex-wrap:wrap}
+ #drawerRoot .bk-record-page .drawer-foot>.grow{display:none!important}
+ #drawerRoot .bk-record-page .drawer-foot>.btn{flex:1 1 84px!important;min-width:0!important;min-height:44px!important;height:auto!important;max-height:none!important;font-size:13px!important;white-space:normal!important;justify-content:center}
+ #drawerRoot .bk-record-page .drawer-foot>.primary{flex-grow:1.3!important}
+ #drawerRoot .drawer-head #bkBirBot.bk-bot-drawer{position:static!important;inset:auto!important;flex:0 0 auto;width:38px!important;max-width:38px!important;min-width:38px;align-self:center;z-index:6}
+ #drawerRoot .drawer-head #bkBirBot.bk-bot-drawer .bk-bot-launch{width:38px!important;height:38px!important;min-height:38px!important}
+ #drawerRoot .drawer-head #bkBirBot.bk-bot-drawer .bk-bot-art{width:36px!important;height:36px!important}
+ #drawerRoot .drawer-head #bkBirBot.bk-bot-drawer .bk-bot-panel{position:absolute!important;right:10px!important;top:100%!important;bottom:auto!important;width:min(365px,calc(100vw - 20px))!important;max-height:60dvh!important;z-index:12}
+ #drawerRoot .drawer-head #bkBirBot .bk-bot-greeting{display:none!important}
+ #drawerRoot .drawer:has(.drawer-head #bkBirBot) .drawer-body{scroll-padding-bottom:16px!important}
+ #content :is(.form-grid,.bk-form-grid,.bk-v35-company-grid,.bk-geography)>.field{min-width:0!important;max-width:100%!important}
+ #content :is(.form-grid,.bk-form-grid,.bk-v35-company-grid,.bk-geography) .field :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea){font-size:16px;max-width:100%!important}
+ #content[data-current-page=crm] .bk-crm-navrow :is(.tabs,.bk-crm-actions) .btn{height:auto!important;min-height:36px!important;max-height:none!important;white-space:normal!important}
+ #content[data-current-page=crm] .bk-crm-header .toolbar.bk-crm-filters{gap:6px!important}
+ .bk-training-return-bar .btn{min-height:40px}
+ .bk-training-return-bar>div:first-child{flex-basis:100%}
+ .bk-training-return-bar .bk-training-return-actions{width:100%}
+ .bk-training-return-actions .btn:not(.bk-training-dismiss){flex:1 1 108px}
+}
+@media(max-width:520px){
+ html #drawerRoot .bk-record-page .form-grid,html[data-bk-record-density] #drawerRoot .bk-record-page .form-grid{grid-template-columns:minmax(0,1fr)!important;gap:9px!important}
+ #drawerRoot .bk-record-page .form-grid>.field{grid-column:1/-1!important}
+}
+@media(max-width:360px){
+ #drawerRoot .bk-record-page .drawer-head>.bk-inline{flex:1 1 100%;justify-content:flex-start}
+ #drawerRoot .bk-record-page .drawer-foot>.btn{flex-basis:75px!important}
+}
+@media print{.bk-training-return-bar{display:none!important}}
