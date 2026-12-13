@@ -39,7 +39,7 @@ labels:guide('Etiket Stok','Her renk için muhasebe ve laboratuvar sayımların�
  step('Uyarı ve ihtiyaç kontrolü yap','Kullanılabilir stok minimumun altına düştüğünde uyarıya bak. Alınacak paket alanı bekleyen siparişi de hesaba katar. Kaydet.','#bkContextActions')
 ],['Birimleri karıştırma: açık adet ve ayrılan miktar adet; tam/bekleyen paket paket cinsidir.','İki kat da sayılmadan toplam kesinleşmez.','Teslimi iki kez fiziksel stoka ekleme.'],'Sonuç: gerçek stok, boştaki adet ve ilave sipariş ihtiyacı.'),
 crm:guide('CRM & Satış','Müşteri ve satış takip merkezini kullan.',[
- step('Müşteri kartı aç','Yeni müşteri ile firma, ülke ve iletişim bilgilerini kaydet. Müşteri kartında mevcut sipariş ve proformaları incele.','[data-bk="new-customer"]','','customers'),
+ step('Müşteri bilgilerini kaydet','Yeni müşteri ile firma, ülke ve iletişim bilgilerini kaydet. Müşteri bilgileri ekranında mevcut sipariş ve proformaları incele.','[data-bk="new-customer"]','','customers'),
  step('Listeyi filtrele','Arama ve açık ülke/bölge/durum filtrelerini kullan.','.bk-crm-filters','','customers'),
  step('Özellikleri yönet','Satış fırsatları, görüşmeler ve diğer isteğe bağlı CRM özellikleri Ayarlar > Özellik yönetimi bölümünden açılır veya kapatılır. Kapalı kayıtlar silinmez.','.bk-crm-navrow'),
  step('Excel çıktısı al','Aktif CRM özelliklerinin verilerini Excel olarak indir.','[data-bk="crm-export"]')
@@ -155,7 +155,7 @@ customers:guide('Müşteri · kayıt formu','Bir firmanın temel bilgilerini gel
  step('Resmî firma bilgileri','Firma adı, ülke, varsa kısa lojistik kodu, adres ve vergi no.','[name="company"]'),
  step('İletişim','Yetkili, e-posta, telefon ve WhatsApp bilgilerini gir.','[name="person"]'),
  step('Takip ve ticari şartlar','Müşteri durumu, sorumlu, sonraki takip, ödeme ve teslim şartlarını gir. Kaydet.','[name="nextContact"]')
-],['Firma adını ve adresi belgeden teyit et.'],'Sonuç: tekrar kullanılabilir müşteri kartı.'),
+],['Firma adını ve adresi belgeden teyit et.'],'Sonuç: tekrar kullanılabilir müşteri bilgileri.'),
 opportunities:guide('Satış fırsatı · kayıt formu','Henüz gerçekleşmemiş bir satış ihtimalini kaydet.',[
  step('Müşteri ve konu','Müşteriyi seç, teklif/fırsat adını gir.','[name="customerId"]'),
  step('Tahmin ve aşama','Aşama, para birimi, tahmini tutar ve kazanma olasılığını yaz.','[name="probability"]'),
@@ -241,7 +241,7 @@ const fields={
   receivedDate:f('Teslim alınan tarih','Etiketlerin fiilen teslim alındığı gün.')
  },
  customers:{shortName:f('Kısa firma adı / lojistik kodu','Mevcut lojistik kayıtlarında kullanılan kısaltma. Resmî firma adı yerine fatura üzerinde kullanılmaz.'),status:f('Müşteri durumu','Yeni aday: henüz müşteri değil; aktif: güncel müşteri; takipte: temas sürüyor; pasif: aktif takip gerekmiyor.'),lastContact:f('Son görüşme','Müşteriyle en son iletişim kurduğun tarih. Görüşme geçmişi ayrıca kaydedilir.')},
- opportunities:{customerId:f('Müşteri','Fırsatın bağlı olduğu CRM müşteri kartını seç.'),stage:f('Aşama','Teklifin güncel satış durumunu seç. Kazanıldı/kaybedildi aşamaları açık fırsatlardan ayrılır.'),amount:f('Tahmini teklif tutarı','Gerçekleşmesi beklenen satışın tahmini toplam değeri. Fatura tutarı değildir.'),probability:f('Kazanma olasılığı (%)','Fırsatın kazanılmasına ilişkin tahmini yüzde. 0–100 arasında girilir.','40'),expectedDate:f('Tahmini kapanış','Satış kararının beklendiği tarih; takip tarihi ile aynı olmak zorunda değil.')},
+ opportunities:{customerId:f('Müşteri','Fırsatın bağlı olduğu müşteriyi seç.'),stage:f('Aşama','Teklifin güncel satış durumunu seç. Kazanıldı/kaybedildi aşamaları açık fırsatlardan ayrılır.'),amount:f('Tahmini teklif tutarı','Gerçekleşmesi beklenen satışın tahmini toplam değeri. Fatura tutarı değildir.'),probability:f('Kazanma olasılığı (%)','Fırsatın kazanılmasına ilişkin tahmini yüzde. 0–100 arasında girilir.','40'),expectedDate:f('Tahmini kapanış','Satış kararının beklendiği tarih; takip tarihi ile aynı olmak zorunda değil.')},
  crm_activities:{customerId:f('Müşteri','Bu görüşmenin ilgili olduğu kayıtlı müşteriyi seç.'),channel:f('Görüşme kanalı','İletişimin gerçekleştiği yol.','WhatsApp, e-posta, toplantı'),subject:f('Konu','Görüşmenin kısa ve ayırt edici başlığı.','Numune talebi')},
  products:{code:f('Ürün kodu','Şirket içinde ürün tanımlamak için kullanılan kod. HS koduyla aynı değildir.'),price:f('Birim satış / kg','Doğrulanmış güncel satış fiyatı. Para birimi / kg olarak gir.','1150 USD/ton = 1,15 USD/kg'),cost:f('Birim maliyet / kg','Dahili, doğrulanmış üretim/tedarik maliyeti. Para birimi / kg.','750 USD/ton = 0,75 USD/kg')},
  shortcuts:{url:f('HTTPS bağlantısı','Açılacak sitenin güvenli adresi. Şifre, token veya oturum parametresi içeren bağlantı kullanma.')},
