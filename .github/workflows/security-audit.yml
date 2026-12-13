@@ -1,0 +1,21 @@
+name: Repository security audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, staging]
+  schedule:
+    - cron: '15 2 * * 1'
+permissions:
+  contents: read
+jobs:
+  history-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout complete history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan all reachable blobs without printing credentials
+        run: python3 security/audit-history.py
