@@ -131,3 +131,14 @@ html:has(#content :is(input,select,textarea):focus) #bkBirBot[data-motion="on"]:
 @media(max-width:480px){.bk-mascot-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.bk-mascot-card{min-height:92px}.bk-mascot-picker{padding:9px}}
 @media(prefers-reduced-motion:reduce){#bkBirBot .bk-bot-art,#bkBirBot .bk-bot-launch,#bkBirBot .bk-bot-eye,#bkBirBot .bk-bot-wing{animation:none!important}}
 @media print{.bk-mascot-picker{display:none!important}}
+
+/* 3.24.3 — illustrated square mascot art with breathing room in every frame. */
+.bk-mascot-grid{grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:9px}
+.bk-mascot-card{min-height:124px;padding:9px 6px!important;gap:6px;isolation:isolate}
+.bk-mascot-card .bk-bot-art{width:82px;height:82px;max-width:100%;max-height:none;display:block;overflow:hidden;flex:0 0 82px;filter:drop-shadow(0 2px 2px #172b3919)}
+.bk-mascot-card[aria-pressed="true"] .bk-bot-art{filter:drop-shadow(0 2px 4px #172b3930)}
+#bkBirBot .bk-bot-art{width:54px;height:54px;overflow:hidden}
+#bkBirBot .bk-bot-launch{width:60px;height:60px}
+#bkBirBot.bk-bot-drawer .bk-bot-art{width:42px;height:42px}
+#bkBirBot.bk-bot-drawer .bk-bot-launch{width:46px;height:46px}
+@media(max-width:480px){.bk-mascot-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.bk-mascot-card{min-height:108px;padding:7px 4px!important}.bk-mascot-card .bk-bot-art{width:68px;height:68px;flex-basis:68px}}
