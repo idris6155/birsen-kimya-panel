@@ -99,6 +99,7 @@
  }
  function bindResults(el){el.addEventListener('click',e=>{const b=e.target.closest('[data-result-kind]');if(b)goRecord(b.dataset.resultKind,b.dataset.resultId)})}
  function openSearch(){
+  if(window.BKFeatureCenter?.available('search',true)===false)return;
   const cats=['all','orders','quotes','contacts','labels',...(canSales()?['customers','products','documents']:[])],el=modal(tr('Genel arama','Global search'),'<input id="bkGlobalSearchInput" type="search" autocomplete="off" placeholder="'+esc(tr('Müşteri, ürün, sipariş no, HS kodu…','Customer, product, order no, HS code…'))+'" aria-label="'+esc(tr('Genel arama','Global search'))+'"><div class="bk-search-categories">'+cats.map(k=>'<button class="btn'+(k==='all'?' primary':'')+'" type="button" data-search-category="'+k+'">'+esc(k==='all'?tr('Tümü','All'):labels()[k])+'</button>').join('')+'</div><div id="bkSearchResults" class="bk-results" aria-live="polite"></div>');
   if(!el)return;const input=el.querySelector('input'),holder=el.querySelector('#bkSearchResults');let category='all';
   const draw=()=>{const query=input.value,results=search(query,category);holder.innerHTML='<p class="bk-results-count">'+esc(normalize(query).length<2?tr('En az iki karakter girin.','Enter at least two characters.'):results.length+' '+tr('sonuç','results')+(results.length>50?' · '+tr('İlk 50 gösteriliyor','Showing first 50'):''))+'</p>'+resultRows(results.slice(0,50))};
@@ -108,6 +109,7 @@
   const el=document.getElementById('bkAlertCount');if(!el)return;const readSet=new Set(read().read),count=notificationAlerts().filter(x=>!readSet.has(x.key)).length;el.hidden=!count;el.textContent=count>99?'99+':String(count);
  }
  function openAlerts(){
+  if(window.BKFeatureCenter?.available('notifications',true)===false)return;
   const list=notificationAlerts(),seen=new Set(read().read),el=modal(tr('Bildirim merkezi','Notification centre'),'<p class="bk-results-count">'+esc(tr('Kayıtlı tarihler ve stok verilerinden hesaplanan panel içi uyarılar.','In-panel alerts calculated from saved dates and stock records.'))+'</p><div class="bk-results">'+(list.length?list.map(x=>'<button type="button" class="bk-result-row bk-alert-row '+esc(x.level)+'" data-result-kind="'+esc(x.kind)+'" data-result-id="'+esc(x.id)+'"><span class="bk-alert-dot'+(seen.has(x.key)?' seen':'')+'"></span><span class="bk-result-content"><b>'+esc(x.title)+'</b><small>'+esc(x.detail)+'</small></span><span>›</span></button>').join(''):'<p class="bk-results-count">'+esc(tr('Aktif uyarı yok.','No active alerts.'))+'</p>')+'</div>','<button class="btn" type="button" data-read>'+esc(tr('Tümünü okundu işaretle','Mark all as read'))+'</button>');
   if(!el)return;bindResults(el);el.querySelector('[data-read]').onclick=()=>{const p=read();p.read=list.map(x=>x.key).slice(-500);write(p);updateBell();el.querySelectorAll('.bk-alert-dot').forEach(x=>x.classList.add('seen'));toast(tr('Uyarılar okundu olarak işaretlendi.','Alerts marked as read.'))};
  }
