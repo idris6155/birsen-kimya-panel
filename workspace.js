@@ -1708,25 +1708,43 @@ function startGuide(){
  if(docDraft){docDraft=null;docDirty=false;docRev=null}
  guideLastFocus=document.activeElement;guideSteps=makeGuideSteps();guideStep=0;showGuideStep()
 }
+function guideTarget(s,openDetails=false){
+ const candidates=Array.from(document.querySelectorAll(s.target));
+ const visible=e=>!!e&&e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden'&&!e.closest('[hidden]');
+ if(openDetails)for(const e of candidates){const d=e.closest('details.bk-doc-block');if(d&&!d.hidden)d.open=true}
+ const actual=candidates.find(visible);
+ if(actual)return {element:actual,hint:''};
+ const mobile=matchMedia('(max-width:780px)').matches;
+ if(mobile&&s.target==='#nav'&&visible($('#bkMobileNav')))return {element:$('#bkMobileNav'),hint:'Telefonda çalışma alanlarına alt menüden veya Menü düğmesinden ulaşabilirsiniz.'};
+ const toggle=$('[data-mobile-actions]');
+ if(mobile&&candidates.some(e=>e.closest('#bkMobileActionPanel'))&&visible(toggle))return {element:toggle,hint:'Bu işlem telefonda İşlemler menüsünün içinde. Turu bitirdikten sonra menüyü açabilirsiniz.'};
+ return {element:null,hint:'Bu alan mevcut ekran düzeninde görünmüyor olabilir. İlgili sekmeyi ve erişim yetkinizi kontrol edin.'};
+}
 function guideGeometry(){
- if(guideStep<0)return;const root=document.getElementById('bkGuide'),s=guideSteps[guideStep],el=$(s.target)||$('#content');if(!root||!el)return;
- const r=el.getBoundingClientRect(),margin=5,left=Math.max(0,r.left-margin),top=Math.max(0,r.top-margin),right=Math.min(window.innerWidth,r.right+margin),bottom=Math.min(window.innerHeight,r.bottom+margin),hole=root.querySelector('.bk-guide-hole'),box=root.querySelector('.bk-guide-card');
- Object.assign(hole.style,{left:left+'px',top:top+'px',width:Math.max(20,right-left)+'px',height:Math.max(20,bottom-top)+'px'});
- const bw=Math.min(405,window.innerWidth-24);const x=Math.max(12,Math.min(window.innerWidth-bw-12,left));const bh=box.getBoundingClientRect().height;let y=bottom+14;if(y+bh>window.innerHeight-12)y=top-bh-14;if(y<12)y=Math.max(12,window.innerHeight-bh-12);
- Object.assign(box.style,{left:x+'px',top:y+'px',width:bw+'px'})
+ if(guideStep<0)return;const root=document.getElementById('bkGuide'),s=guideSteps[guideStep];if(!root||!s)return;const target=guideTarget(s),el=target.element;
+ const hole=root.querySelector('.bk-guide-hole'),box=root.querySelector('.bk-guide-card');
+ const vw=window.innerWidth,vh=window.visualViewport?.height||window.innerHeight,bw=Math.max(0,Math.min(405,vw-24));
+ Object.assign(box.style,{width:bw+'px',maxHeight:Math.max(90,vh-24)+'px'});const bh=box.getBoundingClientRect().height;
+ const r=el?.getBoundingClientRect(),margin=5,left=r?Math.max(0,r.left-margin):0,top=r?Math.max(0,r.top-margin):0,right=r?Math.min(vw,r.right+margin):0,bottom=r?Math.min(vh,r.bottom+margin):0;
+ const showHole=!!r&&right>left&&bottom>top;
+ hole.style.display=showHole?'block':'none';root.style.background=showHole?'transparent':'rgba(12,24,34,.75)';
+ if(showHole)Object.assign(hole.style,{left:left+'px',top:top+'px',width:(right-left)+'px',height:(bottom-top)+'px'});
+ const x=Math.max(12,Math.min(vw-bw-12,showHole?left:(vw-bw)/2));
+ let y=showHole?bottom+14:(vh-bh)/2;if(y+bh>vh-12)y=showHole?top-bh-14:vh-bh-12;if(y<12)y=Math.max(12,vh-bh-12);
+ Object.assign(box.style,{left:x+'px',top:y+'px'});
 }
 function showGuideStep(){
- if(guideStep<0||guideStep>=guideSteps.length){endGuide();return}const s=guideSteps[guideStep];if(!s.stay)navigate(s.p);else if(s.docTab&&docDraft&&docTab!==s.docTab){docTab=s.docTab;render()}else if(s.crmTab&&crmTab!==s.crmTab){crmTab=s.crmTab;render()}
- const target=$(s.target)||$('#content');if(target?.closest?.('details.bk-doc-block'))target.closest('details.bk-doc-block').open=true;target?.scrollIntoView?.({block:'center',behavior:'instant'});
+ if(guideStep<0||guideStep>=guideSteps.length){endGuide();return}const s=guideSteps[guideStep];if(!panelPageAllowed(s.p)){endGuide(false);toast('Bu eğitim ekranına erişim yetkiniz yok.');return}if(!s.stay&&page!==s.p){navigate(s.p);if(page!==s.p){endGuide(false);toast('İlgili ekran açılamadı. Açık taslağı veya kayıt penceresini kontrol edin.');return}}else if(s.docTab&&docDraft&&docTab!==s.docTab){docTab=s.docTab;render()}else if(s.crmTab&&crmTab!==s.crmTab){crmTab=s.crmTab;render()}
+ const resolved=guideTarget(s,true),target=resolved.element;target?.scrollIntoView?.({block:'center',inline:'nearest',behavior:'instant'});
  document.getElementById('bkGuide')?.remove();const root=document.createElement('div');root.id='bkGuide';root.className='bk-guide';root.innerHTML=`<div class="bk-guide-hole"></div><div class="bk-guide-card" role="dialog" aria-modal="true" aria-label="Tanıtım turu"><div class="bk-guide-top"><small>ADIM ${guideStep+1} / ${guideSteps.length}</small><button type="button" data-guide="close" aria-label="Kapat">×</button></div><h2>${esc(s.title)}</h2><p>${esc(s.body)}</p><div class="bk-guide-controls"><button class="btn" type="button" data-guide="back" ${guideStep===0?'disabled':''}>Geri</button><button class="btn primary" type="button" data-guide="next">${guideStep===guideSteps.length-1?'Bitir':'İleri'}</button></div></div>`;
- document.body.appendChild(root);guideGeometry();root.querySelector('[data-guide="next"]')?.focus();
+ if(resolved.hint){const hint=document.createElement('p');hint.className='bk-guide-hint';hint.textContent=resolved.hint;root.querySelector('.bk-guide-controls').before(hint)}document.body.appendChild(root);guideGeometry();root.querySelector('[data-guide="next"]')?.focus({preventScroll:true});requestAnimationFrame(guideGeometry);
 }
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-guide]');if(!b)return;e.preventDefault();e.stopPropagation();if(b.dataset.guide==='close')endGuide();else if(b.dataset.guide==='next'){guideStep++;showGuideStep()}else if(b.dataset.guide==='back'&&guideStep>0){guideStep--;showGuideStep()}});
 document.addEventListener('keydown',e=>{if(guideStep>=0&&e.key==='Escape'){e.preventDefault();endGuide()}});
-window.addEventListener?.('resize',guideGeometry);
+window.addEventListener?.('resize',guideGeometry);window.visualViewport?.addEventListener('resize',guideGeometry);
 function maybeGuide(){if(!session||page!=='home'||guideStep>=0)return;let seen=false;try{seen=localStorage.getItem('bk-guide-v32-'+session.user.id)==='1'}catch{}if(!seen)startGuide()}
 function helpPage(){
- return heading('Nasıl Kullanılır?','Yeni başlayanlar için adım adım dış ticaret çalışma akışı.','<button class="btn primary" type="button" data-ops-open="training">'+esc(ui('Personel Eğitim Merkezi','Staff Training Center'))+'</button>'+action('guide-start','Ekran üzerinde tanıtımı başlat'))+`<div class="bk-help-grid">${makeGuideSteps().slice(1).map((x,i)=>`<div class="card bk-form"><div class="bk-help-number">${i+1}</div><h2>${esc(x.title.replace(/^\d+\.\s*/,''))}</h2><p>${esc(x.body)}</p><button class="btn" data-page="${esc(x.p)}">Bölümü aç</button></div>`).join('')}</div>`;
+ return heading('Nasıl Kullanılır?','Yeni başlayanlar için adım adım dış ticaret çalışma akışı.','<button class="btn primary" type="button" data-ops-open="training">'+esc(ui('Personel Eğitim Merkezi','Staff Training Center'))+'</button>'+action('guide-start','Ekran üzerinde tanıtımı başlat'))+`<div class="bk-help-entry"><div><h2>Personel Eğitim Merkezi</h2><p>Adım adım derslere, ekran rehberlerine ve kendi eğitim ilerlemenize ulaşın.</p></div><button class="btn primary" type="button" data-ops-open="training">Eğitimi aç / devam et</button></div><div class="bk-help-grid">${makeGuideSteps().slice(1).map((x,i)=>`<div class="card bk-form"><div class="bk-help-number">${i+1}</div><h2>${esc(x.title.replace(/^\d+\.\s*/,''))}</h2><p>${esc(x.body)}</p><button class="btn" data-page="${esc(x.p)}">Bölümü aç</button></div>`).join('')}</div>`;
 }
 
 
