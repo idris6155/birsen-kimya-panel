@@ -28,3 +28,7 @@ jobs:
 
       - name: Verify independent backup runner with synthetic data only
         run: node security/offsite-backup.cjs --self-test
+
+
+      - name: Check responsive form geometry with headless Chrome
+        run: node security/test-layout.cjs
