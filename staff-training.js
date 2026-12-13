@@ -130,7 +130,6 @@ function nextIndex(course,p){const i=course.findIndex(l=>p.completed[l.key]!==tr
 function report(course,p){
  const complete=progress(course,p);const lines=['BİRSEN KİMYA - KİŞİSEL EĞİTİM ÖZETİ','Hesap: '+(session?.user?.email||''),'Tarih: '+localDate(),'Tamamlanan: '+complete+'/'+course.length,'Bu rapor cihazdaki kişisel ilerlemeyi gösterir; resmi yeterlilik veya yönetici onayı değildir.','',...course.map((l,i)=>(i+1)+'. '+l.module.title+' / '+l.title+' — '+(p.completed[l.key]===true?'Tamamlandı':'Bekliyor'))];download(lines.join('\r\n'),'Birsen_Kimya_Egitim_Ozeti_'+localDate()+'.txt','text/plain;charset=utf-8');
 }
-let active=null;
 function renderTraining(host,ctx){
  const course=curriculum();if(!course.length){host.append(el('p','','Yetkinize uygun eğitim bulunamadı.'));return}
  const p=read(),first=nextIndex(course,p),stored=course.findIndex(l=>l.key===p.cursor);
@@ -162,7 +161,8 @@ function renderTraining(host,ctx){
   for(const i of order){const lab=el('label','bk-academy-option'),radio=el('input');radio.type='radio';radio.name='bkAcademyAnswer';radio.value=String(i);radio.checked=done?i===l.correct:choice===i;radio.disabled=done||answered;radio.onchange=()=>{choice=i;refreshFooter()};lab.append(radio,el('span','',l.answers[i]));options.append(lab)}step3.append(options);
   const msg=el('p','bk-academy-feedback',done?'Tamamlandı. '+l.why:feedback);msg.setAttribute('role','status');if(done||answered)msg.classList.add('good');else if(feedback)msg.classList.add('retry');step3.append(msg);
   const verify=btn('Cevabı kontrol et',safe(()=>{if(choice===null||done)return;if(choice===l.correct){answered=true;feedback='Doğru. '+l.why;draw()}else{feedback='Henüz doğru değil. Öğren ve uygula bölümlerini tekrar inceleyip yeniden dene.';choice=null;draw()}}),true);verify.disabled=done||answered||choice===null;step3.append(verify);main.append(step3);
-  const foot=el('div','bk-academy-footer'),prev=btn('Önceki ders',safe(()=>move(index-1))),advance=btn(done?(index===course.length-1?'Eğitim özetini göster':'Sonraki ders'):'Dersi tamamla ve ilerle',safe(()=>{
+  const foot=el('div','bk-academy-footer'),prev=btn('Önceki ders',safe(()=>move(index-1))),advance=btn(done?(index===course.length-1?'Eğitim özetini indir':'Sonraki ders'):'Dersi tamamla ve ilerle',safe(()=>{
+   if(done&&index===course.length-1){report(course,p);return}
    if(!done){if(!taskDone||!answered)return;p.completed[l.key]=true;p.practice='';if(!write(p)){delete p.completed[l.key];return}}
    if(index<course.length-1)move(index+1);else{p.cursor=l.key;write(p);draw();host.scrollTop=0;toast('Eğitim tamamlandı. Kişisel eğitim özetini indirebilirsin.')}
   }),true);prev.disabled=index===0;foot.append(prev,advance);
@@ -170,7 +170,7 @@ function renderTraining(host,ctx){
   refreshFooter();main.append(foot);layout.append(nav,main);wrap.append(layout);
   const controls=el('div','bk-academy-bottom');controls.append(btn('Kişisel eğitim özetini indir',safe(()=>report(course,p))),btn('Kaldığım adıma git',safe(()=>move(Math.min(nextIndex(course,p),course.length-1)))),el('small','bk-academy-muted','Eğitim tamamlanması yetki, resmi sertifika veya bağımsız çalışma onayı vermez.'));wrap.append(controls);host.append(wrap);
  }
- active={user:myUser};draw();
+ draw();
 }
 function sync(){
  const host=document.querySelector('#bkContextActions');if(!host)return;
@@ -178,9 +178,10 @@ function sync(){
  if(!currentUser()||!memberRole||page==='vault'||window.BKFeatureCenter?.enabled('training')===false)return;
  const p=read();if(!p.practice)return;
  const lesson=curriculum().find(l=>l.key===p.practice);if(!lesson)return;
- const b=btn('Eğitime dön · '+lesson.title,()=>window.BKOperations?.open('training'),true);b.dataset.bkTrainingReturn='1';b.title='Kaldığın eğitim dersine dön';host.prepend(b);
+ const b=btn('Eğitime dön',()=>window.BKOperations?.open('training'),true);b.dataset.bkTrainingReturn='1';b.title='Kaldığın ders: '+lesson.title;host.prepend(b);
  // A separate explicit action opens the existing screen-specific guide.
  if(page===lesson.module.page&&page!=='settings'&&page!=='audit'){const g=btn('Ekran rehberi',()=>window.BK?.startPageGuide?.());g.dataset.bkTrainingReturn='1';host.append(g)}
+ const dismiss=btn('×',clearPractice);dismiss.dataset.bkTrainingReturn='1';dismiss.title='Eğitim yönlendirmesini gizle (ilerleme korunur)';dismiss.setAttribute('aria-label',dismiss.title);host.append(dismiss);
 }
 function clearPractice(){if(!currentUser())return;const p=read();if(p.practice){p.practice='';write(p)}sync()}
 window.BKTraining={render:renderTraining,sync,clearPractice,stats:()=>{const c=curriculum(),p=read();return {done:progress(c,p),total:c.length}}};
