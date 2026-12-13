@@ -162,8 +162,22 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!box?.hidden){e.preventDefault();e.stopImmediatePropagation();companyPickerOpen(false);$('#bkOrderCompany')?.focus()}
  else if(e.key==='Enter'&&e.target.matches('#bkCompanySearch,#bkOrderCompany')&&!box?.hidden){e.preventDefault();e.stopPropagation();const choices=box.querySelectorAll('.bk-company-choice');if(choices.length===1)choices[0].click();else if(e.target.id==='bkOrderCompany')companyPickerOpen(false)}
 },true);
+function linkedOrderDocument(o){
+ if(!o?.id)return null;
+ const docs=(state.documents||[]).filter(d=>d.purpose==='order'&&!d.deletedAt&&(d.sourceOrderId===o.id||d.id===o.sourceDocumentId||d.id===o.documentId));
+ return docs.length===1?docs[0]:null;
+}
+const linkedSharedFieldMap={company:'company',no:'reference',country:'country',port:'port',loadingPort:'loadingPort',containerType:'containerType',containerCount:'containerCount',orderDate:'orderDate',shippingMethod:'shippingMethod',booking:'booking'};
+function linkedOrderSharedFields(o){
+ const d=linkedOrderDocument(o);if(!d||d.archivedAt||d.logisticsLinkIssue)return {};
+ return Object.fromEntries(Object.entries(linkedSharedFieldMap).filter(([,k])=>d[k]!==undefined&&d[k]!==null).map(([k,v])=>[k,d[v]]));
+}
 function logisticsFormField(f,o){
  const [k,label,type,req]=f,kind=drawer?.type;
+ if(kind==='orders'){
+  const shared=linkedOrderSharedFields(o);
+  if(Object.prototype.hasOwnProperty.call(shared,k))return fieldWrap(label,`<input name="${esc(k)}" type="text" value="${esc(shared[k])}" readonly data-doc-owned="true" title="${esc(ui('Evrak Hazırlama bölümünden düzenlenir','Edit in Document Preparation'))}"><small>${esc(ui('Evrak Hazırlama ile bağlı','Linked to Document Preparation'))}</small>`);
+ }
  if(kind==='orders'||kind==='quotes'||kind==='ports'){
    if(k==='company'&&kind==='orders')return orderCompanyField(label,o,req);
    if(k==='country')return fieldWrap(label,combo(k,kind==='quotes'?state.ports.map(p=>p.country):countryList(),o[k],'Ülke seçiniz',kind!=='quotes',!!req));
@@ -215,6 +229,7 @@ schemas.shortcuts=[['Kısayol',[['name','Kısayol adı','text',1],['url','HTTPS 
 Object.assign(titles,{customers:'Müşteri',opportunities:'Satış fırsatı',crm_activities:'Görüşme',products:'Ürün',shortcuts:'Kısayol'});
 function normalizeRecord(kind,o,form){
  if(!o)return o;
+ if(kind==='orders')Object.assign(o,linkedOrderSharedFields(o));
  for(const key of ['country','port','line','company','forwarder','size','bag']){
   if(o[key]==='__custom__'){o[key]=clean(form.get(key+'_custom'));if(!o[key])throw Error('Yeni '+key+' değerini girin.')}
  }
@@ -234,10 +249,11 @@ function normalizeRecord(kind,o,form){
  }
  if(kind==='opportunities'&&numeric(o.probability)!==null&&(numeric(o.probability)<0||numeric(o.probability)>100))throw Error('Kazanma olasılığı 0–100 arasında olmalı.');
  if(kind==='shortcuts'&&(!safeLink(o.url)||!clean(o.url).startsWith('https://')))throw Error('Geçerli bir HTTPS adresi girin.');
+ if(kind==='orders')Object.assign(o,linkedOrderSharedFields(o));
  return o;
 }
 function updateComboList(name,values,current,allowCustom){
- const el=$(`#editForm [name="${name}"]`);if(!el)return;
+ const el=$(`#editForm [name="${name}"]`);if(!el||el.tagName!=='SELECT'||el.dataset.docOwned)return;
  const list=distinct([...values,current]);el.innerHTML='<option value="">Seçiniz</option>'+list.map(x=>`<option value="${esc(x)}"${x===clean(current)?' selected':''}>${esc(x)}</option>`).join('')+(allowCustom?'<option value="__custom__">+ Diğer / yeni değer</option>':'');
 }
 function getCombo(name){const el=$(`#editForm [name="${name}"]`);return el?.value==='__custom__'?clean($(`#editForm [name="${name}_custom"]`)?.value):clean(el?.value)}
@@ -254,7 +270,7 @@ function changeCombo(el){
  }else if(name==='port')updateQuoteChoice();
 }
 function setDrawerValue(name,v){
- const el=$(`#editForm [name="${name}"]`);if(!el)return;
+ const el=$(`#editForm [name="${name}"]`);if(!el||el.dataset.docOwned)return;
  if(el.tagName==='SELECT'&&![...el.options].some(x=>x.value===String(v??''))){const opt=document.createElement('option');opt.value=String(v??'');opt.textContent=String(v??'');el.appendChild(opt)}
  el.value=v??'';
 }
@@ -276,8 +292,10 @@ function selectQuote(el){
 const newCustomer=()=>({id:id(),status:'Yeni aday',lastContact:'',nextContact:''});
 function openSeeded(kind,values,existing=null){
  if(!canWrite()||!crmRecordEnabled(kind))return;openDrawer(kind,existing);if(!drawer||drawer.type!==kind)return;
- Object.assign(drawer.original,values);
- const form=$('#editForm');for(let [k,v] of Object.entries(values)){if(k==='id')continue;setDrawerValue(k,v)}
+ const owned=kind==='orders'?linkedOrderDocument(drawer.original):null;
+ const shared=kind==='orders'?linkedOrderSharedFields(drawer.original):{};
+ if(owned){const {id:ignoredId,sourceDocumentId:ignoredSource,documentId:ignoredDoc,...safeValues}=values;Object.assign(drawer.original,safeValues,shared)}else Object.assign(drawer.original,values);
+ const form=$('#editForm');for(let [k,v] of Object.entries(values)){if(k==='id'||Object.prototype.hasOwnProperty.call(shared,k))continue;setDrawerValue(k,v)}
  if(values.country){updateComboList('port',portsFor(values.country,values.port),values.port,true)}
  if(kind==='orders'&&values.quoteId){updateQuoteChoice();setDrawerValue('quoteId',values.quoteId)}
  window.BKOffline?.schedule();
@@ -514,8 +532,8 @@ function fillDefaultHS(d){if(d.archivedAt)return;for(const x of d.items||[]){if(
 const defaultDoc=()=>({id:id(),purpose:'order',documentLanguage:'en',invoiceUnit:'KG',sellerKey:'',signatureApproved:false,includeStandardDocs:'Hayır',commercialNote:'',bankBranch:'',status:'Taslak',customerId:'',sourceOrderId:'',opportunityId:'',company:'',country:'',city:'',address:'',taxId:'',person:'',email:'',website:'',phone:'',mobile:'',reference:'',orderDate:localDate(),invoiceDate:localDate(),currency:'USD',payment:'',incoterm:'',validity:'',shipmentTime:'',origin:'TURKEY',loadingPort:'',port:'',vessel:'',booking:'',sellerName:'BIRSEN KIMYA SAN. A.S.',sellerAddress:'',sellerPhone:'',sellerEmail:'',sellerFax:'',sellerCity:'',sellerPostal:'',sellerCountry:'TÜRKİYE',sellerTax:'',bankName:'',swift:'',iban:'',bankCurrency:'USD',bankReviewed:'Kontrol edilmedi',batch:'',productionDate:'',expiryDate:'',packageKg:25,packageType:'BAGS',pallet:'',unitCount:'',grossFactor:1.05,freightRevenue:'',fobOverride:'',manualTotal:'',containerCount:0,allocationMode:'manual',formM:'',baNumber:'',packingPort:'',containerType:'40 HC',netLimitMt:26,shippingMethod:'DENİZ YOLU',shippingIncoterm:'',blType:'',freightTerm:'',notifyCompany:'',notifyAddress:'',notifyPhone:'',secondNotifyCompany:'',secondNotifyAddress:'',secondNotifyPhone:'',placeReceipt:'',placeDelivery:'',loadingNote:'',freightCost:'',insuranceCost:0,otherCost:0,paid:0,paymentDue:'',notes:'',targetMargin:'',items:[blankItem()],containers:[],...getDefaults()});
 function getDefaults(){const s=state.doc_settings.find(x=>x.id==='company-defaults');if(!s)return {};const allowed=['sellerName','sellerAddress','sellerPhone','sellerEmail','sellerFax','sellerCity','sellerPostal','sellerCountry','sellerTax','bankName','swift','iban','bankCurrency','origin','packageKg','packageType','grossFactor','loadingPort','shippingMethod','netLimitMt'];return {...Object.fromEntries(allowed.filter(k=>s[k]!==undefined).map(k=>[k,s[k]])),bankReviewed:s.reviewRequired===false?'Onaylandı':'Kontrol edilmedi'}}
 const deep=o=>JSON.parse(JSON.stringify(o));
-function chooseCustomer(d,c){if(!c)return;if(countryKey(c.country)==='nijerya'&&/bsf/i.test(customerName(c))){if(!d.blType)d.blType='ORIGINAL';if(!d.freightTerm)d.freightTerm='PREPAID'}const changed=d.customerId!==c.id;if(changed){d.formM='';d.baNumber='';d.signatureApproved=false;d.sourceOrderId='';d.port='';d.packingPort=''}if(changed&&d.health){d.health={...d.health,country:upperCountry(c.country),reviewed:false,checklist:{},warranties:{}}}Object.assign(d,{customerId:c.id,company:customerName(c),country:c.country||'',city:c.city||'',address:c.address||'',taxId:c.taxId||'',person:c.person||'',email:c.email||'',phone:c.phone||'',mobile:c.mobile||'',website:c.website||'',port:c.port||d.port||'',payment:c.payment||(changed?'':d.payment)||'',incoterm:c.incoterm||(changed?'':d.incoterm)||''})}
-function chooseOrder(d,o){if(!o)return;const c=state.customers.find(x=>(low(customerName(x))===low(o.company)||low(x.shortName)===low(o.company))&&countryKey(x.country)===countryKey(o.country));if(c)chooseCustomer(d,c);d.sourceOrderId=o.id;Object.assign(d,{company:c?customerName(c):(o.company||d.company),country:o.country||d.country,reference:o.no||d.reference,port:o.port||d.port,booking:o.booking||d.booking,containerType:o.containerType||d.containerType,containerCount:numeric(o.containerCount)??d.containerCount});if(numeric(o.price)!==null&&(!o.currency||o.currency===d.currency))d.freightCost=o.price;fitContainers(d);}
+function chooseCustomer(d,c){if(!c)return;if(countryKey(c.country)==='nijerya'&&/bsf/i.test(customerName(c))){if(!d.blType)d.blType='ORIGINAL';if(!d.freightTerm)d.freightTerm='PREPAID'}const changed=d.customerId!==c.id;if(changed){d.formM='';d.baNumber='';d.signatureApproved=false;if(!(state.documents||[]).some(x=>x.id===d.id&&x.sourceOrderId===d.sourceOrderId))d.sourceOrderId='';d.port='';d.packingPort=''}if(changed&&d.health){d.health={...d.health,country:upperCountry(c.country),reviewed:false,checklist:{},warranties:{}}}Object.assign(d,{customerId:c.id,company:customerName(c),country:c.country||'',city:c.city||'',address:c.address||'',taxId:c.taxId||'',person:c.person||'',email:c.email||'',phone:c.phone||'',mobile:c.mobile||'',website:c.website||'',port:c.port||d.port||'',payment:c.payment||(changed?'':d.payment)||'',incoterm:c.incoterm||(changed?'':d.incoterm)||''})}
+function chooseOrder(d,o){if(!o)return;const c=state.customers.find(x=>(low(customerName(x))===low(o.company)||low(x.shortName)===low(o.company))&&countryKey(x.country)===countryKey(o.country));if(c)chooseCustomer(d,c);d.sourceOrderId=o.id;Object.assign(d,{company:c?customerName(c):(o.company||d.company),country:o.country||d.country,reference:o.no||d.reference,port:o.port||d.port,loadingPort:o.loadingPort||d.loadingPort,booking:o.booking||d.booking,containerType:o.containerType||d.containerType,containerCount:numeric(o.containerCount)??d.containerCount});if(numeric(o.price)!==null&&(!o.currency||o.currency===d.currency))d.freightCost=o.price;fitContainers(d);}
 function ensureManualContainers(d){
  if(d.allocationMode==='manual')return;
  // Preserve previously computed loads in legacy saved records, not newly created ones.
@@ -2296,21 +2314,20 @@ function restoreDrawerDraft(snapshot,current){
  if(snapshot.kind==='quotes'&&!current&&!state.ports.some(p=>p.port===selectedPort))throw Error('Kayıtlı liman bulunamadı.');
  openDrawer(snapshot.kind,current);if(!drawer)throw Error('Form açılamadı.');
  if(!current){drawer.id=snapshot.id;drawer.original.id=snapshot.id}
- for(const [k,v] of Object.entries(snapshot.seed||{}))if(['sourceDocumentId','freightBasis','currency','requestId','priceBasis','quotedPrice','quotedBasis','origin'].includes(k))drawer.original[k]=v;
+ for(const [k,v] of Object.entries(snapshot.seed||{}))if(['sourceDocumentId','freightBasis','currency','requestId','priceBasis','quotedPrice','quotedBasis','origin'].includes(k)&&!(k==='sourceDocumentId'&&linkedOrderDocument(drawer.original)))drawer.original[k]=v;
  if(snapshot.fields.country&&snapshot.fields.country!=='__custom__'){setDrawerValue('country',snapshot.fields.country);updateComboList('port',portsFor(snapshot.fields.country,snapshot.fields.port),snapshot.fields.port,true)}
  for(const [k,v] of Object.entries(snapshot.fields)){setDrawerValue(k,v);const el=$('#editForm [name="'+k+'"]');if(el&&k.endsWith('_custom')){const parent=$('#editForm [name="'+k.slice(0,-7)+'"]');if(parent?.value==='__custom__'){el.hidden=false;el.disabled=false}}}
 }
 function openShipmentDocument(d,o){
  if(!canWrite()||!d||d.archivedAt||d.deletedAt||!o||d.purpose!=='order')return;
  if(docDirty){requestDocExit(()=>openShipmentDocument(d,o));return}
- if(!confirm(ui('Bağlı lojistik kaydındaki booking, liman, konteyner ve varsa toplam USD navlun bilgisi evraka aktarılacak. Ürün fiyatları değişmez. Devam edilsin mi?','Transfer booking, ports, container data and verified total USD freight from the linked logistics record? Product prices stay unchanged.')))return;
  openDoc(d);if(!docDraft||docDraft.id!==d.id)return;
- docDraft.sourceOrderId=o.id;
- for(const k of ['port','loadingPort','booking','containerType','containerCount'])if(clean(o[k]))docDraft[k]=o[k];
- if(o.freightBasis==='total'&&docDraft.currency==='USD'&&numeric(o.price)!==null)docDraft.freightCost=o.price;
- docDraft.signatureApproved=false;docDirty=true;fitContainers(docDraft);ensureManualContainers(docDraft);docDraft.health=healthData(docDraft);docDraft.health.reviewed=false;render();toast(ui('Lojistik bilgileri taslağa aktarıldı. Kontrol edip Kaydet’e basın.','Shipment data transferred to draft. Review and save.'))
+ if(o.freightBasis==='total'&&docDraft.currency==='USD'&&numeric(o.price)!==null&&numeric(docDraft.freightCost)!==numeric(o.price)&&confirm(ui('Lojistikte kayıtlı toplam USD navlun tutarı maliyet alanına aktarılsın mı? Ortak sipariş bilgileri değişmez.','Import the total USD freight into the cost field? Shared order fields stay unchanged.'))){
+  docDraft.freightCost=o.price;docDraft.signatureApproved=false;docDirty=true;render();
+ }
 }
+
 function flowBtn(action,label,kind='',id=''){return '<button type="button" class="btn" data-flow="'+esc(action)+'" data-kind="'+esc(kind)+'" data-id="'+esc(id)+'">'+esc(label)+'</button>'}
 document.addEventListener('change',e=>{const x=e.target;if(x?.matches?.('[data-crm-feature]')&&page==='settings'){setCrmFeature(x.dataset.crmFeature,x.checked);return}if(page==='crm'&&['crmCountry','crmRegion','crmStatus'].includes(x?.id)){crmQuery=$('#crmSearch')?.value??crmQuery;if(x.id==='crmCountry')crmCountry=x.value;if(x.id==='crmRegion')crmRegion=x.value;if(x.id==='crmStatus')crmStatus=x.value;render()}});
-window.BK={xlsxMap,currentDocumentId:()=>docDraft&&!docDraft.__example?docDraft.id:'',openCustomerDetails,openProductDetails,backWithinPage,crmFeatureEnabled,crmRecordEnabled,crmFeatureSettingsHTML,syncCrmCustomerSchema,openSeeded,openShipmentDocument,localDraftSnapshot,restoreLocalDraft,restoreDrawerDraft,assistantAudit,assistantIssues,openDocumentPrint,closeDocumentPrint,getViewState,restoreViewState,paintDocumentIssues,documentHTML,healthDocumentHTML,previewHTML,showDocPreview,closeDocPreview,autoSaveProforma,reservationPreview,reservationPanel,documentLanguageFor,proformaAmounts,packingModeOf,isBulk,packageDescription,calculateExpression,reviewPriceScope,countryPrice,countryHasProduct,docModeControl,requestDocExit,sellerProfileFor,accountFor,fillBank,countryRule,availableTypes,warningsForDoc,localizeModel,initSeller,helpContext:()=>({page,drawerType:drawer?.type||null,hasDraft:!!docDraft,purpose:docDraft?.purpose||'order',docTab,crmTab,quotesTab}),outputCellFmt,goDocTab,startPageGuide,itemsEditorV33,packagingFor,productForItem,matchPackaging,requiredStage,pageGuideSteps,helpPage,maybeGuide,startGuide,healthModel,makeHealthDocx,healthModelToBook,warrantyModel,healthData,warrantyFor,healthPrint,openExample,crmPage,productsPage,shortcutsPage,documentsPage,normalizeRecord,beforeNavigate,canRefresh,clear,usdDisplay:v=>numeric(v)===null?text(v):amt(numeric(v),'USD'),calcDoc,docModel,makeDocBook,makeDocSheet,amountWords,dateFromExcel,isoPlus,portsFor,defaultDoc,openDoc,updateTransit};
+window.BK={xlsxMap,linkedOrderDocument,linkedOrderSharedFields,trashDocument,currentDocumentId:()=>docDraft&&!docDraft.__example?docDraft.id:'',openCustomerDetails,openProductDetails,backWithinPage,crmFeatureEnabled,crmRecordEnabled,crmFeatureSettingsHTML,syncCrmCustomerSchema,openSeeded,openShipmentDocument,localDraftSnapshot,restoreLocalDraft,restoreDrawerDraft,assistantAudit,assistantIssues,openDocumentPrint,closeDocumentPrint,getViewState,restoreViewState,paintDocumentIssues,documentHTML,healthDocumentHTML,previewHTML,showDocPreview,closeDocPreview,autoSaveProforma,reservationPreview,reservationPanel,documentLanguageFor,proformaAmounts,packingModeOf,isBulk,packageDescription,calculateExpression,reviewPriceScope,countryPrice,countryHasProduct,docModeControl,requestDocExit,sellerProfileFor,accountFor,fillBank,countryRule,availableTypes,warningsForDoc,localizeModel,initSeller,helpContext:()=>({page,drawerType:drawer?.type||null,hasDraft:!!docDraft,purpose:docDraft?.purpose||'order',docTab,crmTab,quotesTab}),outputCellFmt,goDocTab,startPageGuide,itemsEditorV33,packagingFor,productForItem,matchPackaging,requiredStage,pageGuideSteps,helpPage,maybeGuide,startGuide,healthModel,makeHealthDocx,healthModelToBook,warrantyModel,healthData,warrantyFor,healthPrint,openExample,crmPage,productsPage,shortcutsPage,documentsPage,normalizeRecord,beforeNavigate,canRefresh,clear,usdDisplay:v=>numeric(v)===null?text(v):amt(numeric(v),'USD'),calcDoc,docModel,makeDocBook,makeDocSheet,amountWords,dateFromExcel,isoPlus,portsFor,defaultDoc,openDoc,updateTransit};
 })();
