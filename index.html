@@ -1292,7 +1292,7 @@ function panelFeaturesHTML(group){
 function panelUpdatesHTML(){
  const t=panelTr,version=String($('#bkPanelVersion')?.textContent||'').match(/\d+\.\d+\.\d+/)?.[0]||'',dev=version.startsWith('3.24.');
  const entries=[
- [version,'13.12.2026',t('Yenilikler ve merkezi özellik yönetimi','Updates and central feature management'),t('Sürüm geçmişi, kullanım açıklamaları ve isteğe bağlı araç anahtarları aynı ayarlar merkezinde. Temel güvenlik ve kayıt işlemleri korunur.','Release notes, usage explanations and optional tool switches in one settings center. Core security and record operations are retained.'),'features'],
+ ['3.23.6','13.12.2026',t('Yenilikler ve merkezi özellik yönetimi','Updates and central feature management'),t('Sürüm geçmişi, kullanım açıklamaları ve isteğe bağlı araç anahtarları aynı ayarlar merkezinde. Temel güvenlik ve kayıt işlemleri korunur.','Release notes, usage explanations and optional tool switches in one settings center. Core security and record operations are retained.'),'features'],
  ...panelReleaseHistory.map(([v,date,tr,en,td,ed,link])=>[v,date,t(tr,en),t(td,ed),link])
  ];
  const block=(v,date,title,desc,link)=>'<article class="bk-release-entry"><div class="bk-release-meta"><strong>V'+esc(v)+'</strong><small>'+esc(date)+'</small></div><div class="bk-release-copy"><h3>'+esc(title)+'</h3><p>'+esc(desc)+'</p>'+(link?'<button type="button" class="btn" data-settings-jump="'+esc(link)+'">'+esc(t('Özellikleri yönet','Manage features'))+'</button>':'')+'</div></article>';
