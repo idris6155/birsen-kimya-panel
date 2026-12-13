@@ -819,52 +819,46 @@ html[data-workspace-layout="list"] #content .bk-catalog-table td{padding:3px 8px
 @media(max-width:780px){.bk-crm-detail-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 9px}.bk-crm-detail-section{padding:12px}.bk-crm-filter{flex:1 1 calc(50% - 8px)}.bk-crm-filter.bk-crm-search{flex:1 1 100%}.bk-crm-feature{min-height:56px}.bk-crm-profile-head{padding:12px}.bk-crm-profile-head h2{font-size:18px}}
 @media(max-width:380px){.bk-crm-detail-fields{grid-template-columns:1fr}.bk-crm-feature small{font-size:11px}}
 </style><style id="bkFeatureCenterV1">
-html[data-bk-features-off~="search"] Search records across the panel. Local list filters remain.,
-html[data-bk-features-off~="search"] .bk-set-row:has(Search records across the panel. Local list filters remain.){display:none!important}
-html[data-bk-features-off~="notifications"] Show the notification center. Core stock and document warnings remain.,
-html[data-bk-features-off~="notifications"] .bk-set-row:has(Show the notification center. Core stock and document warnings remain.){display:none!important}
-html[data-bk-features-off~="calculator"] Global calculator. Disabling it also hides cost calculations.,
-html[data-bk-features-off~="calculator"] .bk-set-row:has(Global calculator. Disabling it also hides cost calculations.){display:none!important}
-html[data-bk-features-off~="saleCalc"] Cost,
-html[data-bk-features-off~="saleCalc"]  freight,
-html[data-bk-features-off~="saleCalc"]  selling price and margin; requires calculator.,
-html[data-bk-features-off~="saleCalc"] .bk-set-row:has(Cost),
-html[data-bk-features-off~="saleCalc"] .bk-set-row:has( freight),
-html[data-bk-features-off~="saleCalc"] .bk-set-row:has( selling price and margin; requires calculator.){display:none!important}
-html[data-bk-features-off~="bot"] Internal records and knowledge assistant. No external AI API.,
-html[data-bk-features-off~="bot"] .bk-set-row:has(Internal records and knowledge assistant. No external AI API.){display:none!important}
-html[data-bk-features-off~="voice"] Voice input in supported browsers. Audio may be processed by the browser provider.,
-html[data-bk-features-off~="voice"] .bk-set-row:has(Voice input in supported browsers. Audio may be processed by the browser provider.){display:none!important}
-html[data-bk-features-off~="drafts"] Tab-scoped draft recovery. No new temporary copy while disabled.,
-html[data-bk-features-off~="drafts"] .bk-set-row:has(Tab-scoped draft recovery. No new temporary copy while disabled.){display:none!important}
-html[data-bk-features-off~="mail"] Standard freight requests,
-html[data-bk-features-off~="mail"]  email drafts and request history.,
-html[data-bk-features-off~="mail"] .bk-set-row:has(Standard freight requests),
-html[data-bk-features-off~="mail"] .bk-set-row:has( email drafts and request history.){display:none!important}
-html[data-bk-features-off~="booking"] Prepare booking requests. Existing logistics records remain.,
-html[data-bk-features-off~="booking"] .bk-set-row:has(Prepare booking requests. Existing logistics records remain.){display:none!important}
-html[data-bk-features-off~="daily"] Upcoming loading,
-html[data-bk-features-off~="daily"]  arrival,
-html[data-bk-features-off~="daily"]  stock and follow-up summary.,
-html[data-bk-features-off~="daily"] .bk-set-row:has(Upcoming loading),
-html[data-bk-features-off~="daily"] .bk-set-row:has( arrival),
-html[data-bk-features-off~="daily"] .bk-set-row:has( stock and follow-up summary.){display:none!important}
-html[data-bk-features-off~="compare"] Comparison dialog. The freight records table remains.,
-html[data-bk-features-off~="compare"] .bk-set-row:has(Comparison dialog. The freight records table remains.){display:none!important}
-html[data-bk-features-off~="sales"] Overall sales report,
-html[data-bk-features-off~="sales"]  separate from CRM statistics.,
-html[data-bk-features-off~="sales"] .bk-set-row:has(Overall sales report),
-html[data-bk-features-off~="sales"] .bk-set-row:has( separate from CRM statistics.){display:none!important}
-html[data-bk-features-off~="tasks"] Order-related tasks and checklists.,
-html[data-bk-features-off~="tasks"] .bk-set-row:has(Order-related tasks and checklists.){display:none!important}
-html[data-bk-features-off~="prices"] Historical product prices and change comparisons.,
-html[data-bk-features-off~="prices"] .bk-set-row:has(Historical product prices and change comparisons.){display:none!important}
-html[data-bk-features-off~="revision"] Compare earlier document versions. Record history remains.,
-html[data-bk-features-off~="revision"] .bk-set-row:has(Compare earlier document versions. Record history remains.){display:none!important}
-html[data-bk-features-off~="performance"] Historical freight and transport performance.,
-html[data-bk-features-off~="performance"] .bk-set-row:has(Historical freight and transport performance.){display:none!important}
-html[data-bk-features-off~="training"] Process training tool. Core help guides remain.,
-html[data-bk-features-off~="training"] .bk-set-row:has(Process training tool. Core help guides remain.){display:none!important}
+html[data-bk-features-off~="search"] [data-enhancement="search"],
+html[data-bk-features-off~="search"] .bk-set-row:has([data-enhancement="search"]){display:none!important}
+html[data-bk-features-off~="notifications"] [data-enhancement="alerts"],
+html[data-bk-features-off~="notifications"] .bk-set-row:has([data-enhancement="alerts"]){display:none!important}
+html[data-bk-features-off~="calculator"] [data-bk="calculator"],
+html[data-bk-features-off~="calculator"] [data-bk="sales-calculator"],
+html[data-bk-features-off~="calculator"] .bk-calc-button,
+html[data-bk-features-off~="calculator"] .bk-set-row:has([data-bk="calculator"]),
+html[data-bk-features-off~="calculator"] .bk-set-row:has([data-bk="sales-calculator"]),
+html[data-bk-features-off~="calculator"] .bk-set-row:has(.bk-calc-button){display:none!important}
+html[data-bk-features-off~="saleCalc"] [data-bk="sales-calculator"],
+html[data-bk-features-off~="saleCalc"] [data-calc-tab="sale"],
+html[data-bk-features-off~="saleCalc"] [data-calc="to-cost"],
+html[data-bk-features-off~="saleCalc"] .bk-set-row:has([data-bk="sales-calculator"]),
+html[data-bk-features-off~="saleCalc"] .bk-set-row:has([data-calc-tab="sale"]),
+html[data-bk-features-off~="saleCalc"] .bk-set-row:has([data-calc="to-cost"]){display:none!important}
+html[data-bk-features-off~="voice"] .bk-bot-voice,
+html[data-bk-features-off~="voice"] .bk-set-row:has(.bk-bot-voice){display:none!important}
+html[data-bk-features-off~="mail"] [data-ops-open="mail"],
+html[data-bk-features-off~="mail"] [data-rfq-open],
+html[data-bk-features-off~="mail"] .bk-set-row:has([data-ops-open="mail"]),
+html[data-bk-features-off~="mail"] .bk-set-row:has([data-rfq-open]){display:none!important}
+html[data-bk-features-off~="booking"] [data-flow="booking"],
+html[data-bk-features-off~="booking"] .bk-set-row:has([data-flow="booking"]){display:none!important}
+html[data-bk-features-off~="daily"] [data-ops-open="daily"],
+html[data-bk-features-off~="daily"] .bk-set-row:has([data-ops-open="daily"]){display:none!important}
+html[data-bk-features-off~="compare"] [data-ops-open="compare"],
+html[data-bk-features-off~="compare"] .bk-set-row:has([data-ops-open="compare"]){display:none!important}
+html[data-bk-features-off~="sales"] [data-ops-open="sales"],
+html[data-bk-features-off~="sales"] .bk-set-row:has([data-ops-open="sales"]){display:none!important}
+html[data-bk-features-off~="tasks"] [data-flow="tasks"],
+html[data-bk-features-off~="tasks"] .bk-set-row:has([data-flow="tasks"]){display:none!important}
+html[data-bk-features-off~="prices"] [data-flow="prices"],
+html[data-bk-features-off~="prices"] .bk-set-row:has([data-flow="prices"]){display:none!important}
+html[data-bk-features-off~="revision"] [data-flow="revision"],
+html[data-bk-features-off~="revision"] .bk-set-row:has([data-flow="revision"]){display:none!important}
+html[data-bk-features-off~="performance"] [data-flow="performance"],
+html[data-bk-features-off~="performance"] .bk-set-row:has([data-flow="performance"]){display:none!important}
+html[data-bk-features-off~="training"] [data-ops-open="training"],
+html[data-bk-features-off~="training"] .bk-set-row:has([data-ops-open="training"]){display:none!important}
 #bkPanelVersion[role="button"]{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .bk-crm-feature input:disabled+.bk-crm-switch{opacity:.45;cursor:not-allowed}
 .bk-release-overview{display:grid;gap:4px;background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:14px;margin:8px 0 15px;min-width:0}
@@ -1314,7 +1308,7 @@ document.addEventListener('change',e=>{const x=e.target;if(x?.matches?.('[data-p
 document.addEventListener('click',e=>{
  const b=e.target.closest?.('[data-settings-jump],#bkPanelVersion');
  if(b&&session){e.preventDefault();openPanelSettingsSection(b.dataset.settingsJump||'updates');return}
- const disabled=panelFeatureDefs.find(d=>d[7]&&!panelFeatureEnabled(d[0])&&e.target.closest?.(d[7]));
+ const disabled=panelFeatureDefs.find(d=>d[8]&&!panelFeatureEnabled(d[0])&&e.target.closest?.(d[8]));
  if(disabled){e.preventDefault();e.stopImmediatePropagation();panelFeatureAvailable(disabled[0],true)}
 },true);
 document.addEventListener('keydown',e=>{if(e.target?.id==='bkPanelVersion'&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openPanelSettingsSection('updates')}});
