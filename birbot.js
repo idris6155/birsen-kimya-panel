@@ -216,7 +216,7 @@ function sync(){
  const dock=$b('#drawerRoot .drawer'),dh=dock?.querySelector('.drawer-head');
  const hidden=!p.enabled||c.page==='vault'||c.drawerType==='vault'||document.documentElement.dataset.bkMobileMenu==='open'||!!$b('dialog[open],#bkGuide')||!$b('#panelBoot')?.classList.contains('hidden');
  if(hidden){setOpen(false);hideSpeech();root.hidden=true;return}
- if(dh){if(root.parentElement!==dock||dh.nextElementSibling!==root)dh.after(root);root.classList.add('bk-bot-drawer');root.style.setProperty('--bk-bot-drawer-bottom',Math.max(54,(dock.querySelector('.drawer-foot')?.offsetHeight||54)+8)+'px')}
+ if(dh){const mobile=matchMedia('(max-width:780px)').matches,tools=dh.querySelector('.bk-inline');if(mobile&&tools){if(root.parentElement!==tools)tools.append(root)}else if(root.parentElement!==dock||dh.nextElementSibling!==root)dh.after(root);root.classList.add('bk-bot-drawer');root.style.setProperty('--bk-bot-drawer-bottom',Math.max(54,(dock.querySelector('.drawer-foot')?.offsetHeight||54)+8)+'px')}
  else{if(root.parentElement!==document.body)document.body.append(root);root.classList.remove('bk-bot-drawer')}
  root.hidden=false;root.dataset.motion=p.motion?'on':'off';headCopy.lastElementChild.textContent=t('Dış Ticaret Asistanı','Foreign Trade Assistant');
  const k=[c.page,c.drawerType,c.hasDraft,c.purpose,c.docTab,c.crmTab,c.quotesTab].join('|');
@@ -454,5 +454,5 @@ setInterval(()=>{
  const options=[t('Bir sorunuz varsa buradayım.','I am here if you have a question.'),t('Geçmiş siparişleri birlikte bulabiliriz.','We can find past orders.'),t('Bir dış ticaret terimini merak mı ettiniz?','Curious about a trade term?'),t('Evrak hazırlarken yardım edebilirim.','I can help with document preparation.')];
  lastGreeting=Date.now();say(options[Math.floor(lastGreeting/180000)%options.length],'info',5200);
 },30000);
-window.BKBirBot={sync:schedule,reset,settingsHTML,validation,toastNotice};schedule();
+window.addEventListener('resize',schedule,{passive:true});window.BKBirBot={sync:schedule,reset,settingsHTML,validation,toastNotice};schedule();
 })();
