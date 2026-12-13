@@ -19,3 +19,6 @@ jobs:
           persist-credentials: false
       - name: Scan all reachable blobs without printing credentials
         run: python3 security/audit-history.py
+
+      - name: Test encryption and restore validation on synthetic data
+        run: node security/test-backup.cjs
