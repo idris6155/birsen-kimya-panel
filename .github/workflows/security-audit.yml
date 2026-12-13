@@ -23,5 +23,8 @@ jobs:
       - name: Test encryption and restore validation on synthetic data
         run: node security/test-backup.cjs
 
+      - name: Test all academy lessons and progress navigation
+        run: node security/test-training.cjs
+
       - name: Verify independent backup runner with synthetic data only
         run: node security/offsite-backup.cjs --self-test
