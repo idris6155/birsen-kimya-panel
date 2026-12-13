@@ -13,7 +13,7 @@ let dialog=null,body=null,user='',mode='';
 function close(){if(dialog){const d=dialog;dialog=null;body=null;if(d.open)d.close();d.remove()}user='';mode=''}
 function valid(){return !!dialog?.open&&permitted()&&owner()===user}
 function open(kind,seed={}){
- if(!permitted())return;if(kind==='mail'&&!sales())return;if(kind==='sales'&&!sales())return;
+ if(!permitted()||window.BKFeatureCenter?.available(kind,true)===false)return;if(kind==='mail'&&!sales())return;if(kind==='sales'&&!sales())return;
  if(kind==='mail'&&(!seed.kind||seed.kind==='freight')&&window.BKFreight){close();window.BKFreight.open('new',seed);return}
  close();mode=kind;user=owner();const d=E('dialog','bk-ops-dialog');d.id='bkOpsDialog';const head=E('header','bk-feedback-head');const titles={mail:tr('E-posta hazırlama','Email composer'),daily:tr('Günlük çalışma özeti','Daily work summary'),compare:tr('Navlun karşılaştırması','Freight comparison'),sales:tr('Satış analizi','Sales analysis'),training:tr('Personel eğitim merkezi','Staff training')};head.append(E('h2','',titles[kind]||'BİRBot'),B('×',close));head.lastChild.setAttribute('aria-label',tr('Kapat','Close'));body=E('div','bk-feedback-body');d.append(head,body);dialog=d;document.body.append(d);d.addEventListener('cancel',e=>{e.preventDefault();close()});d.addEventListener('close',()=>{if(dialog===d)close()});d.showModal();({mail:mailView,daily:dailyView,compare:compareView,sales:salesView,training:trainingView}[kind]||dailyView)(seed)
 }
