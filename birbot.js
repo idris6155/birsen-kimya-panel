@@ -8,7 +8,20 @@ const button=(label,fn,cls='btn')=>{const b=make('button',cls,label);b.type='but
 /* Illustrated BIRBot collection. Every character has a square safe area,
    original vector artwork and independently namespaced gradient definitions. */
 const mascotLabels=[
- ['bee','Arı robot','Bee robot'],['cow','İnek','Cow'],['chicken','Tavuk','Chicken'],['rooster','Horoz','Rooster'],['sheep','Koyun','Sheep'],['goat','Keçi','Goat'],['pig','Domuz','Pig'],['fish','Balık','Fish'],['rabbit','Tavşan','Rabbit'],['cat','Kedi','Cat'],['dog','Köpek','Dog'],['owl','Baykuş','Owl'],['fox','Tilki','Fox'],['panda','Panda','Panda'],['robot','Robot','Robot'],['scientist','Laboratuvar uzmanı','Laboratory scientist'],['manager','Yönetici','Manager'],['vet','Veteriner','Veterinarian'],['logistics','Lojistik uzmanı','Logistics specialist'],['agronomist','Ziraat uzmanı','Agricultural specialist']
+ ['bee','Arı robot','Bee robot'],['cow','İnek','Cow'],['chicken','Tavuk','Chicken'],['rooster','Horoz','Rooster'],['sheep','Koyun','Sheep'],['goat','Keçi','Goat'],['pig','Domuz','Pig'],['fish','Balık','Fish'],['rabbit','Tavşan','Rabbit'],['cat','Kedi','Cat'],['dog','Köpek','Dog'],['owl','Baykuş','Owl'],['fox','Tilki','Fox'],['panda','Panda','Panda'],['robot','Robot','Robot'],['scientist','Laboratuvar uzmanı','Laboratory scientist'],['manager','Yönetici','Manager'],['vet','Veteriner','Veterinarian'],['logistics','Lojistik uzmanı','Logistics specialist'],['agronomist','Ziraat uzmanı','Agricultural specialist'],
+ ["sales","Satış uzmanı","Sales specialist"],
+ ["export","Dış ticaret uzmanı","Foreign trade specialist"],
+ ["customs","Gümrük uzmanı","Customs specialist"],
+ ["accounting","Muhasebe uzmanı","Accounting specialist"],
+ ["finance","Finans uzmanı","Finance specialist"],
+ ["purchasing","Satın alma uzmanı","Purchasing specialist"],
+ ["quality","Kalite kontrol uzmanı","Quality control specialist"],
+ ["warehouse","Depo sorumlusu","Warehouse supervisor"],
+ ["production","Üretim sorumlusu","Production supervisor"],
+ ["support","Müşteri temsilcisi","Customer service representative"],
+ ["it","Bilgi işlem uzmanı","IT specialist"],
+ ["hr","İnsan kaynakları uzmanı","HR specialist"],
+ ["marketing","Pazarlama uzmanı","Marketing specialist"]
 ];
 const outline='#344351';
 function tint(hex,amount){
@@ -92,8 +105,9 @@ function makeMascot(kind){
   const wings=bee?'<g class="bk-bot-wing">'+p('M40 77Q12 73 8 51Q7 29 25 35Q43 41 51 70Z',grad('#c9edf5'),'#8ab8ca',1.8)+p('M23 45L39 65','none','#91bbcf',1.7)+'</g><g class="bk-bot-wing r">'+p('M104 77Q132 73 136 51Q137 29 119 35Q101 41 93 70Z',grad('#c9edf5'),'#8ab8ca',1.8)+p('M121 45L105 65','none','#91bbcf',1.7)+'</g>':'';
   out=shadow+wings+el(72,108,32,26,grad(c),dark,2.2)+paws(c)+el(38,109,11,14,grad(c),dark,1.8)+el(106,109,11,14,grad(c),dark,1.8)+(bee?p('M43 110Q72 121 101 110L98 121Q72 131 46 121Z','#41505d'):'')+p(bee?'M55 35L43 12 M89 35L101 12':'M72 31V12','none','#465968',4)+(bee?ci(42,11,6,grad('#f18b45'),dark,1.4)+ci(102,11,6,grad('#f18b45'),dark,1.4):ci(72,11,6,grad('#efb353'),dark,1.4))+rr(22,49,14,31,7,grad(c),dark,2)+rr(108,49,14,31,7,grad(c),dark,2)+rr(30,26,84,67,25,grad(c),dark,2.5)+rr(40,38,64,43,15,grad('#304e63',.1,.32),'#1f3447',1.5)+p('M46 44Q62 36 87 44','none','#9cdaeb44',2.5)+'<g class="bk-bot-eye">'+rr(51,54,12,8,3.5,grad('#9df1f1'),'#76cbd2',.8)+rr(81,54,12,8,3.5,grad('#9df1f1'),'#76cbd2',.8)+ci(54,56,1.2,'#fff')+ci(84,56,1.2,'#fff')+'</g>'+p('M66 70Q72 73 78 70','none','#d5fcfa',2)+rr(61,103,22,15,5,'#d9eef1','#55768b',1.6)+ci(67,110,2.4,'#6da6aa')+ci(77,110,2.4,'#e6a14e');
  }else{
-  const skin=kind==='manager'?'#b98969':kind==='vet'?'#f0c6a9':'#dcb18e',hair=kind==='vet'?'#795344':'#574238';
-  const jacket={scientist:'#eaf1f4',manager:'#3e5878',vet:'#75a69c',logistics:'#e4a044',agronomist:'#7c986b'}[kind]||'#7794ad';
+  const professionalPalette={"sales":["#456d84","#d9ae8b","#504238"],"export":["#54657e","#be9475","#3e3835"],"customs":["#5e6b7b","#e4bf9f","#635046"],"accounting":["#657c6e","#deb392","#594b3f"],"finance":["#324f69","#c79b7f","#403b36"],"purchasing":["#7b7561","#d3ab88","#695344"],"quality":["#719390","#edd0b5","#51433b"],"warehouse":["#8f7755","#c8a07a","#483f36"],"production":["#687d89","#d5b091","#4b433e"],"support":["#64849c","#e6bc9d","#765548"],"it":["#536579","#d4af91","#46413d"],"hr":["#7e6e81","#e2b99b","#594840"],"marketing":["#8b7367","#bf987d","#4c423b"]}[kind];
+  const skin=professionalPalette?.[1]||(kind==='manager'?'#b98969':kind==='vet'?'#f0c6a9':'#dcb18e'),hair=professionalPalette?.[2]||(kind==='vet'?'#795344':'#574238');
+  const jacket=professionalPalette?.[0]||({scientist:'#eaf1f4',manager:'#3e5878',vet:'#75a69c',logistics:'#e4a044',agronomist:'#7c986b'}[kind]||'#7794ad');
   const clothes=p('M36 135Q32 107 48 98 L61 92H83L96 98Q112 107 108 135Z',grad(jacket),outline,2)+p('M61 94L72 113L83 94Z','#f9f4eb','#667782',1.4)+rr(68,87,8,14,4,grad(skin))+p('M48 105L51 133M96 105L93 133','none',tint(jacket,-.24),1.8);
   const head=el(36,67,8,12,grad(skin),'#9e755d',1.5)+el(108,67,8,12,grad(skin),'#9e755d',1.5)+rr(39,27,66,69,29,grad(skin),'#9e755d',1.8)+p(kind==='vet'?'M36 58Q29 20 65 19Q111 16 109 61L100 50Q92 34 85 33Q68 43 49 42L45 65Z':'M37 54Q30 20 69 18Q111 18 107 54L98 48L90 34Q68 46 45 40L43 55Z',grad(hair), '#5e493e',1.8)+shine(60,27,11,3)+eyes(58,86,61,'#705040',.88)+p('M72 68L68 75Q72 78 76 75','none','#b48770',1.7)+blush(78)+smile(82);
   let detail='';
@@ -101,7 +115,35 @@ function makeMascot(kind){
   else if(kind==='manager')detail=p('M54 97L49 111L60 116L57 135M90 97L95 111L84 116L87 135','none','#293f58',2)+p('M69 102H75L79 128L72 135L65 128Z',grad('#cf8746'),'#a86639',1.4)+tablet(41,107);
   else if(kind==='vet')detail=p('M53 103V114Q53 126 64 126Q75 126 75 114V107M89 103V123','none','#365866',3)+ci(89,125,5,'#e8f1f0','#365866',1.8)+rr(94,104,13,17,3,'#ecf5f0')+p('M100.5 108V117M96 112.5H105','none','#5e9a87',2);
   else if(kind==='logistics')detail=p('M43 101L47 135M101 101L97 135','none','#fff1ae',5)+p('M37 40Q38 11 72 9Q106 11 107 40Z',grad('#edbd57'),'#a67a35',2)+rr(31,37,82,8,4,grad('#f5ce70'),'#a67a35',1.7)+p('M72 12V35','none','#c7953e',2)+badge(88,116);
-  else detail=p('M40 38L48 13Q72 5 96 13L104 38Z',grad('#d9be8a'),'#987e55',2)+el(72,40,48,7,grad('#c9ab75'),'#987e55',1.6)+p('M48 32H96','none','#8c714a',3)+p('M94 125V108M94 117Q81 117 85 109Q94 110 94 117M94 120Q107 120 103 110Q94 112 94 120Z',grad('#a4cc80'),'#537b49',1.5)+tablet(42,107);
+  else if(kind==='agronomist')detail=p('M40 38L48 13Q72 5 96 13L104 38Z',grad('#d9be8a'),'#987e55',2)+el(72,40,48,7,grad('#c9ab75'),'#987e55',1.6)+p('M48 32H96','none','#8c714a',3)+p('M94 125V108M94 117Q81 117 85 109Q94 110 94 117M94 120Q107 120 103 110Q94 112 94 120Z',grad('#a4cc80'),'#537b49',1.5)+tablet(42,107);
+  else{
+   const clipboard=(x=91,y=106,check=false)=>rr(x,y,25,30,4,grad('#a68e73'),outline,1.6)+rr(x+3,y+3,19,24,2,'#f8f5ed')+rr(x+7,y-2,11,5,2,'#778794',outline,1)+p('M'+(x+6)+' '+(y+10)+'h13 M'+(x+6)+' '+(y+15)+'h13 M'+(x+6)+' '+(y+20)+'h9','none','#89949a',1.5)+(check?p('M'+(x+10)+' '+(y+19)+'l3 4 7 -8','none','#54826c',2):'');
+   const calculator=()=>rr(92,104,23,32,4,grad('#43546a'),outline,1.6)+rr(96,108,15,7,2,'#cee2d8')+[0,1,2].map(i=>[0,1,2].map(j=>rr(96+i*5,119+j*5,3.6,3.6,1,'#d6dee5')).join('')).join('');
+   const folder=(c='#b5a077')=>p('M82 110V105H93L97 110H116V133H82Z',grad(c),outline,1.5)+p('M82 115H119L114 135H79Z',grad(c,.28,.14),outline,1.5)+p('M87 119H105','none','#f7f3e6',2);
+   const globe=()=>ci(101,119,15,grad('#88b3bb'),'#426878',1.7)+el(101,119,7,15,'none','#426878',1.4)+p('M86 119H116 M90 112Q101 116 112 112 M90 126Q101 122 112 126','none','#426878',1.3);
+   const box=()=>p('M84 114L101 105L118 114L101 124Z',grad('#d3b486'),'#947957',1.4)+p('M84 114V130L101 137V124Z',grad('#bca077'),'#947957',1.4)+p('M101 124L118 114V130L101 137Z',grad('#c5a77a'),'#947957',1.4)+p('M93 110L110 119V127','none','#f4e6c6',2.3);
+   const hardhat=(c='#c9a461')=>p('M37 40Q38 11 72 9Q106 11 107 40Z',grad(c),'#806d49',2)+rr(31,37,82,8,4,grad(c,.38,.12),'#806d49',1.6)+p('M72 13V35','none',tint(c,-.18),2);
+   const spectacles=rr(47,54,22,14,4,'none','#526372',1.7)+rr(75,54,22,14,4,'none','#526372',1.7)+p('M69 61H75','none','#526372',1.6);
+   const tie=(c)=>p('M69 102H75L78 126L72 134L66 126Z',grad(c),tint(c,-.2),1.1);
+   const headset=p('M34 67V55Q34 27 72 27Q110 27 110 55V66','none','#405465',3)+rr(29,59,11,19,5,grad('#52677b'),outline,1.4)+rr(104,59,11,19,5,grad('#52677b'),outline,1.4)+p('M110 76Q108 87 89 88','none','#405465',2.4)+ci(87,88,3,'#52677b');
+   const screen=rr(85,107,36,25,3,grad('#536b7e'),outline,1.6)+rr(89,111,28,17,2,'#dcecef')+p('M95 115L91 119L95 123 M111 115L115 119L111 123 M105 114L101 124','none','#426c7d',1.7)+p('M103 132V135 M92 136H114','none','#405465',2.4);
+   const chart=rr(85,105,33,31,4,'#f1f4f2',outline,1.5)+p('M90 129H113 M91 111V129','none','#84919a',1.2)+rr(95,120,4,8,1,'#729a94')+rr(102,115,4,13,1,'#6285a4')+rr(109,110,4,18,1,'#b99768')+p('M94 117L102 110L111 108','none','#52677b',1.4);
+   const gear=ci(104,121,13,grad('#b9c5cb'),'#566a77',2)+[0,45,90,135,180,225,270,315].map(a=>group(rr(101,104,6,6,1,'#a5b3bd','#566a77',.9),'rotate('+a+' 104 121)')).join('')+ci(104,121,5,'#687d89','#566a77',1);
+   const idcard=rr(87,107,25,29,4,'#eef3f4','#6f7f8b',1.4)+ci(99.5,116,4,'#8198a7')+p('M93 124Q99.5 119 106 124V128H93Z','#8198a7')+p('M92 132H107','none','#9ba8b0',1.4);
+   if(kind==='sales')detail=tie('#547b85')+chart;
+   else if(kind==='export')detail=tie('#8b9a9c')+globe;
+   else if(kind==='customs')detail=tie('#77879b')+clipboard(90,105,true);
+   else if(kind==='accounting')detail=spectacles+calculator();
+   else if(kind==='finance')detail=tie('#8d8067')+chart+spectacles;
+   else if(kind==='purchasing')detail=folder('#b5a281')+badge(66,117);
+   else if(kind==='quality')detail=clipboard(90,105,true)+spectacles;
+   else if(kind==='warehouse')detail=hardhat('#d2ab61')+box();
+   else if(kind==='production')detail=hardhat('#a5b6c3')+gear;
+   else if(kind==='support')detail=headset+badge(89,119);
+   else if(kind==='it')detail=spectacles+screen;
+   else if(kind==='hr')detail=idcard+folder('#ab9aa6');
+   else if(kind==='marketing')detail=p('M86 113L115 103V128L86 118Z',grad('#d8b17e'),outline,1.6)+rr(81,112,9,9,2,'#60788a',outline,1.3)+p('M94 120L97 134H104L102 122','none','#60788a',4)+p('M119 109L126 105 M120 116H128 M119 123L126 127','none','#8b7a65',2);
+  }
   out=shadow+clothes+head+detail;
  }
  return '<svg class="bk-bot-art" viewBox="0 0 144 144" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>'+defs+'</defs>'+out+'</svg>';
@@ -111,7 +153,9 @@ let mascotArtSequence=0;
 const mascotMarkup=svg=>svg.replaceAll('__MASCOT__','bkMascot'+(++mascotArtSequence)+'_');
 const mascotFor=id=>mascots.find(m=>m[0]===id)||mascots[0];
 function mascotPicker(selected){
- return '<section class="bk-mascot-picker"><div class="bk-mascot-heading"><div><strong>'+t('Kişisel maskotunuz','Your personal mascot')+'</strong><small>'+t('Karakterinizi seçin. Seçim sağ alttaki BİRBot’a anında yansır.','Choose your character. It immediately appears in BİRBot.')+'</small></div><span class="bk-mascot-count">'+mascots.length+'</span></div><div class="bk-mascot-grid" role="group" aria-label="'+t('BİRBot maskotları','BİRBot mascots')+'">'+mascots.map(([id,tr,en,svg])=>'<button type="button" class="bk-mascot-card" data-bot-mascot="'+id+'" aria-pressed="'+(id===selected)+'">'+mascotMarkup(svg)+'<span>'+t(tr,en)+'</span><span class="bk-mascot-check" aria-hidden="true">✓</span></button>').join('')+'</div></section>';
+ const card=([id,tr,en,svg])=>'<button type="button" class="bk-mascot-card" data-bot-mascot="'+id+'" aria-pressed="'+(id===selected)+'">'+mascotMarkup(svg)+'<span>'+t(tr,en)+'</span><span class="bk-mascot-check" aria-hidden="true">✓</span></button>';
+ const group=(tr,en,items)=>'<div class="bk-mascot-category"><h4>'+t(tr,en)+' <small>'+items.length+'</small></h4><div class="bk-mascot-grid" role="group" aria-label="'+t(tr,en)+'">'+items.map(card).join('')+'</div></div>';
+ return '<section class="bk-mascot-picker"><div class="bk-mascot-heading"><div><strong>'+t('Kişisel maskotunuz','Your personal mascot')+'</strong><small>'+t('Karakterinizi seçin. Seçim sağ alttaki BİRBot’a anında yansır.','Choose your character. It immediately appears in BİRBot.')+'</small></div><span class="bk-mascot-count">'+mascots.length+'</span></div>'+group('Meslek karakterleri','Professional characters',mascots.slice(15))+group('Hayvanlar ve robotlar','Animals and robots',mascots.slice(0,15))+'</section>';
 }
 function applyMascot(id){const m=mascotFor(id);if(root.dataset.mascot!==m[0]){launcher.innerHTML=mascotMarkup(m[3]);avatar.innerHTML=mascotMarkup(m[3]);root.dataset.mascot=m[0]}for(const b of document.querySelectorAll('[data-bot-mascot]'))b.setAttribute('aria-pressed',String(b.dataset.botMascot===m[0]));}
 
