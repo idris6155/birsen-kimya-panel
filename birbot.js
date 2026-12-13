@@ -28,7 +28,7 @@ function tint(hex,amount){
  const x=hex.replace('#','');const rgb=[0,2,4].map(i=>parseInt(x.slice(i,i+2),16));
  return '#'+rgb.map(n=>Math.round(amount>=0?n+(255-n)*amount:n*(1+amount)).toString(16).padStart(2,'0')).join('');
 }
-function makeMascot(kind){
+function makeMascot(kind,gender='male'){
  let defs='',seq=0;
  const grad=(c,soft=.25,deep=.16)=>{
   const id='__MASCOT__g'+seq++;
@@ -109,7 +109,9 @@ function makeMascot(kind){
   const skin=professionalPalette?.[1]||(kind==='manager'?'#b98969':kind==='vet'?'#f0c6a9':'#dcb18e'),hair=professionalPalette?.[2]||(kind==='vet'?'#795344':'#574238');
   const jacket=professionalPalette?.[0]||({scientist:'#eaf1f4',manager:'#3e5878',vet:'#75a69c',logistics:'#e4a044',agronomist:'#7c986b'}[kind]||'#7794ad');
   const clothes=p('M36 135Q32 107 48 98 L61 92H83L96 98Q112 107 108 135Z',grad(jacket),outline,2)+p('M61 94L72 113L83 94Z','#f9f4eb','#667782',1.4)+rr(68,87,8,14,4,grad(skin))+p('M48 105L51 133M96 105L93 133','none',tint(jacket,-.24),1.8);
-  const head=el(36,67,8,12,grad(skin),'#9e755d',1.5)+el(108,67,8,12,grad(skin),'#9e755d',1.5)+rr(39,27,66,69,29,grad(skin),'#9e755d',1.8)+p(kind==='vet'?'M36 58Q29 20 65 19Q111 16 109 61L100 50Q92 34 85 33Q68 43 49 42L45 65Z':'M37 54Q30 20 69 18Q111 18 107 54L98 48L90 34Q68 46 45 40L43 55Z',grad(hair), '#5e493e',1.8)+shine(60,27,11,3)+eyes(58,86,61,'#705040',.88)+p('M72 68L68 75Q72 78 76 75','none','#b48770',1.7)+blush(78)+smile(82);
+  const female=gender==='female';
+  const hairBack=female?p('M34 66Q24 22 63 17Q103 11 111 44L115 89Q115 104 103 114L91 99L91 57L51 57L51 99L38 114Q27 106 29 89Z',grad(hair),'#5e493e',1.8):'';
+  const head=el(36,67,8,12,grad(skin),'#9e755d',1.5)+el(108,67,8,12,grad(skin),'#9e755d',1.5)+rr(39,27,66,69,29,grad(skin),'#9e755d',1.8)+p(female?'M36 59Q29 20 65 18Q110 14 109 59L100 51Q92 41 85 32Q69 45 48 42L44 65Z':kind==='vet'?'M36 58Q29 20 65 19Q111 16 109 61L100 50Q92 34 85 33Q68 43 49 42L45 65Z':'M37 54Q30 20 69 18Q111 18 107 54L98 48L90 34Q68 46 45 40L43 55Z',grad(hair), '#5e493e',1.8)+shine(60,27,11,3)+eyes(58,86,61,'#705040',.88)+p('M72 68L68 75Q72 78 76 75','none','#b48770',1.7)+blush(78)+smile(82);
   let detail='';
   if(kind==='scientist')detail=p('M54 99L47 112L60 117L55 135 M90 99L97 112L84 117L89 135','none','#849ca9',1.8)+rr(47,52,22,19,5,'#e6f6fc40','#3e647a',2)+rr(75,52,22,19,5,'#e6f6fc40','#3e647a',2)+p('M69 61H75','none','#3e647a',2)+p('M98 121L105 109V101H112V109L120 124Q121 131 115 131H103Q97 131 98 121Z',grad('#a3dbca'),'#537e82',1.7)+p('M101 121H118','none','#537e82',1.8)+badge(89,120);
   else if(kind==='manager')detail=p('M54 97L49 111L60 116L57 135M90 97L95 111L84 116L87 135','none','#293f58',2)+p('M69 102H75L79 128L72 135L65 128Z',grad('#cf8746'),'#a86639',1.4)+tablet(41,107);
@@ -144,20 +146,28 @@ function makeMascot(kind){
    else if(kind==='hr')detail=idcard+folder('#ab9aa6');
    else if(kind==='marketing')detail=p('M86 113L115 103V128L86 118Z',grad('#d8b17e'),outline,1.6)+rr(81,112,9,9,2,'#60788a',outline,1.3)+p('M94 120L97 134H104L102 122','none','#60788a',4)+p('M119 109L126 105 M120 116H128 M119 123L126 127','none','#8b7a65',2);
   }
-  out=shadow+clothes+head+detail;
+  out=shadow+hairBack+clothes+head+detail;
  }
  return '<svg class="bk-bot-art" viewBox="0 0 144 144" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>'+defs+'</defs>'+out+'</svg>';
 }
-const mascots=mascotLabels.map(([id,tr,en])=>[id,tr,en,makeMascot(id)]);
+const mascots=mascotLabels.map(([id,tr,en])=>[id,tr,en,makeMascot(id,'male')]);
+const femaleMascots=new Map(mascotLabels.slice(15).map(([id])=>[id,makeMascot(id,'female')]));
+const genderFor=value=>['female','male'].includes(value)?value:'';
+const artFor=(m,gender)=>gender==='female'?(femaleMascots.get(m[0])||m[3]):m[3];
 let mascotArtSequence=0;
 const mascotMarkup=svg=>svg.replaceAll('__MASCOT__','bkMascot'+(++mascotArtSequence)+'_');
 const mascotFor=id=>mascots.find(m=>m[0]===id)||mascots[0];
-function mascotPicker(selected){
- const card=([id,tr,en,svg])=>'<button type="button" class="bk-mascot-card" data-bot-mascot="'+id+'" aria-pressed="'+(id===selected)+'">'+mascotMarkup(svg)+'<span>'+t(tr,en)+'</span><span class="bk-mascot-check" aria-hidden="true">✓</span></button>';
- const group=(tr,en,items)=>'<div class="bk-mascot-category"><h4>'+t(tr,en)+' <small>'+items.length+'</small></h4><div class="bk-mascot-grid" role="group" aria-label="'+t(tr,en)+'">'+items.map(card).join('')+'</div></div>';
- return '<section class="bk-mascot-picker"><div class="bk-mascot-heading"><div><strong>'+t('Kişisel maskotunuz','Your personal mascot')+'</strong><small>'+t('Karakterinizi seçin. Seçim sağ alttaki BİRBot’a anında yansır.','Choose your character. It immediately appears in BİRBot.')+'</small></div><span class="bk-mascot-count">'+mascots.length+'</span></div>'+group('Meslek karakterleri','Professional characters',mascots.slice(15))+group('Hayvanlar ve robotlar','Animals and robots',mascots.slice(0,15))+'</section>';
+function mascotPicker(selected,gender){
+ const card=m=>{const [id,tr,en]=m;return '<button type="button" class="bk-mascot-card" data-bot-mascot="'+id+'" aria-pressed="'+(id===selected)+'">'+mascotMarkup(artFor(m,gender))+'<span>'+t(tr,en)+'</span><span class="bk-mascot-check" aria-hidden="true">✓</span></button>'};
+ const group=(tr,en,items)=>'<div class="bk-mascot-category"><h4>'+t(tr,en)+'</h4><div class="bk-mascot-grid" role="group" aria-label="'+t(tr,en)+'">'+items.map(card).join('')+'</div></div>';
+ const genderButton=(id,tr,en)=>'<button type="button" class="bk-mascot-gender-btn" data-bot-gender="'+id+'" aria-pressed="'+(gender===id)+'">'+t(tr,en)+'</button>';
+ return '<section class="bk-mascot-picker"><div class="bk-mascot-heading"><div><strong>'+t('Kişisel maskotunuz','Your personal mascot')+'</strong><small>'+t('Önce meslek karakterinizin görünümünü seçin. Hayvan ve robot maskotları bu tercihten bağımsızdır.','Choose the appearance of your professional character first. Animals and robots are independent of this preference.')+'</small></div></div><div class="bk-mascot-gender" role="group" aria-label="'+t('Maskot cinsiyeti','Mascot gender')+'"><span>'+t('Maskot cinsiyeti','Mascot gender')+'</span><div>'+genderButton('female','Kadın','Female')+genderButton('male','Erkek','Male')+'</div></div>'+(gender?group('Meslek karakterleri','Professional characters',mascots.slice(15)):'<p class="bk-mascot-gender-note">'+t('Meslek karakterlerini görmek için kadın veya erkek seçin.','Choose female or male to view professional characters.')+'</p>')+group('Hayvanlar ve robotlar','Animals and robots',mascots.slice(0,15))+'</section>';
 }
-function applyMascot(id){const m=mascotFor(id);if(root.dataset.mascot!==m[0]){launcher.innerHTML=mascotMarkup(m[3]);avatar.innerHTML=mascotMarkup(m[3]);root.dataset.mascot=m[0]}for(const b of document.querySelectorAll('[data-bot-mascot]'))b.setAttribute('aria-pressed',String(b.dataset.botMascot===m[0]));}
+function applyMascot(id,gender){
+ const m=mascotFor(id),g=genderFor(gender);
+ if(root.dataset.mascot!==m[0]||root.dataset.mascotGender!==g){launcher.innerHTML=mascotMarkup(artFor(m,g));avatar.innerHTML=mascotMarkup(artFor(m,g));root.dataset.mascot=m[0];root.dataset.mascotGender=g}
+ for(const b of document.querySelectorAll('[data-bot-mascot]'))b.setAttribute('aria-pressed',String(b.dataset.botMascot===m[0]));
+}
 
 const root=make('div','');root.id='bkBirBot';root.hidden=true;
 const panel=make('section','bk-bot-panel');panel.id='bkBirBotPanel';panel.hidden=true;panel.setAttribute('aria-label','BİRBot');
@@ -173,12 +183,12 @@ let opened=false,view='home',stepIndex=0,contextKey='',owner='',greeted=false,no
 const activeUser=()=>{try{return session?.user?.id&&memberRole&&!$b('.shell')?.classList.contains('hidden')?session.user.id:''}catch{return ''}};
 const context=()=>window.BK?.helpContext?.()||{page:document.documentElement.dataset.panelPage||'home'};
 const prefsKey=()=>{const id=activeUser();return id?'bk-birbot-v1:'+id:null};
-const defaults=()=>({enabled:true,motion:true,alerts:true,mascot:'bee'});
-function read(){try{const p=JSON.parse(localStorage.getItem(prefsKey())||'{}');return {enabled:p.enabled!==false,motion:p.motion!==false,alerts:p.alerts!==false,mascot:mascotFor(p.mascot)[0]}}catch{return defaults()}}
+const defaults=()=>({enabled:true,motion:true,alerts:true,mascot:'bee',mascotGender:''});
+function read(){try{const p=JSON.parse(localStorage.getItem(prefsKey())||'{}');return {enabled:p.enabled!==false,motion:p.motion!==false,alerts:p.alerts!==false,mascot:mascotFor(p.mascot)[0],mascotGender:genderFor(p.mascotGender)}}catch{return defaults()}}
 function write(p){const key=prefsKey();if(!key)return false;try{localStorage.setItem(key,JSON.stringify(p));return true}catch{return false}}
 function settingsHTML(){
  const p=read(),row=(k,a,b)=>'<label><input type="checkbox" data-bot-pref="'+k+'" '+(p[k]?'checked':'')+'> <span>'+t(a,b)+'</span></label>';
- return '<div class="bk-bot-settings">'+row('enabled','BİRBot görünsün','Show BİRBot')+row('motion','Maskot animasyonu','Mascot animation')+row('alerts','Otomatik hata ve yardım uyarıları','Automatic error and help alerts')+mascotPicker(p.mascot)+'<button class="btn" type="button" data-bot-reset>'+t('Varsayılan ayarlar','Default settings')+'</button><small>'+t('Tercihler bu cihazda hesabınıza özeldir. Sesli komut desteklenen tarayıcıda mikrofonla çalışır; komut önce metne çevrilir, Sor düğmesiyle onaylanır. BİRBot otomatik kayıt değiştirmez.','Preferences are personal to this device. BİRBot does not change records.')+'</small></div>';
+ return '<div class="bk-bot-settings">'+row('enabled','BİRBot görünsün','Show BİRBot')+row('motion','Maskot animasyonu','Mascot animation')+row('alerts','Otomatik hata ve yardım uyarıları','Automatic error and help alerts') +mascotPicker(p.mascot,p.mascotGender)+'<button class="btn" type="button" data-bot-reset>'+t('Varsayılan ayarlar','Default settings')+'</button><small>'+t('Tercihler bu cihazda hesabınıza özeldir. Sesli komut desteklenen tarayıcıda mikrofonla çalışır; komut önce metne çevrilir, Sor düğmesiyle onaylanır. BİRBot otomatik kayıt değiştirmez.','Preferences are personal to this device. BİRBot does not change records.')+'</small></div>';
 }
 function setOpen(next){
  if(!next)stopVoice();if(next&&root.hidden)return;
@@ -201,7 +211,7 @@ function reset(){setOpen(false);hideSpeech();clearHighlight();lastNotice=null;se
 function schedule(){if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;sync()})}
 function sync(){
  const id=activeUser(),c=context(),p=read();
- if(!id){if(owner||!root.hidden)reset();return}applyMascot(p.mascot);
+ if(!id){if(owner||!root.hidden)reset();return}applyMascot(p.mascot,p.mascotGender);
  if(id!==owner||roleKey!==memberRole){owner=id;roleKey=memberRole;contextKey='';greeted=false;lastGreeting=0;lastNotice=null;question='';articleId='';setAlert(false);view='home';stepIndex=0}
  const dock=$b('#drawerRoot .drawer'),dh=dock?.querySelector('.drawer-head');
  const hidden=!p.enabled||c.page==='vault'||c.drawerType==='vault'||document.documentElement.dataset.bkMobileMenu==='open'||!!$b('dialog[open],#bkGuide')||!$b('#panelBoot')?.classList.contains('hidden');
@@ -417,7 +427,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
  const k=e.target.dataset.botPref;if(!['enabled','motion','alerts'].includes(k))return;const p=read();p[k]=e.target.checked;if(!write(p)){e.target.checked=!e.target.checked;toast(t('Tercih kaydedilemedi.','Preference could not be saved.'));return}if(k==='alerts'&&!p.alerts){hideSpeech();lastNotice=null;setAlert(false)}sync();
 });
-document.addEventListener('click',e=>{const choice=e.target.closest('[data-bot-mascot]');if(choice){const p=read();p.mascot=mascotFor(choice.dataset.botMascot)[0];if(write(p)){applyMascot(p.mascot);sync()}else toast(t('Tercih kaydedilemedi.','Preference could not be saved.'));return}if(e.target.closest('[data-bot-reset]')){if(write(defaults())){render();sync()}else toast(t('Tercih kaydedilemedi.','Preference could not be saved.'))}});
+document.addEventListener('click',e=>{const genderChoice=e.target.closest('[data-bot-gender]');if(genderChoice){const p=read(),g=genderFor(genderChoice.dataset.botGender);if(!g)return;p.mascotGender=g;if(write(p)){const picker=genderChoice.closest('.bk-mascot-picker');if(picker){picker.outerHTML=mascotPicker(p.mascot,g);document.querySelector('[data-bot-gender="'+g+'"]')?.focus({preventScroll:true})}sync()}else toast(t('Tercih kaydedilemedi.','Preference could not be saved.'));return}const choice=e.target.closest('[data-bot-mascot]');if(choice){const p=read();p.mascot=mascotFor(choice.dataset.botMascot)[0];if(femaleMascots.has(p.mascot)&&!p.mascotGender)return;if(write(p)){applyMascot(p.mascot,p.mascotGender);sync()}else toast(t('Tercih kaydedilemedi.','Preference could not be saved.'));return}if(e.target.closest('[data-bot-reset]')){if(write(defaults())){render();sync()}else toast(t('Tercih kaydedilemedi.','Preference could not be saved.'))}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&opened&&!$b('dialog[open]')){e.preventDefault();e.stopImmediatePropagation();setOpen(false);launcher.focus()}},true);
 new MutationObserver(schedule).observe(document.documentElement,{attributes:true,attributeFilter:['data-panel-page','data-bk-mobile-menu']});
 const drawerRoot=$b('#drawerRoot');if(drawerRoot)new MutationObserver(schedule).observe(drawerRoot,{childList:true});
