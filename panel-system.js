@@ -12,7 +12,7 @@ function pulse(force=false){
 }
 for(const event of ['pointerdown','keydown','touchstart'])document.addEventListener(event,()=>{lastInput=Date.now();pulse()},{passive:true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){lastInput=Date.now();pulse(true)}});setInterval(()=>pulse(),60000);
-async function leaving(){if(!allowed())return;const uid=session.user.id,sid=jwtId();if(!sid)return;try{await api('panel_presence?user_id=eq.'+encodeURIComponent(uid)+'&session_id=eq.'+encodeURIComponent(sid)+'&tab_id=eq.'+encodeURIComponent(tab),{method:'DELETE'})}catch{}}
+async function leaving(){if(!allowed())return;const uid=session.user.id,sid=jwtId();if(!sid)return;try{await fetch(API_URL+'/rest/v1/panel_presence?user_id=eq.'+encodeURIComponent(uid)+'&session_id=eq.'+encodeURIComponent(sid)+'&tab_id=eq.'+encodeURIComponent(tab),{method:'DELETE',headers:{apikey:API_KEY,Authorization:'Bearer '+session.access_token},keepalive:true,cache:'no-store'})}catch{}}
 function reset(){close();lastSent=0;lastInput=Date.now();tab=crypto.randomUUID()}
 function close(){if(dialog){dialog.close();dialog.remove();dialog=null}}
 const time=x=>x?new Date(x).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'}):'—';
