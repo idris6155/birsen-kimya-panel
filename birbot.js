@@ -54,7 +54,7 @@ function makeMascot(kind){
   const coat='#f2f0f4',pink='#e69aaa';
   // Both ears remain inside y=5..63; the previous negative coordinates are gone.
   const ears=p('M45 58 C25 41 22 12 35 7 C52 1 64 33 65 54Z',grad(coat),'#6b6578',2.2)+p('M79 54 C80 33 92 1 109 7 C122 12 119 41 99 58Z',grad(coat),'#6b6578',2.2)+p('M48 46 C34 33 31 16 38 15 C46 12 56 36 57 49Z',grad(pink),'#cd8799',1.2)+p('M87 49 C88 36 98 12 106 15 C113 16 110 33 96 46Z',grad(pink),'#cd8799',1.2);
-  out=shadow+body(coat,tablet(39,104)+badge(94,113))+ears+face(coat,70,43,33)+tuft(coat)+eyes(54,90,68,'#79503e')+el(72,83,18,10,'#fffafd')+nose(78)+smile(85)+blush(82)+scarf('#3979c7');
+  out=shadow+body(coat,tablet(39,104)+badge(94,113))+ears+face(coat,70,43,33)+group(tuft(coat),'translate(0 12)')+eyes(54,90,68,'#79503e')+el(72,83,18,10,'#fffafd')+nose(78)+smile(85)+blush(82)+scarf('#3979c7');
  }else if(kind==='cow'){
   const c='#f5eee2';
   const ears=el(26,45,18,11,grad('#7f5a45'),outline)+el(118,45,18,11,grad('#7f5a45'),outline)+el(26,45,10,5,'#dbac9b')+el(118,45,10,5,'#dbac9b')+p('M42 35 Q28 22 37 9 Q40 23 55 26 M89 26 Q104 23 107 9 Q116 22 102 35Z',grad('#ecd3a5'),outline,2);
