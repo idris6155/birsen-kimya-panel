@@ -39,12 +39,12 @@ labels:guide('Etiket Stok','Her renk için muhasebe ve laboratuvar sayımların�
  step('Uyarı ve ihtiyaç kontrolü yap','Kullanılabilir stok minimumun altına düştüğünde uyarıya bak. Alınacak paket alanı bekleyen siparişi de hesaba katar. Kaydet.','#bkContextActions')
 ],['Birimleri karıştırma: açık adet ve ayrılan miktar adet; tam/bekleyen paket paket cinsidir.','İki kat da sayılmadan toplam kesinleşmez.','Teslimi iki kez fiziksel stoka ekleme.'],'Sonuç: gerçek stok, boştaki adet ve ilave sipariş ihtiyacı.'),
 crm:guide('CRM & Satış','Müşteri ve satış takip merkezini kullan.',[
- step('Müşteri bilgilerini kaydet','Yeni müşteri ile firma, ülke ve iletişim bilgilerini kaydet. Müşteri bilgileri ekranında mevcut sipariş ve proformaları incele.','[data-bk="new-customer"]','','customers'),
+ step('Müşteri bilgilerini kaydet','Yeni müşteri ile firma, ülke ve iletişim bilgilerini kaydet. Müşteri satırına tıklayarak tüm bilgileri aç. Sol üstteki Geri düğmesi ile listeye dön.','[data-bk="new-customer"]','','customers'),
  step('Listeyi filtrele','Arama ve açık ülke/bölge/durum filtrelerini kullan.','.bk-crm-filters','','customers'),
  step('Özellikleri yönet','Satış fırsatları, görüşmeler ve diğer isteğe bağlı CRM özellikleri Ayarlar > Özellik yönetimi bölümünden açılır veya kapatılır. Kapalı kayıtlar silinmez.','.bk-crm-navrow'),
  step('Excel çıktısı al','Aktif CRM özelliklerinin verilerini Excel olarak indir.','[data-bk="crm-export"]')
 ],['Müşteri bilgileri bir kez kaydedilir.','Teklif ve sipariş geçmişi kayıtlı evraklardan gelir.'],'Sonuç: sade, özelleştirilebilir müşteri takibi.'),
-products:guide('Ürün Kataloğu','Ürün kartını doğrula, ülkeye özel ambalajı tanımla ve güncel fiyatlarla geçmiş referansları ayrı tut.',[
+products:guide('Ürün Kataloğu','Ürün satırına tıkla; genel bilgileri, fiyatları ve gelecekte eklenecek reçete / analiz bölümlerini incele. Sol üstteki Geri düğmesi ile listeye dön.',[
  step('Ürünü bul veya ekle','Arama ile mevcut ürünleri kontrol et. Yeni ürün ile ad, kategori, HS kodu ve varsa ürün kodunu gir. Aynı ürünün farklı reçetelerini karıştırma.','#productSearch'),
  step('Ambalaj ağırlığı ve birimi gir','Ürün kartında ambalaj kg, genel çuval ve etiket adını gir. Bunlar ülkeye özel kural yoksa kullanılabilir; gerçek sevkiyatla kontrol et.','[data-bk="new-product"]','Örnek: 25 kg çuval'),
  step('Ülkeye özel kural tanımla','Ambalaj kuralı düğmesiyle ülke, çuval adı ve etiket rengini seç. Yeni kural eski sipariş kayıtlarını değiştirmez.','[data-bk="catalog-country"]','Aynı ürün: Nijerya için bir çuval, başka ülke için başka çuval'),
