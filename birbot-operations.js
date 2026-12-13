@@ -20,6 +20,16 @@ function open(kind,seed={}){
 function recordCard(kind,id){const b=E('button','bk-ops-result bk-record-click');b.type='button';b.addEventListener('click',()=>{if(!valid())return;close();window.BKEnhance?.goRecord(kind,id)});return b}
 function dailyView(){
  const alerts=window.BKEnhance?.alerts()||[];body.append(p(tr('Bugün: ','Today: ')+localDate()+' · '+tr('Yükleme 3 gün, ETA 7 gün, stok ve müşteri takibi.','Loading 3 days, ETA 7 days, stock and follow-ups.')));
+ if(sales()){
+  const email=str(session?.user?.email).toLowerCase(),today=localDate(),tasks=arr('dashboard_tasks').filter(t=>!t.archivedAt&&!t.done),mine=tasks.filter(t=>str(t.assignee).toLowerCase()===email&&email),unassigned=tasks.filter(t=>!str(t.assignee));
+  const sort=(a,b)=>Number(!!b.due&&b.due<=today)-Number(!!a.due&&a.due<=today)||String(a.due||'9999').localeCompare(String(b.due||'9999'))||Number(b.priority==='high')-Number(a.priority==='high');
+  const section=E('section','bk-feedback-detail');section.append(E('h3','','Kişisel çalışma planı'));
+  for(const [label,list] of [['Geciken görevler',mine.filter(t=>t.due&&t.due<today)],['Bugünkü görevler',mine.filter(t=>t.due===today)],['Yaklaşan / tarihsiz görevler',mine.filter(t=>!t.due||t.due>today)],['Atanmamış görevler',unassigned.filter(t=>!t.due||t.due<=today)]]){
+    section.append(E('h4','',label+' · '+list.length));if(!list.length)section.append(p('Bekleyen görev yok.'));
+    for(const t of list.sort(sort).slice(0,15)){const row=E('div','bk-ops-result');row.append(E('b','',t.title),E('span','bk-ops-note',(t.due||'Tarih bekleniyor')+' · '+(t.priority==='high'?'Yüksek öncelik':'Normal')));if(t.relatedKind&&t.relatedId)row.append(B('Siparişi aç',()=>{if(!valid())return;close();window.BKEnhance?.goRecord(t.relatedKind,t.relatedId)}));section.append(row)}
+  }
+  section.append(B('Görevler ve takvim',()=>{if(!valid())return;close();navigate('home')}));body.append(section);
+ }
  const cats=[['loading','Yaklaşan yüklemeler','Upcoming loadings'],['eta','Yaklaşan varışlar','Upcoming arrivals'],['papers','Evrak kontrolü','Document review'],['stock','Etiket stok uyarıları','Label stock alerts'],['follow','Müşteri takipleri','Customer follow-ups']];
  for(const [key,tl,en] of cats){if(key==='follow'&&!sales())continue;const rows=alerts.filter(x=>x.type===key),box=E('section','bk-feedback-detail');box.append(E('h3','',tr(tl,en)+' · '+rows.length));if(!rows.length)box.append(p(tr('Bekleyen uyarı yok.','No pending alert.')));for(const r of rows){const card=recordCard(r.kind,r.id);card.append(E('b','',r.title),E('span','bk-ops-note',r.detail));box.append(card)}body.append(box)}
  body.append(p(tr('Özet panel kayıtlarına dayanır; ETA ve üretim bilgileri gerçek teslim veya onay yerine geçmez.','Based on panel records; ETA and production are not delivery or approval confirmation.')))
