@@ -16,7 +16,7 @@
   try{const p=JSON.parse(localStorage.getItem(key())||'{}');return {density:p.density==='compact'?'compact':'normal',widgets:Array.isArray(p.widgets)?p.widgets.filter(x=>typeof x==='string'&&!retiredWidgets.has(x)).slice(0,20):defaults,read:Array.isArray(p.read)?p.read.filter(x=>typeof x==='string').slice(-500):[],notifications:normalizeNotifications(p.notifications)}}catch{return {density:'normal',widgets:[...defaults],read:[],notifications:notificationDefaults()}}
  }
  function write(p){if(!key())return false;try{localStorage.setItem(key(),JSON.stringify(p));return true}catch{return false}}
- function allowed(kind){return !!uid()&&!!memberRole&&(['orders','quotes','contacts','labels'].includes(kind)||(canSales()&&['documents','customers','products','opportunities','crm_activities'].includes(kind)))}
+ function allowed(kind){return window.BK?.crmRecordEnabled(kind)!==false&&!!uid()&&!!memberRole&&(['orders','quotes','contacts','labels'].includes(kind)||(canSales()&&['documents','customers','products','opportunities','crm_activities'].includes(kind)))}
  function alerts(today=localDate(),horizons={loading:3,eta:7}){
   if(!uid())return [];
   const out=[], add=(type,kind,record,title,detail,signature,level='info')=>{if(allowed(kind))out.push({type,kind,id:String(record.id),title,detail,level,key:[type,kind,record.id,signature].join(':')})};
@@ -32,7 +32,7 @@
    if(eta!==null&&eta>=0&&eta<=horizons.eta)add('eta','orders',o,tr('Tahmini varış','Estimated arrival')+' · '+ref(o),dateFmt(o.eta)+' · '+eta+' '+tr('gün; teslim teyidi değil','days; not confirmed delivery'),o.eta,'info');
    if(isLoaded&&docs(o)!=='Hazır')add('papers','orders',o,tr('Evrak kontrolü','Document review')+' · '+ref(o),tr('Yüklemesi teyitli; SS, BL veya menşe bilgilerini kontrol edin.','Load confirmed; review SS, BL or origin documents.'),[o.ss,o.bl,o.origin].join('|'),'warning');
   }
-  if(canSales()){
+  if(canSales()&&window.BK?.crmFeatureEnabled('followups')!==false){
    for(const c of arr('customers'))if(c.nextContact&&c.nextContact<=today&&c.status!=='Pasif')add('follow','customers',c,tr('Müşteri takibi','Customer follow-up')+' · '+str(c.company),dateFmt(c.nextContact)+' · '+tr('Takip tarihi geldi.','Follow-up due.'),c.nextContact,'warning');
    for(const o of arr('opportunities'))if(o.nextContact&&o.nextContact<=today&&!['Kazanıldı','Kaybedildi'].includes(o.stage))add('follow','opportunities',o,tr('Satış fırsatı takibi','Opportunity follow-up')+' · '+str(o.title||o.reference),dateFmt(o.nextContact),o.nextContact,'warning');
   }
