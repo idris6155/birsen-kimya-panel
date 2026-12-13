@@ -31,7 +31,7 @@
  function setActions(next){
   const available=isMobile()&&context.childElementCount>0;actionsOpen=!!next&&available;
   root.dataset.bkMobileActions=actionsOpen?'open':'closed';actionToggle.hidden=!available;actionToggle.setAttribute('aria-expanded',String(actionsOpen));
-  global.dataset.mobileToolCount=available?'5':'4';
+  const visible=[...global.querySelectorAll(':scope > .btn, :scope > .bk-enhancement-actions > .btn')].filter(b=>getComputedStyle(b).display!=='none').length;global.dataset.mobileToolCount=String(Math.max(1,visible+(available?1:0)));
  }
  function setOpen(next,focus=false){
   open=!!next&&isMobile();root.dataset.bkMobileMenu=open?'open':'closed';backdrop.hidden=!open;sidebar.inert=isMobile()&&!open;
