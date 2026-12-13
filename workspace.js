@@ -171,6 +171,7 @@ schemas.customers=[
  ['İletişim',[['person','Yetkili kişi','text'],['email','E-posta','email'],['phone','Telefon','text'],['mobile','WhatsApp / mobil','text'],['website','Web sitesi','text']]],
  ['Takip',[['lastContact','Son görüşme','date'],['nextContact','Sonraki takip','date'],['owner','Sorumlu kişi','text'],['payment','Ödeme koşulu','text'],['incoterm','Teslim şekli',terms],['notes','Notlar','text']]]
 ];
+const crmBaseCustomerSchema=schemas.customers;
 schemas.opportunities=[
  ['Satış fırsatı',[['customerId','Müşteri','text',1],['title','Teklif / fırsat adı','text',1],['reference','Referans no','text'],['stage','Aşama',stages,1],['currency','Para birimi',currencies,1],['amount','Tahmini teklif tutarı','number'],['probability','Kazanma olasılığı (%)','integer'],['expectedDate','Tahmini kapanış','date'],['nextContact','Sonraki takip','date'],['owner','Sorumlu','text'],['notes','Notlar','text']]]
 ];
@@ -245,25 +246,168 @@ function selectQuote(el){
 }
 const newCustomer=()=>({id:id(),status:'Yeni aday',lastContact:'',nextContact:''});
 function openSeeded(kind,values,existing=null){
- if(!canWrite())return;openDrawer(kind,existing);if(!drawer)return;
+ if(!canWrite()||!crmRecordEnabled(kind)||drawer)return;openDrawer(kind,existing);if(!drawer||drawer.type!==kind)return;
  Object.assign(drawer.original,values);
  const form=$('#editForm');for(let [k,v] of Object.entries(values)){if(k==='id')continue;setDrawerValue(k,v)}
  if(values.country){updateComboList('port',portsFor(values.country,values.port),values.port,true)}
  if(kind==='orders'&&values.quoteId){updateQuoteChoice();setDrawerValue('quoteId',values.quoteId)}
  window.BKOffline?.schedule();
 }
+const crmFeatureDefs=[["opportunities",false,"Satış fırsatları","Sales opportunities","Henüz kesinleşmemiş satış görüşmeleri.","Potential deals not yet confirmed."],["activities",false,"Görüşme geçmişi","Activity history","Telefon, WhatsApp, e-posta ve toplantı kayıtları.","Phone, WhatsApp, email and meeting records."],["history",true,"Sipariş geçmişi","Order history","Kesin siparişler ve lojistik kayıtları.","Confirmed orders and logistics records."],["offers",true,"Teklif geçmişi","Quotation history","Kayıtlı proformalar ve taslaklar.","Saved quotations and drafts."],["prospects",true,"Potansiyel müşteriler","Prospective customers","Yeni aday ve henüz sipariş kaydı bulunmayan takipteki firmalar.","New leads and follow-up companies without linked orders."],["interests",true,"Ürün ilgi alanları","Product interests","Müşterinin ilgilendiği ürünler ve kategoriler.","Customer product and category interests."],["research",true,"Müşteri araştırmaları","Customer research","Firma ve pazar araştırma notları, kaynak bağlantısı.","Company and market research notes and source link."],["followups",true,"Takip hatırlatmaları","Follow-up reminders","Gecikmiş, bugün ve ileri tarihli takipler.","Overdue, current and future follow-ups."],["countryFilter",true,"Ülke ve bölge filtreleri","Country and region filters","Müşteri listesini ülke, bölge ve duruma göre süzün.","Filter customers by country, region and status."],["analytics",false,"Satış istatistikleri","Sales statistics","Kesin siparişlerden para birimi bazında satış tutarı ve tonaj.","Confirmed order totals by currency and tonnage."]];
+const crmMemoryPrefs=new Map();
+let crmCustomerId='',crmCountry='',crmRegion='',crmStatus='';
+function normalizeCrmFeatures(value){
+ return Object.fromEntries(crmFeatureDefs.map(([key,def])=>[key,typeof value?.[key]==='boolean'?value[key]:def]));
+}
+function crmFeaturePrefs(){
+ const uid=session?.user?.id;if(!uid)return normalizeCrmFeatures(null);
+ const key='bk-crm-features-v1:'+uid;
+ if(crmMemoryPrefs.has(key))return crmMemoryPrefs.get(key);
+ try{return normalizeCrmFeatures(JSON.parse(localStorage.getItem(key)||'null'))}catch{return normalizeCrmFeatures(null)}
+}
+function crmFeatureEnabled(key){return crmFeaturePrefs()[key]===true}
+function crmRecordEnabled(kind){
+ return kind==='opportunities'?crmFeatureEnabled('opportunities'):kind==='crm_activities'?crmFeatureEnabled('activities'):true;
+}
+function crmFeatureSettingsHTML(){
+ if(!isSales())return '';
+ const pref=crmFeaturePrefs(),tr=ui;
+ return '<div class="bk-crm-feature-list">'+crmFeatureDefs.map(([key,def,tl,el,td,ed])=>'<label class="bk-crm-feature"><span><strong>'+esc(tr(tl,el))+'</strong><small>'+esc(tr(td,ed))+'</small></span><input type="checkbox" role="switch" data-crm-feature="'+key+'" '+(pref[key]?'checked':'')+' aria-label="'+esc(tr(tl,el))+'"><span class="bk-crm-switch" aria-hidden="true"></span></label>').join('')+'</div><p class="bk-set-note">'+esc(tr('Kapalı özelliklerin kayıtları silinmez. Bu tercihler bu tarayıcıda hesabınıza özel saklanır; diğer kullanıcıların yetkileri değişmez.','Disabled features retain their records. These preferences are account-specific in this browser; other users’ access is unchanged.'))+'</p>';
+}
+function setCrmFeature(key,on){
+ if(!isSales()||!session?.user?.id||drawer||!crmFeatureDefs.some(d=>d[0]===key))return false;
+ const storageKey='bk-crm-features-v1:'+session.user.id,p={...crmFeaturePrefs(),[key]:!!on};
+ try{localStorage.setItem(storageKey,JSON.stringify(p));crmMemoryPrefs.delete(storageKey)}catch{crmMemoryPrefs.set(storageKey,p);toast(ui('Tarayıcı tercihleri kaydedemedi; değişiklik bu oturumda geçerli.','Browser storage is unavailable; the change applies to this session.'))}
+ if(!crmTabs().some(([k])=>k===crmTab))crmTab='customers';
+ render();return true
+}
+function syncCrmCustomerSchema(){
+ const pref=crmFeaturePrefs();
+ schemas.customers=crmBaseCustomerSchema.map(([label,fields])=>[label,fields.filter(([key])=>key!=='nextContact'||pref.followups).map(f=>[...f])]);
+ if(pref.countryFilter)schemas.customers[0][1].push(['crmRegion','Bölge','text']);
+ if(pref.interests)schemas.customers.push(['Ürün ilgi alanları',[['productInterests','İlgilenilen ürünler / kategoriler','textarea']]]);
+ if(pref.research)schemas.customers.push(['Müşteri araştırması',[['researchNotes','Firma / pazar araştırma notları','textarea'],['researchSource','Araştırma kaynağı / bağlantı','text']]]);
+}
+function crmTabs(){
+ const p=crmFeaturePrefs(),t=ui;
+ return [['customers',t('Müşteriler','Customers')],...(p.prospects?[['prospects',t('Potansiyel müşteriler','Prospects')]]:[]),...(p.followups?[['followups',t('Takip listesi','Follow-ups')]]:[]),...(p.opportunities?[['opportunities',t('Satış fırsatları','Opportunities')]]:[]),...(p.activities?[['activities',t('Görüşme geçmişi','Activities')]]:[]),...(p.analytics?[['analytics',t('Satış istatistikleri','Sales statistics')]]:[])];
+}
+function crmMatchCustomer(record,customers){
+ if(!record||record.deletedAt||record.__example)return null;
+ if(clean(record.customerId))return customers.find(c=>c.id===record.customerId)||null;
+ const name=companyNorm(record.company),country=companyCountry(record.country);
+ if(!name||!country)return null;
+ const hits=customers.filter(c=>companyCountry(c.country)===country&&[customerName(c),c.shortName].some(v=>companyNorm(v)===name));
+ return hits.length===1?hits[0]:null
+}
+function crmCustomerIndex(data){
+ const customers=data.customers||[],map=new Map(customers.map(c=>[c.id,{documents:[],logistics:[],opportunities:[],activities:[]}]));
+ const linked=new Map();
+ for(const d of data.documents||[]){
+  if(d.deletedAt||d.__example)continue;
+  const c=crmMatchCustomer(d,customers);if(!c)continue;
+  map.get(c.id).documents.push(d);
+  if(d.sourceOrderId){if(!linked.has(d.sourceOrderId))linked.set(d.sourceOrderId,new Set());linked.get(d.sourceOrderId).add(c.id)}
+ }
+ for(const o of data.orders||[]){
+  if(o.deletedAt||o.__example)continue;
+  let c=crmMatchCustomer(o,customers);
+  const link=linked.get(o.id);
+  if(!c&&!clean(o.customerId)&&link?.size===1)c=customers.find(x=>x.id===[...link][0]);
+  if(c&&map.has(c.id)&&(!link||link.size===1&&link.has(c.id)))map.get(c.id).logistics.push(o)
+ }
+ for(const [kind,key] of [['opportunities','opportunities'],['crm_activities','activities']])for(const o of data[kind]||[])if(map.has(o.customerId)&&!o.deletedAt)map.get(o.customerId)[key].push(o);
+ return map
+}
+function crmConfirmed(d){return !!d&&!d.deletedAt&&!d.__example&&d.purpose!=='proforma'&&(d.purpose==='order'||!!d.archivedAt)}
+function crmIsProspect(c,records){
+ return c.status!=='Pasif'&&c.status!=='Aktif müşteri'&&!records.documents.some(crmConfirmed)&&!records.logistics.length;
+}
+function crmCustomerStats(documents,calculate){
+ const seen=new Set(),currencies=new Map();let count=0,tonnage=0,missingAmount=0,missingWeight=0,latest='';
+ for(const d of documents){
+  if(!crmConfirmed(d)||!d.id||seen.has(d.id))continue;
+  seen.add(d.id);count++;
+  const date=clean(d.orderDate||d.invoiceDate);if(/^\d{4}-\d{2}-\d{2}$/.test(date)&&date>latest)latest=date;
+  let c;try{c=calculate(d)}catch{c=null}
+  if(c?.rows?.length&&c.rows.every(x=>Number.isFinite(x.qty)&&x.qty>0)&&Number.isFinite(c.net))tonnage+=c.net/1000;else missingWeight++;
+  const cur=clean(d.currency).toUpperCase();
+  if(!cur||!Number.isFinite(c?.total)||c.total<0){missingAmount++;continue}
+  currencies.set(cur,(currencies.get(cur)||0)+c.total)
+ }
+ return {count,tonnage,missingAmount,missingWeight,latest,totals:[...currencies].sort((a,b)=>a[0].localeCompare(b[0]))}
+}
+function crmOptionList(id,label,options,value){
+ return '<label class="bk-crm-filter"><span>'+esc(label)+'</span><select id="'+id+'"><option value="">'+esc(ui('Tümü','All'))+'</option>'+options.map(v=>'<option value="'+esc(v)+'"'+(v===value?' selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label>'
+}
+function crmRowEdit(kind,o,caption){
+ return '<tr data-row="'+kind+'" data-id="'+esc(o.id)+'"><td class="cell-title">'+text(caption)+'</td>';
+}
+function crmDocRows(list){
+ return [...list].sort((a,b)=>clean(b.orderDate||b.invoiceDate).localeCompare(clean(a.orderDate||a.invoiceDate))).map(d=>{
+  let c;try{c=calcDoc(d)}catch{c=null}
+  return '<tr><td class="cell-title">'+text(d.reference)+'</td><td>'+dateFmt(d.orderDate||d.invoiceDate)+'</td><td>'+text(d.archivedAt?ui('Tamamlandı','Completed'):d.status||ui('Taslak','Draft'))+'</td><td>'+amt(c?.total??null,d.currency||'')+'</td><td>'+action('doc-open',ui('Evrakı aç','Open document'),'tiny',d.id)+'</td></tr>';
+ })
+}
+function crmSection(title,body,note=''){
+ return '<section class="card bk-crm-detail-section"><h3>'+esc(title)+'</h3>'+(note?'<p>'+esc(note)+'</p>':'')+body+'</section>'
+}
+function crmDetail(c,records,pref){
+ const t=ui,field=(label,value)=>'<div><dt>'+esc(label)+'</dt><dd data-no-i18n>'+text(value)+'</dd></div>';
+ const orderDocs=records.documents.filter(crmConfirmed),offerDocs=records.documents.filter(d=>d.purpose==='proforma'&&!d.archivedAt);
+ const actions=action('crm-back',t('Müşterilere dön','Back to customers'))+action('crm-edit',t('Düzenle','Edit'),'primary',c.id)+action('new-doc-customer',t('Proforma hazırla','Create proforma'),'',c.id)+(pref.activities?action('new-activity',t('Görüşme ekle','Add activity'),'',c.id):'')+(pref.opportunities?action('new-opportunity',t('Yeni fırsat','New opportunity'),'',c.id):'');
+ const cards=[
+ crmSection(t('Firma ve iletişim','Company and contact'),'<dl class="bk-crm-detail-fields">'+field(t('Firma adı','Company name'),customerName(c))+field(t('Ülke / şehir','Country / city'),[c.country,c.city].filter(Boolean).join(' / '))+field(t('Durum','Status'),c.status)+field(t('Bölge','Region'),c.crmRegion)+field(t('Yetkili','Contact'),c.person)+field(t('E-posta','Email'),c.email)+field(t('Telefon','Phone'),c.phone)+field(t('WhatsApp / mobil','WhatsApp / mobile'),c.mobile)+field(t('Web sitesi','Website'),c.website)+field(t('Adres','Address'),c.address)+field(t('Vergi / NTN no','Tax / NTN no'),c.taxId)+field(t('Liman','Port'),c.port)+field(t('Ödeme koşulu','Payment terms'),c.payment)+field(t('Teslim şekli','Incoterms'),c.incoterm)+field(t('Sorumlu','Owner'),c.owner)+field(t('Son iletişim','Last contact'),c.lastContact)+(pref.followups?field(t('Takip tarihi','Follow-up date'),c.nextContact):'')+field(t('Genel notlar','General notes'),c.notes)+'</dl>'),
+ ...(pref.interests?[crmSection(t('Ürün ilgi alanları','Product interests'),'<p class="bk-crm-notes">'+text(c.productInterests)+'</p>'+action('crm-edit',t('Düzenle','Edit'),'tiny',c.id))]:[]),
+ ...(pref.research?[crmSection(t('Müşteri araştırmaları','Customer research'),'<p class="bk-crm-notes">'+text(c.researchNotes)+'</p><dl class="bk-crm-detail-fields">'+field(t('Kaynak / bağlantı','Source / link'),c.researchSource)+'</dl>'+action('crm-edit',t('Düzenle','Edit'),'tiny',c.id))]:[]),
+ ...(pref.history?[crmSection(t('Sipariş geçmişi','Order history'),table([t('Referans','Reference'),t('Tarih','Date'),t('Durum','Status'),t('Sipariş tutarı','Order total'),t('İşlem','Action')],crmDocRows(orderDocs)),t('Kesin siparişler ve arşiv kayıtları; proformalar hariç.','Confirmed orders and archived records; excludes proformas.')),crmSection(t('Lojistik geçmişi','Logistics history'),table([t('Sipariş no','Order no'),t('Liman','Port'),'ETD','ETA',t('İşlem','Action')],records.logistics.map(o=>'<tr><td>'+text(o.no)+'</td><td>'+text(o.port)+'</td><td>'+dateFmt(o.etd)+'</td><td>'+dateFmt(o.eta)+'</td><td>'+action('crm-logistics',t('Aç','Open'),'tiny',o.id)+'</td></tr>')),t('Lojistik kayıtları satış tutarına ikinci kez eklenmez.','Logistics records are not added to sales totals a second time.'))]:[]),
+ ...(pref.offers?[crmSection(t('Teklif geçmişi','Quotation history'),table([t('Referans','Reference'),t('Tarih','Date'),t('Durum','Status'),t('Teklif tutarı','Quotation total'),t('İşlem','Action')],crmDocRows(offerDocs)),t('Mevcut proformalar / taslaklar. Siparişe dönüşenler sipariş geçmişinde görünür.','Saved proformas and drafts. Converted records appear under order history.'))]:[]),
+ ...(pref.activities?[crmSection(t('İletişim geçmişi','Activity history'),table([t('Tarih','Date'),t('Kanal','Channel'),t('Konu','Subject'),t('Not','Note')],[...records.activities].sort((a,b)=>clean(b.date).localeCompare(clean(a.date))).map(a=>crmRowEdit('crm_activities',a,a.date)+'<td>'+text(a.channel)+'</td><td>'+text(a.subject)+'</td><td>'+text(a.notes)+'</td></tr>')))]:[]),
+ ...(pref.opportunities?[crmSection(t('Satış fırsatları','Sales opportunities'),table([t('Fırsat','Opportunity'),t('Aşama','Stage'),t('Tutar','Amount'),t('Takip','Follow-up')],records.opportunities.map(o=>crmRowEdit('opportunities',o,o.title)+'<td>'+text(o.stage)+'</td><td>'+amt(numeric(o.amount),o.currency||'USD')+'</td><td>'+dateFmt(o.nextContact)+'</td></tr>')))]:[]),
+ ...(pref.analytics?[crmSection(t('Satış istatistikleri','Sales statistics'),crmStatsHTML(crmCustomerStats(orderDocs,calcDoc)))]:[])
+ ];
+ return heading(t('Müşteri kartı','Customer profile'),customerName(c),actions)+'<div class="bk-crm-profile"><div class="card bk-crm-profile-head"><div><small>'+esc(t('Müşteri kartı','Customer profile'))+'</small><h2 data-no-i18n>'+esc(customerName(c))+'</h2><p>'+esc([c.country,c.city,c.status].filter(Boolean).join(' · '))+'</p></div><div class="bk-inline">'+action('crm-back',t('Listeye dön','Back to list'))+action('crm-edit',t('Düzenle','Edit'),'primary',c.id)+action('new-doc-customer',t('Proforma','Proforma'),'',c.id)+'</div></div>'+cards.join('')+'</div>'
+}
+function crmStatsHTML(s){
+ const t=ui,metrics=[[t('Kesin sipariş','Confirmed orders'),fnum(s.count)],[t('Bilinen tonaj (MT)','Known tonnage (MT)'),fnum(s.tonnage)],...s.totals.map(([cur,total])=>[t('Sipariş tutarı','Order total')+' · '+cur,amt(total,cur)])];
+ return '<div class="bk-crm-metrics">'+metrics.map(([label,value])=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>').join('')+'</div><p class="bk-crm-stats-note">'+esc(t('Sipariş değerleri tahsilat veya muhasebe cirosu değildir. Para birimleri ayrı hesaplanır.','Order values are not collections or accounting revenue. Currencies are calculated separately.')+(s.missingAmount||s.missingWeight?' '+t('Tutarı eksik sipariş: ','Orders without amount: ')+s.missingAmount+' · '+t('Miktarı eksik: ','Without quantity: ')+s.missingWeight:''))+'</p>'
+}
 function crmPage(){
- if(!isSales())return heading('CRM','Bu alan yönetici ve editörlere açıktır.');
- const cs=state.customers,op=state.opportunities,acts=state.crm_activities;
- const today=localDate(),follow=cs.filter(c=>c.nextContact&&c.nextContact<=today&&c.status!=='Pasif'),due=op.filter(o=>o.nextContact&&o.nextContact<=today&&!['Kazanıldı','Kaybedildi'].includes(o.stage));
- const open=op.filter(o=>!['Kazanıldı','Kaybedildi'].includes(o.stage));const latestActivities=new Map();for(const a of [...acts].sort((x,y)=>String(y.date).localeCompare(String(x.date))))if(!latestActivities.has(a.customerId))latestActivities.set(a.customerId,a);const activityDue=[...latestActivities.values()].filter(a=>a.nextContact&&a.nextContact<=today);
- const controls=`<div class="bk-crm-navrow"><div class="tabs">${[['customers','Müşteriler'],['opportunities','Satış fırsatları'],['activities','Görüşme geçmişi'],['followups','Takip listesi']].map(([k,l])=>action('crm-tab',l,crmTab===k?'primary':'',k)).join('')}</div><div class="bk-crm-summary"><span>${esc(ui('Müşteriler','Customers'))} <b>${cs.length}</b></span><span>${esc(ui('Görüşmeler','Activities'))} <b>${acts.length}</b></span></div></div><div class="toolbar bk-crm-toolbar"><input class="field-control search" id="crmSearch" placeholder="Firma, ülke, kişi veya konu ara…" value="${esc(crmQuery)}">${action('crm-search','Ara')}${action('crm-reset','Temizle')}<div class="bk-crm-actions" aria-label="${esc(ui('CRM işlemleri','CRM actions'))}"></div></div>`;
- const found=(...x)=>!crmQuery||low(x.join(' ')).includes(low(crmQuery));
- const customerRows=cs.filter(c=>found(c.company,c.country,c.person,c.email,c.notes)).sort((a,b)=>customerName(a).localeCompare(customerName(b),'tr')).map(c=>`<tr data-row="customers" data-id="${esc(c.id)}"><td class="cell-title">${esc(customerName(c))}<small> ${esc(c.city||'')}</small></td><td>${text(c.country)}</td><td>${clean(c.person)?esc(c.person):''}${clean(c.email)?`<small>${esc(c.email)}</small>`:''}${!clean(c.person)&&!clean(c.email)?'—':''}</td><td>${badge(c.status||'Yeni aday',c.status==='Aktif müşteri'?'green':'blue')}</td><td>${c.nextContact&&c.nextContact<=today?badge(dateFmt(c.nextContact),'orange'):dateFmt(c.nextContact)}</td><td><div class="bk-inline">${action('new-doc-customer','Sipariş / evrak','tiny',c.id)}${action('new-activity','Görüşme','tiny',c.id)}${action('new-opportunity','Fırsat','tiny',c.id)}</div></td></tr>`);
- const opRows=op.filter(o=>found(o.title,customerName(customerById(o.customerId)),o.stage,o.reference)).map(o=>`<tr data-row="opportunities" data-id="${esc(o.id)}"><td class="cell-title">${text(o.title)}<small>${text(o.reference)}</small></td><td>${text(customerName(customerById(o.customerId)))}</td><td>${badge(o.stage,o.stage==='Kazanıldı'?'green':o.stage==='Kaybedildi'?'red':'blue')}</td><td>${amt(numeric(o.amount),o.currency||'USD')}</td><td>${dateFmt(o.nextContact)}</td><td>${action('new-doc-opportunity','Evrak hazırla','tiny',o.id)}</td></tr>`);
- const acRows=acts.filter(o=>found(o.subject,o.notes,customerName(customerById(o.customerId)),o.channel)).sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(o=>`<tr data-row="crm_activities" data-id="${esc(o.id)}"><td>${dateFmt(o.date)}</td><td>${text(customerName(customerById(o.customerId)))}</td><td>${text(o.channel)}</td><td class="cell-title">${text(o.subject)}</td><td class="bk-wrap">${text(o.notes)}</td><td>${dateFmt(o.nextContact)}</td></tr>`);
- let body=crmTab==='customers'?tableCard(['Firma','Ülke','İletişim','Durum','Takip tarihi','İşlemler'],customerRows):crmTab==='opportunities'?tableCard(['Fırsat','Müşteri','Aşama','Tutar','Takip','İşlem'],opRows):crmTab==='activities'?tableCard(['Tarih','Müşteri','Kanal','Konu','Not','Takip'],acRows):tableCard(['Takip tarihi','Tür','Müşteri / fırsat','İşlem'],[...follow.map(c=>`<tr data-row="customers" data-id="${esc(c.id)}"><td>${badge(dateFmt(c.nextContact),'orange')}</td><td>Müşteri</td><td>${esc(customerName(c))}</td><td>${action('new-activity','Görüşme kaydet','tiny',c.id)}</td></tr>`),...due.map(o=>`<tr data-row="opportunities" data-id="${esc(o.id)}"><td>${badge(dateFmt(o.nextContact),'orange')}</td><td>Satış fırsatı</td><td>${text(o.title)}</td><td>${text(customerName(customerById(o.customerId)))}</td></tr>`),...activityDue.map(o=>`<tr data-row="crm_activities" data-id="${esc(o.id)}"><td>${badge(dateFmt(o.nextContact),'orange')}</td><td>Görüşme</td><td>${text(customerName(customerById(o.customerId)))}</td><td>${text(o.subject)}</td></tr>`)],'Bugün veya geçmiş tarihli açık takip bulunmuyor.');
- return heading('CRM & Satış','Müşteriler, fırsatlar, görüşme geçmişi ve takip tarihleri.',action('crm-export','Excel indir')+action('new-customer','Yeni müşteri','primary')+action('new-opportunity','Yeni fırsat')+action('new-activity','Görüşme ekle'))+`<div class="bk-crm-header">${controls}</div><div class="bk-crm-results">${body}</div>`;
+ const t=ui;if(!isSales())return heading('CRM',t('Bu alan yönetici ve editörlere açıktır.','For administrators and editors.'));
+ const pref=crmFeaturePrefs(),tabs=crmTabs(),index=crmCustomerIndex(state),all=state.customers||[],today=localDate();
+ if(!tabs.some(([k])=>k===crmTab))crmTab='customers';
+ if(crmCustomerId){const c=all.find(x=>x.id===crmCustomerId);if(c)return crmDetail(c,index.get(c.id),pref);crmCustomerId=''}
+ const match=(...args)=>!crmQuery||companyNorm(args.join(' ')).includes(companyNorm(crmQuery));
+ const filtered=all.filter(c=>(!pref.countryFilter||(!crmCountry||countryKey(c.country)===countryKey(crmCountry))&&(!crmRegion||clean(c.crmRegion)===crmRegion)&&(!crmStatus||clean(c.status)===crmStatus))&&match(customerName(c),c.shortName,c.country,c.city,c.person,c.email,c.phone,c.mobile,c.notes,pref.interests?c.productInterests:'',pref.research?c.researchNotes:''));
+ const ids=new Set(filtered.map(c=>c.id)),op=pref.opportunities?(state.opportunities||[]).filter(o=>ids.has(o.customerId)):[],acts=pref.activities?(state.crm_activities||[]).filter(o=>ids.has(o.customerId)):[];
+ const due=filtered.filter(c=>c.nextContact&&c.nextContact<=today&&c.status!=='Pasif').length;
+ const filterHTML=pref.countryFilter?crmOptionList('crmCountry',t('Ülke','Country'),distinct(all.map(c=>c.country)),crmCountry)+crmOptionList('crmRegion',t('Bölge','Region'),distinct(all.map(c=>c.crmRegion)),crmRegion)+crmOptionList('crmStatus',t('Durum','Status'),distinct(all.map(c=>c.status)),crmStatus):'';
+ const controls='<div class="bk-crm-navrow"><div class="tabs">'+tabs.map(([k,label])=>action('crm-tab',label,crmTab===k?'primary':'',k)).join('')+'</div><div class="bk-crm-summary"><span>'+esc(t('Müşteri','Customers'))+' <b>'+all.length+'</b></span>'+(pref.followups?'<span>'+esc(t('Takibi gelen','Due'))+' <b>'+due+'</b></span>':'')+'</div></div><div class="toolbar bk-crm-toolbar bk-crm-filters"><label class="bk-crm-filter bk-crm-search"><span>'+esc(t('Müşteri ara','Search customer'))+'</span><input class="field-control search" id="crmSearch" placeholder="'+esc(t('Firma, ülke, kişi veya ürün','Company, country, contact or product'))+'" value="'+esc(crmQuery)+'"></label>'+filterHTML+action('crm-search',t('Ara','Search'))+action('crm-reset',t('Temizle','Clear'))+'<div class="bk-crm-actions" aria-label="'+esc(t('CRM işlemleri','CRM actions'))+'"></div></div>';
+ const customerRows=(crmTab==='prospects'?filtered.filter(c=>crmIsProspect(c,index.get(c.id))):filtered).sort((a,b)=>customerName(a).localeCompare(customerName(b),'tr')).map(c=>{
+  const r=index.get(c.id),follow=c.nextContact&&c.nextContact<=today?badge(dateFmt(c.nextContact),'orange'):dateFmt(c.nextContact);
+  return '<tr data-row="customers" data-id="'+esc(c.id)+'"><td class="cell-title">'+esc(customerName(c))+'<small>'+esc(c.city||'')+'</small></td><td>'+text(c.country)+'</td><td>'+text(c.person)+(clean(c.email)?'<small>'+esc(c.email)+'</small>':'')+(clean(c.mobile||c.phone)?'<small>'+esc(c.mobile||c.phone)+'</small>':'')+'</td><td>'+badge(c.status||'Yeni aday',c.status==='Aktif müşteri'?'green':'blue')+'</td>'+(pref.followups?'<td>'+follow+'</td>':'')+(pref.history?'<td>'+r.documents.filter(crmConfirmed).length+'</td>':'')+'<td><div class="bk-inline">'+action('crm-detail',t('Müşteri kartı','Profile'),'tiny',c.id)+action('new-doc-customer',t('Proforma','Proforma'),'tiny',c.id)+(pref.activities?action('new-activity',t('Görüşme','Activity'),'tiny',c.id):'')+(pref.opportunities?action('new-opportunity',t('Fırsat','Opportunity'),'tiny',c.id):'')+'</div></td></tr>'
+ });
+ let body;
+ if(['customers','prospects'].includes(crmTab)){
+  body=tableCard([t('Firma','Company'),t('Ülke','Country'),t('İletişim','Contact'),t('Durum','Status'),...(pref.followups?[t('Takip tarihi','Follow-up')]:[]),...(pref.history?[t('Sipariş','Orders')]:[]),t('İşlemler','Actions')],customerRows,t('Müşteri bulunamadı.','No customers found.'));
+  if(crmTab==='prospects')body='<p class="bk-crm-stats-note">'+esc(t('Aktif veya pasif olarak işaretlenmemiş, eşleşen kesin sipariş ve lojistik kaydı bulunmayan firmalar.','Companies not marked active or inactive, without matched confirmed orders or logistics records.'))+'</p>'+body;
+ }else if(crmTab==='followups'){
+  const upcoming=[];
+  for(const c of filtered)if(c.nextContact&&c.status!=='Pasif')upcoming.push({date:c.nextContact,type:t('Müşteri','Customer'),title:customerName(c),kind:'customers',id:c.id});
+  for(const o of op)if(o.nextContact&&!['Kazanıldı','Kaybedildi'].includes(o.stage))upcoming.push({date:o.nextContact,type:t('Fırsat','Opportunity'),title:o.title,kind:'opportunities',id:o.id});
+  const latest=new Map();for(const a of [...acts].sort((a,b)=>clean(b.date).localeCompare(clean(a.date))))if(!latest.has(a.customerId))latest.set(a.customerId,a);
+  for(const a of latest.values())if(a.nextContact)upcoming.push({date:a.nextContact,type:t('Görüşme','Activity'),title:a.subject,kind:'crm_activities',id:a.id});
+  body=tableCard([t('Takip tarihi','Follow-up date'),t('Durum','Status'),t('Tür','Type'),t('Müşteri / konu','Customer / subject'),t('İşlem','Action')],upcoming.sort((a,b)=>a.date.localeCompare(b.date)).map(x=>'<tr data-row="'+x.kind+'" data-id="'+esc(x.id)+'"><td>'+dateFmt(x.date)+'</td><td>'+badge(x.date<today?t('Gecikti','Overdue'):x.date===today?t('Bugün','Today'):t('Planlandı','Planned'),x.date<=today?'orange':'blue')+'</td><td>'+esc(x.type)+'</td><td>'+text(x.title)+'</td><td>'+action(x.kind==='customers'?'crm-edit':'crm-edit-record',t('Takibi düzenle','Edit follow-up'),'tiny',x.id,'data-crm-kind="'+x.kind+'"')+'</td></tr>'),t('Planlanmış takip bulunmuyor.','No planned follow-ups.'));
+ }else if(crmTab==='opportunities'){
+  body=tableCard([t('Fırsat','Opportunity'),t('Müşteri','Customer'),t('Aşama','Stage'),t('Tutar','Amount'),t('Takip','Follow-up'),t('İşlem','Action')],op.map(o=>crmRowEdit('opportunities',o,o.title)+'<td>'+text(customerName(customerById(o.customerId)))+'</td><td>'+text(o.stage)+'</td><td>'+amt(numeric(o.amount),o.currency||'USD')+'</td><td>'+dateFmt(o.nextContact)+'</td><td>'+action('new-doc-opportunity',t('Evrak hazırla','Create document'),'tiny',o.id)+'</td></tr>'));
+ }else if(crmTab==='activities'){
+  body=tableCard([t('Tarih','Date'),t('Müşteri','Customer'),t('Kanal','Channel'),t('Konu','Subject'),t('Not','Note'),t('Takip','Follow-up')],[...acts].sort((a,b)=>clean(b.date).localeCompare(clean(a.date))).map(o=>crmRowEdit('crm_activities',o,o.date)+'<td>'+text(customerName(customerById(o.customerId)))+'</td><td>'+text(o.channel)+'</td><td>'+text(o.subject)+'</td><td class="bk-wrap">'+text(o.notes)+'</td><td>'+dateFmt(o.nextContact)+'</td></tr>'));
+ }else{
+  const docs=filtered.flatMap(c=>index.get(c.id).documents);
+  const summaries=filtered.map(c=>({c,s:crmCustomerStats(index.get(c.id).documents,calcDoc)})).filter(x=>x.s.count>0).sort((a,b)=>b.s.count-a.s.count);
+  body=crmSection(t('Seçilen müşteri grubu','Selected customer group'),crmStatsHTML(crmCustomerStats(docs,calcDoc)))+tableCard([t('Müşteri','Customer'),t('Kesin sipariş','Orders'),t('Tonaj (MT)','Tonnage (MT)'),t('Sipariş tutarları','Order totals'),t('Son sipariş','Last order')],summaries.map(({c,s})=>'<tr><td>'+action('crm-detail',customerName(c),'link',c.id)+'</td><td>'+s.count+'</td><td>'+fnum(s.tonnage)+'</td><td>'+s.totals.map(([cur,n])=>esc(amt(n,cur))).join('<br>')+'</td><td>'+dateFmt(s.latest)+'</td></tr>'));
+ }
+ return heading('CRM & '+t('Satış','Sales'),t('Müşteri ve satış takip merkezi','Customer and sales tracking'),action('crm-export',t('Excel indir','Download Excel'))+action('new-customer',t('Yeni müşteri','New customer'),'primary')+(pref.opportunities?action('new-opportunity',t('Yeni fırsat','New opportunity')):'')+(pref.activities?action('new-activity',t('Görüşme ekle','Add activity')):''))+ '<div class="bk-crm-header">'+controls+'</div><div class="bk-crm-results">'+body+'</div>'
 }
 function productsPage(){return catalogPageV33()}
 function shortcutsPage(){
@@ -271,7 +415,19 @@ function shortcutsPage(){
  return heading('Kısayollar','Sık kullanılan şirket bağlantılarını ve çalışma alanlarını tek noktadan açın.',canWrite()?action('new-shortcut','Yeni kısayol','primary'):'')+`<div class="module-grid">${[['orders','Lojistik Kontrol','truck'],['quotes','Navlun Teklifleri','ship'],['labels','Etiket Stok','tag'],...(isSales()?[['crm','CRM & Satış','home'],['documents','Evrak Hazırlama','file'],['products','Ürün Kataloğu','file']]:[])].map(([p,t,i])=>`<button class="card module" data-page="${p}"><div class="modicon">${ico(i)}</div><div><h3>${esc(t)}</h3><p>Çalışma alanını aç</p></div></button>`).join('')}</div><div class="section"><h2>Kaydedilen bağlantılar</h2></div><div class="module-grid">${all.map(o=>`<div class="card setting"><h2>${esc(o.name)}</h2><p>${esc(o.category||'')} · ${esc(o.notes||'')}</p><div class="bk-inline">${safeLink(o.url)&&clean(o.url).startsWith('https://')?`<a class="btn primary" href="${esc(safeLink(o.url))}" target="_blank" rel="noopener noreferrer">Aç</a>`:''}${canWrite()?action('edit-shortcut','Düzenle','tiny',o.id):''}</div></div>`).join('')||'<div class="card empty">Henüz dış bağlantı eklenmemiş.</div>'}</div>`;
 }
 function csvLikeExport(kind,headers,rows,name){download(makeXlsx({[kind]:[headers,...rows]}),name+' - '+localDate()+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');toast('Excel çıktısı oluşturuldu.')}
-function exportCRM(){if(!isSales())return;const sheets={'Müşteriler':[['Firma','Ülke','Şehir','Adres','Vergi No','Yetkili','E-posta','Telefon','Mobil','Web','Liman','Durum','Son görüşme','Sonraki takip','Sorumlu','Not'],...state.customers.map(c=>[c.company,c.country,c.city,c.address,c.taxId,c.person,c.email,c.phone,c.mobile,c.website,c.port,c.status,c.lastContact,c.nextContact,c.owner,c.notes])],'Fırsatlar':[['Müşteri','Konu','Referans','Aşama','Para birimi','Tutar','Olasılık %','Beklenen tarih','Takip','Sorumlu','Not'],...state.opportunities.map(o=>[customerName(customerById(o.customerId)),o.title,o.reference,o.stage,o.currency,numeric(o.amount),numeric(o.probability),o.expectedDate,o.nextContact,o.owner,o.notes])],'Görüşmeler':[['Müşteri','Tarih','Kanal','Konu','Takip','Not'],...state.crm_activities.map(o=>[customerName(customerById(o.customerId)),o.date,o.channel,o.subject,o.nextContact,o.notes])]};download(makeXlsx(sheets),'CRM - '+localDate()+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');toast('CRM Excel çıktısı oluşturuldu.')}
+function exportCRM(){
+ if(!isSales())return;
+ const p=crmFeaturePrefs(),fields=[['Firma','company'],['Ülke','country'],['Şehir','city'],['Adres','address'],['Vergi No','taxId'],['Yetkili','person'],['E-posta','email'],['Telefon','phone'],['Mobil','mobile'],['Web','website'],['Liman','port'],['Durum','status'],['Son iletişim','lastContact'],...(p.followups?[['Sonraki takip','nextContact']]:[]),['Sorumlu','owner'],['Not','notes'],...(p.countryFilter?[['Bölge','crmRegion']]:[]),...(p.interests?[['Ürün ilgileri','productInterests']]:[]),...(p.research?[['Araştırma','researchNotes'],['Kaynak','researchSource']]:[])];
+ const sheets={'Müşteriler':[fields.map(x=>x[0]),...state.customers.map(c=>fields.map(x=>c[x[1]]??''))]},index=crmCustomerIndex(state);
+ if(p.opportunities)sheets['Fırsatlar']=[['Müşteri','Konu','Referans','Aşama','Para birimi','Tutar','Olasılık %','Beklenen tarih','Takip','Sorumlu','Not'],...state.opportunities.map(o=>[customerName(customerById(o.customerId)),o.title,o.reference,o.stage,o.currency,numeric(o.amount),numeric(o.probability),o.expectedDate,o.nextContact,o.owner,o.notes])];
+ if(p.activities)sheets['Görüşmeler']=[['Müşteri','Tarih','Kanal','Konu','Takip','Not'],...state.crm_activities.map(o=>[customerName(customerById(o.customerId)),o.date,o.channel,o.subject,o.nextContact,o.notes])];
+ const docRows=type=>[["Müşteri","Referans","Tarih","Durum","Para birimi","Tutar"],...state.customers.flatMap(c=>index.get(c.id).documents.filter(type).map(d=>{let total=null;try{total=calcDoc(d).total}catch{}return [customerName(c),d.reference,d.orderDate||d.invoiceDate,d.status,d.currency,total]}))];
+ if(p.history)sheets['Siparişler']=docRows(crmConfirmed);
+ if(p.offers)sheets['Teklifler']=docRows(d=>d.purpose==='proforma'&&!d.archivedAt);
+ if(p.prospects)sheets['Potansiyel müşteriler']=[fields.map(x=>x[0]),...state.customers.filter(c=>crmIsProspect(c,index.get(c.id))).map(c=>fields.map(x=>c[x[1]]??''))];
+ if(p.analytics)sheets['Satış istatistikleri']=[['Müşteri','Sipariş sayısı','Bilinen tonaj (MT)','Para birimi','Sipariş toplamı','Eksik tutar sayısı','Eksik miktar sayısı'],...state.customers.flatMap(c=>{const s=crmCustomerStats(index.get(c.id).documents,calcDoc);return (s.totals.length?s.totals:[['',null]]).map(([cur,n])=>[customerName(c),s.count,s.tonnage,cur,n,s.missingAmount,s.missingWeight])})];
+ download(makeXlsx(sheets),'CRM - '+localDate()+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');toast(ui('CRM Excel çıktısı oluşturuldu.','CRM Excel created.'));
+}
 const DEFAULT_HS_CODE='230990969013';
 const blankItem=()=>({id:id(),productId:'',name:'',hs:DEFAULT_HS_CODE,qty:'',price:'',cost:'',bag:'',label:'',labelColor:'',batch:''});
 const itemHasData=x=>!!(clean(x.name)||clean(x.productId)||clean(x.qty)||clean(x.price)||clean(x.cost)||(clean(x.hs)&&clean(x.hs)!==DEFAULT_HS_CODE));
@@ -1191,7 +1347,7 @@ function beforeNavigate(p){
  if(page==='documents'&&p!=='documents'&&docDraft){if(docDirty){requestDocExit(()=>navigate(p));return false}docDraft=null;docDirty=false;docRev=null}
  if(['crm','documents','products'].includes(p)&&!isSales())return false;return true
 }
-function clear(){offlineRestoreBlockedId='';closeDocumentPrint();archiveEditMode=false;validationOrder=null;validationMode=null;closeDocPreview();outputArtChoices.clear();outputArtOrder=null;const outputOptions=document.getElementById('bkExportOptionsDialog');if(outputOptions?.open)outputOptions.close();outputOptions?.remove();document.getElementById('bkBagImageDialog')?.remove();window.BKHelp?.closeAll();endGuide(false);document.getElementById?.('bkV33Dialog')?.remove();document.getElementById?.('bkExitDialog')?.remove();document.getElementById?.('bkCalcDialog')?.remove();docDraft=null;docDirty=false;docRev=null;docQuery='';docHistoryTab='quotes';docHistoryCountry='';crmQuery='';productQuery='';catalogCountry=''}
+function clear(){crmCustomerId='';crmCountry='';crmRegion='';crmStatus='';crmTab='customers';crmMemoryPrefs.clear();offlineRestoreBlockedId='';closeDocumentPrint();archiveEditMode=false;validationOrder=null;validationMode=null;closeDocPreview();outputArtChoices.clear();outputArtOrder=null;const outputOptions=document.getElementById('bkExportOptionsDialog');if(outputOptions?.open)outputOptions.close();outputOptions?.remove();document.getElementById('bkBagImageDialog')?.remove();window.BKHelp?.closeAll();endGuide(false);document.getElementById?.('bkV33Dialog')?.remove();document.getElementById?.('bkExitDialog')?.remove();document.getElementById?.('bkCalcDialog')?.remove();docDraft=null;docDirty=false;docRev=null;docQuery='';docHistoryTab='quotes';docHistoryCountry='';crmQuery='';productQuery='';catalogCountry=''}
 function canRefresh(){return !document.getElementById('bkDocumentPrintDialog')&&!document.getElementById('bkDocPreview')&&!document.getElementById('bkExportOptionsDialog')&&!document.getElementById('bkBagImageDialog')&&!document.getElementById('bkCalcDialog')&&!document.getElementById('bkExitDialog')&&!window.BKHelp?.isOpen()&&guideStep<0&&!document.getElementById?.('bkV33Dialog')&&!(page==='documents'&&docDraft)}
 document.addEventListener('input',e=>{const el=e.target;if(drawer?.type==='products'&&el.name==='name'){const code=$('#editForm [name="code"]'),label=$('#editForm [name="label"]'),old=drawer.lastAutoProductName??drawer.original.name??'';if(code&&(!code.value||code.value===old))code.value=el.value;if(label&&(!label.value||label.value===old))label.value=el.value;drawer.lastAutoProductName=el.value}if(el.matches?.('[data-df],[data-di],[data-ci]'))handleDocInput(el);if(el.dataset.v37Alloc!==undefined&&docDraft)updateAllocation(el);if(el.dataset.allocContainer!==undefined&&docDraft){const x=docDraft.containers[Number(el.dataset.allocContainer)];if(x){x.allocations=x.allocations||{};x.allocations[el.dataset.allocItem]=el.value;updateDocCalc()}}if(drawer?.type==='orders'&&el.name==='transitDays')updateTransit('transitDays');if(el.name==='country_custom'&&drawer){updateComboList('port',portsFor(getCombo('country'),''),'',drawer.type!=='quotes');updateQuoteChoice()}});
 document.addEventListener('change',async e=>{
@@ -1230,12 +1386,17 @@ document.addEventListener('click',async e=>{
  case 'bag-image':showBagImage(k);break;
  case 'calculator':openCalculator();break;
  case 'sales-calculator':openCalculator(true);break;
- case 'crm-tab':crmTab=k;render();break;
+ case 'crm-tab':if(crmTabs().some(([id])=>id===k)){crmTab=k;crmCustomerId='';render()}break;
+ case 'crm-detail':if(isSales()&&customerById(k)){crmCustomerId=k;render();window.scrollTo(0,0)}break;
+ case 'crm-back':crmCustomerId='';render();break;
+ case 'crm-edit':{const c=customerById(k);if(c&&isSales()&&!drawer)openDrawer('customers',c);break;}
+ case 'crm-edit-record':{const kind=el.dataset.crmKind;if(isSales()&&crmRecordEnabled(kind)&&['opportunities','crm_activities'].includes(kind)&&!drawer){const x=state[kind].find(v=>v.id===k);if(x)openDrawer(kind,x)}break;}
+ case 'crm-logistics':{const o=state.orders.find(v=>v.id===k);if(o&&isSales()&&!drawer){navigate('orders');if(page==='orders')openDrawer('orders',o)}break;}
  case 'crm-search':crmQuery=$('#crmSearch')?.value||'';render();break;
- case 'crm-reset':crmQuery='';render();break;
+ case 'crm-reset':crmQuery='';crmCountry='';crmRegion='';crmStatus='';render();break;
  case 'new-customer':openSeeded('customers',{status:'Yeni aday'});break;
- case 'new-opportunity':openSeeded('opportunities',{customerId:k,stage:'Yeni aday',currency:'USD'});break;
- case 'new-activity':openSeeded('crm_activities',{customerId:k,date:localDate(),channel:'E-posta'});break;
+ case 'new-opportunity':if(crmFeatureEnabled('opportunities'))openSeeded('opportunities',{customerId:k,stage:'Yeni aday',currency:'USD'});break;
+ case 'new-activity':if(crmFeatureEnabled('activities'))openSeeded('crm_activities',{customerId:k,date:localDate(),channel:'E-posta'});break;
  case 'crm-export':exportCRM();break;
  case 'new-product':openSeeded('products',{currency:'USD',pack:25});break;
  case 'products-search':productQuery=$('#productSearch')?.value||'';render();break;
@@ -1245,7 +1406,7 @@ document.addEventListener('click',async e=>{
  case 'new-doc-order':{const o=state.orders.find(x=>x.id===k);closeDrawer();openDoc(null,{order:o});break;}
  case 'new-doc-customer':openDoc(null,{customer:customerById(k)});break;
  case 'new-proforma-customer':openDoc(null,{customer:customerById(k),proforma:true});break;
- case 'new-doc-opportunity':openDoc(null,{opportunity:state.opportunities.find(x=>x.id===k)});break;
+ case 'new-doc-opportunity':{const o=state.opportunities.find(x=>x.id===k);if(o&&crmFeatureEnabled('opportunities'))openDoc(null,{opportunity:o});break;}
  case 'doc-new':openDoc();break;
  case 'new-proforma':openDoc(null,{proforma:true});break;
  case 'proforma-convert':await confirmProforma();break;
@@ -1667,7 +1828,7 @@ function pageGuideSteps(){
  orders:[step('[data-action="add-order"]','Yeni lojistik siparişi','Firma, sipariş no, ülke ve limanı girin. Hat ve forwarder seçebilir, navlun teklifinden otomatik doldurabilirsiniz.'),step('#orderTable','Mevcut siparişi açın','Satıra tıklayın. Üretim, evrak, ETD, ETA ve diğer tarihleri düzenleyin. Evrak hazırla butonu ile belge dosyası açılır.'),step('.toolbar','Filtreler','Ülke, liman, durum veya firma adıyla filtreleyin. ETA tarihi gerçek teslim teyidi değildir.')],
  quotes:[step('.bk-geography','Ülke ve liman','Önce ülkeyi ardından limanı seçin. Yalnızca seçilen limanın teklifleri listelenir.'),step('[data-action="add-quote"]','Yeni navlun teklifi','Forwarder, hat, konteyner tipi, USD fiyatı, TT/FT, cut-off ve teklif tarihini girin.'),step('#quoteTable','Karşılaştır ve düzenle','Satıra tıklayarak düzenleyin. Aynı konteyner tipindeki düşük fiyat vurgulanır. Teklif tarihi en sağdadır.'),step('[data-action="tab-contacts"]','Forwarder rehberi','Firma ve ilgili kişi bilgilerini ekleyin veya mevcut kayda tıklayın.')],
  labels:[step('#bkContextActions','Stok özeti','Mevcut stok iki katın toplamıdır. Kullanılabilir stoktan müşteriye ayrılan adet düşer. Bekleyen paket ve minimum stok uyarısı ayrı gösterilir.'),step('.bk-label-table','Renk bazında sayım','Renk satırına tıklayın. Muhasebe (alt kat) ve laboratuvar (üst kat) tam paket/açık adet, rezervasyon, sipariş ve beklenen teslim tarihini güncelleyin.'),step('[data-action="add-label"]','Yeni renk / sipariş','Paket başı adet ve minimum paket tanımlayın. Teslim alınan paketi gerçek stok sayımına da ekleyin; bekleyen paket alanını azaltın.')],
- crm:[step('[data-bk="new-customer"]','Müşteri kartı','Firma adı, ülke, adres, yetkili, e-posta ve sonraki takip tarihini girin. Evrak hazırlamada bu kart otomatik doldurulur.',{crmTab:'customers'}),step('.bk-inline','Müşteriden sipariş / görüşme','Müşteri satırındaki Sipariş / evrak ile evrak dosyası oluşturun; Görüşme ile iletişim kaydı ekleyin, Fırsat ile satış takibini başlatın.',{crmTab:'customers'}),step('[data-bk="new-opportunity"]','Satış fırsatı','Müşteriyi, beklenen tutarı, para birimini, aşamayı ve takip tarihini seçin.',{crmTab:'opportunities'}),step('[data-bk="new-activity"]','Görüşme geçmişi','Telefon, WhatsApp, e-posta veya toplantının konusunu ve sonraki adımı kaydedin.',{crmTab:'activities'}),step('#content .tabs','Takip listesi','Bugün ve geciken müşteri/fırsat/görüşme takiplerini izleyin. Yeni görüşme veya fırsat kaydıyla süreci güncelleyin.',{crmTab:'followups'})],
+ crm:[step('[data-bk="new-customer"]','Müşteri kartı','Firma adı, ülke ve iletişim bilgilerini girin. Müşteri kartından sipariş, teklif ve araştırma bilgilerine erişebilirsiniz.',{crmTab:'customers'}),step('.bk-crm-filters','Müşteri listesi','Firma, ülke, bölge ve durum filtrelerini kullanın. Kullanmadığınız özellikleri Ayarlar > Özellik yönetimi üzerinden kapatın.',{crmTab:'customers'}),...(crmFeatureEnabled('followups')?[step('#content .tabs','Takip listesi','Planlanan ve geciken takipleri izleyin.',{crmTab:'followups'})]:[])],
  products:[step('[data-bk="new-product"]','Ürün kartı','Ürün adı, HS kodu, ambalaj ağırlığı, onaylı maliyet ve fiyat/kg ekleyin. Geçmiş fiyatlar ayrı referanstır.'),step('[data-bk="catalog-rule"]','Ülkeye özel ambalaj','Ülke, çuval ve etiket rengini seçip kaydedin. Aynı ürünün başka ülkedeki kuralı değişmez.'),step('#productSearch','Katalog arama','Ürün adı, HS veya kodla arayın. Sipariş ürün seçimi katalogdan yapılır.')],
  shortcuts:[step('#content .module-grid','Hızlı erişim','İç modüller ve sık kullanılan şirket bağlantıları burada bulunur.'),step('[data-bk="new-shortcut"]','Kısayol ekle','HTTPS bağlantısını ve açıklamasını kaydedin.')],
  vault:[step('#content .card','Şifre kasası','Sadece yöneticiler erişir. Ana parola ayrı ve güvenli olmalı; kasa otomatik kilitlenir. Şifreleri Excel dışa aktarımından önce güvenli konumu doğrulayın.')],
@@ -1987,7 +2148,7 @@ function openCalculator(sale=false){
 }
 // Only navigation metadata is remembered, never editable document contents or passwords.
 function getViewState(){
- if(page==='crm')return {crmTab,crmQuery};
+ if(page==='crm')return {crmTab,crmQuery,crmCustomerId,crmCountry,crmRegion,crmStatus};
  if(page==='products')return {catalogCountry,productQuery};
  if(page==='documents')return {docHistoryTab,docHistoryCountry,docQuery,docTab,docId:docDraft&&!docDraft.__example&&state.documents.some(d=>d.id===docDraft.id&&!d.deletedAt)?docDraft.id:''};
  return {};
@@ -1995,7 +2156,7 @@ function getViewState(){
 function restoreViewState(v){
  if(!v||!isSales())return false;
  const val=(k,n=180)=>typeof v[k]==='string'?v[k].slice(0,n):'';
- if(page==='crm'){if(['customers','opportunities','activities','followups'].includes(v.crmTab))crmTab=v.crmTab;crmQuery=val('crmQuery');}
+ if(page==='crm'){if(crmTabs().some(([k])=>k===v.crmTab))crmTab=v.crmTab;crmQuery=val('crmQuery');crmCustomerId=val('crmCustomerId');crmCountry=val('crmCountry');crmRegion=val('crmRegion');crmStatus=val('crmStatus');}
  if(page==='products'){catalogCountry=val('catalogCountry');productQuery=val('productQuery');}
  if(page==='documents'){
   if(['quotes','active','history'].includes(v.docHistoryTab)||v.docHistoryTab==='trash'&&mayTrashDocs())docHistoryTab=v.docHistoryTab;
@@ -2043,5 +2204,6 @@ function openShipmentDocument(d,o){
  docDraft.signatureApproved=false;docDirty=true;fitContainers(docDraft);ensureManualContainers(docDraft);docDraft.health=healthData(docDraft);docDraft.health.reviewed=false;render();toast(ui('Lojistik bilgileri taslağa aktarıldı. Kontrol edip Kaydet’e basın.','Shipment data transferred to draft. Review and save.'))
 }
 function flowBtn(action,label,kind='',id=''){return '<button type="button" class="btn" data-flow="'+esc(action)+'" data-kind="'+esc(kind)+'" data-id="'+esc(id)+'">'+esc(label)+'</button>'}
-window.BK={openSeeded,openShipmentDocument,localDraftSnapshot,restoreLocalDraft,restoreDrawerDraft,assistantAudit,assistantIssues,openDocumentPrint,closeDocumentPrint,getViewState,restoreViewState,paintDocumentIssues,documentHTML,healthDocumentHTML,previewHTML,showDocPreview,closeDocPreview,autoSaveProforma,reservationPreview,reservationPanel,documentLanguageFor,proformaAmounts,packingModeOf,isBulk,packageDescription,calculateExpression,reviewPriceScope,countryPrice,countryHasProduct,docModeControl,requestDocExit,sellerProfileFor,accountFor,fillBank,countryRule,availableTypes,warningsForDoc,localizeModel,initSeller,helpContext:()=>({page,drawerType:drawer?.type||null,hasDraft:!!docDraft,purpose:docDraft?.purpose||'order',docTab,crmTab,quotesTab}),outputCellFmt,goDocTab,startPageGuide,itemsEditorV33,packagingFor,productForItem,matchPackaging,requiredStage,pageGuideSteps,helpPage,maybeGuide,startGuide,healthModel,makeHealthDocx,healthModelToBook,warrantyModel,healthData,warrantyFor,healthPrint,openExample,crmPage,productsPage,shortcutsPage,documentsPage,normalizeRecord,beforeNavigate,canRefresh,clear,usdDisplay:v=>numeric(v)===null?text(v):amt(numeric(v),'USD'),calcDoc,docModel,makeDocBook,makeDocSheet,amountWords,dateFromExcel,isoPlus,portsFor,defaultDoc,openDoc,updateTransit};
+document.addEventListener('change',e=>{const x=e.target;if(x?.matches?.('[data-crm-feature]')&&page==='settings'){setCrmFeature(x.dataset.crmFeature,x.checked);return}if(page==='crm'&&['crmCountry','crmRegion','crmStatus'].includes(x?.id)){crmQuery=$('#crmSearch')?.value||crmQuery;if(x.id==='crmCountry')crmCountry=x.value;if(x.id==='crmRegion')crmRegion=x.value;if(x.id==='crmStatus')crmStatus=x.value;render()}});
+window.BK={crmFeatureEnabled,crmRecordEnabled,crmFeatureSettingsHTML,syncCrmCustomerSchema,openSeeded,openShipmentDocument,localDraftSnapshot,restoreLocalDraft,restoreDrawerDraft,assistantAudit,assistantIssues,openDocumentPrint,closeDocumentPrint,getViewState,restoreViewState,paintDocumentIssues,documentHTML,healthDocumentHTML,previewHTML,showDocPreview,closeDocPreview,autoSaveProforma,reservationPreview,reservationPanel,documentLanguageFor,proformaAmounts,packingModeOf,isBulk,packageDescription,calculateExpression,reviewPriceScope,countryPrice,countryHasProduct,docModeControl,requestDocExit,sellerProfileFor,accountFor,fillBank,countryRule,availableTypes,warningsForDoc,localizeModel,initSeller,helpContext:()=>({page,drawerType:drawer?.type||null,hasDraft:!!docDraft,purpose:docDraft?.purpose||'order',docTab,crmTab,quotesTab}),outputCellFmt,goDocTab,startPageGuide,itemsEditorV33,packagingFor,productForItem,matchPackaging,requiredStage,pageGuideSteps,helpPage,maybeGuide,startGuide,healthModel,makeHealthDocx,healthModelToBook,warrantyModel,healthData,warrantyFor,healthPrint,openExample,crmPage,productsPage,shortcutsPage,documentsPage,normalizeRecord,beforeNavigate,canRefresh,clear,usdDisplay:v=>numeric(v)===null?text(v):amt(numeric(v),'USD'),calcDoc,docModel,makeDocBook,makeDocSheet,amountWords,dateFromExcel,isoPlus,portsFor,defaultDoc,openDoc,updateTransit};
 })();
