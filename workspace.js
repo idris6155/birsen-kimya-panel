@@ -167,17 +167,14 @@ function linkedOrderDocument(o){
  const docs=(state.documents||[]).filter(d=>d.purpose==='order'&&!d.deletedAt&&(d.sourceOrderId===o.id||d.id===o.sourceDocumentId||d.id===o.documentId));
  return docs.length===1?docs[0]:null;
 }
-const linkedSharedFieldMap={company:'company',no:'reference',country:'country',port:'port',loadingPort:'loadingPort',containerType:'containerType',containerCount:'containerCount',orderDate:'orderDate',shippingMethod:'shippingMethod',booking:'booking'};
+const linkedSharedFieldMap={company:'company',no:'reference',country:'country',port:'port',loadingPort:'loadingPort',containerType:'containerType',containerCount:'containerCount',orderDate:'orderDate',shippingMethod:'shippingMethod',booking:'booking',vessel:'vessel'};
 function linkedOrderSharedFields(o){
  const d=linkedOrderDocument(o);if(!d||d.archivedAt||d.logisticsLinkIssue)return {};
  return Object.fromEntries(Object.entries(linkedSharedFieldMap).filter(([,k])=>d[k]!==undefined&&d[k]!==null).map(([k,v])=>[k,d[v]]));
 }
 function logisticsFormField(f,o){
  const [k,label,type,req]=f,kind=drawer?.type;
- if(kind==='orders'){
-  const shared=linkedOrderSharedFields(o);
-  if(Object.prototype.hasOwnProperty.call(shared,k))return fieldWrap(label,`<input name="${esc(k)}" type="text" value="${esc(shared[k])}" readonly data-doc-owned="true" title="${esc(ui('Evrak Hazırlama bölümünden düzenlenir','Edit in Document Preparation'))}"><small>${esc(ui('Evrak Hazırlama ile bağlı','Linked to Document Preparation'))}</small>`);
- }
+
  if(kind==='orders'||kind==='quotes'||kind==='ports'){
    if(k==='company'&&kind==='orders')return orderCompanyField(label,o,req);
    if(k==='country')return fieldWrap(label,combo(k,kind==='quotes'?state.ports.map(p=>p.country):countryList(),o[k],'Ülke seçiniz',kind!=='quotes',!!req));
@@ -229,7 +226,6 @@ schemas.shortcuts=[['Kısayol',[['name','Kısayol adı','text',1],['url','HTTPS 
 Object.assign(titles,{customers:'Müşteri',opportunities:'Satış fırsatı',crm_activities:'Görüşme',products:'Ürün',shortcuts:'Kısayol'});
 function normalizeRecord(kind,o,form){
  if(!o)return o;
- if(kind==='orders')Object.assign(o,linkedOrderSharedFields(o));
  for(const key of ['country','port','line','company','forwarder','size','bag']){
   if(o[key]==='__custom__'){o[key]=clean(form.get(key+'_custom'));if(!o[key])throw Error('Yeni '+key+' değerini girin.')}
  }
@@ -249,11 +245,11 @@ function normalizeRecord(kind,o,form){
  }
  if(kind==='opportunities'&&numeric(o.probability)!==null&&(numeric(o.probability)<0||numeric(o.probability)>100))throw Error('Kazanma olasılığı 0–100 arasında olmalı.');
  if(kind==='shortcuts'&&(!safeLink(o.url)||!clean(o.url).startsWith('https://')))throw Error('Geçerli bir HTTPS adresi girin.');
- if(kind==='orders')Object.assign(o,linkedOrderSharedFields(o));
+ if(kind==='orders'&&linkedOrderDocument(o)&&clean(o.containerCount)!==''&&(!Number.isSafeInteger(Number(o.containerCount))||Number(o.containerCount)<0||Number(o.containerCount)>40))throw Error(ui('Konteyner adedi 0–40 arasında tam sayı olmalı.','Container count must be a whole number between 0 and 40.'));
  return o;
 }
 function updateComboList(name,values,current,allowCustom){
- const el=$(`#editForm [name="${name}"]`);if(!el||el.tagName!=='SELECT'||el.dataset.docOwned)return;
+ const el=$(`#editForm [name="${name}"]`);if(!el||el.tagName!=='SELECT')return;
  const list=distinct([...values,current]);el.innerHTML='<option value="">Seçiniz</option>'+list.map(x=>`<option value="${esc(x)}"${x===clean(current)?' selected':''}>${esc(x)}</option>`).join('')+(allowCustom?'<option value="__custom__">+ Diğer / yeni değer</option>':'');
 }
 function getCombo(name){const el=$(`#editForm [name="${name}"]`);return el?.value==='__custom__'?clean($(`#editForm [name="${name}_custom"]`)?.value):clean(el?.value)}
@@ -270,7 +266,7 @@ function changeCombo(el){
  }else if(name==='port')updateQuoteChoice();
 }
 function setDrawerValue(name,v){
- const el=$(`#editForm [name="${name}"]`);if(!el||el.dataset.docOwned)return;
+ const el=$(`#editForm [name="${name}"]`);if(!el)return;
  if(el.tagName==='SELECT'&&![...el.options].some(x=>x.value===String(v??''))){const opt=document.createElement('option');opt.value=String(v??'');opt.textContent=String(v??'');el.appendChild(opt)}
  el.value=v??'';
 }
@@ -285,7 +281,7 @@ function updateTransit(changed){
 function selectQuote(el){
  const q=state.quotes.find(x=>x.id===el.value);if(!q)return;
  setDrawerValue('forwarder',q.company);setDrawerValue('line',q.line);setDrawerValue('price',q.price);
- if(q.size)setDrawerValue('containerType',quoteParts(q).type);
+ if(q.size&&!linkedOrderDocument(drawer?.original))setDrawerValue('containerType',quoteParts(q).type);
  if(/^\s*\d+\s*(gün|day|days)?\s*$/i.test(String(q.tt??''))){setDrawerValue('transitDays',parseInt(q.tt,10));updateTransit('transitDays')}
  toast(quoteParts(q).count?ui('Navlun teklifi '+quoteParts(q).count+' konteyner için alınmış. Sipariş adedi ve fiyatı kontrol edin.','This quote covers '+quoteParts(q).count+' containers. Verify order quantity and price.'):ui('Navlun teklifindeki bilgiler dolduruldu. Tarihleri ve fiyatı kontrol edin.','Freight quote filled in. Verify dates and price.'));
 }
@@ -296,7 +292,7 @@ function openSeeded(kind,values,existing=null){
  const shared=kind==='orders'?linkedOrderSharedFields(drawer.original):{};
  if(owned){const {id:ignoredId,sourceDocumentId:ignoredSource,documentId:ignoredDoc,...safeValues}=values;Object.assign(drawer.original,safeValues,shared)}else Object.assign(drawer.original,values);
  const form=$('#editForm');for(let [k,v] of Object.entries(values)){if(k==='id'||Object.prototype.hasOwnProperty.call(shared,k))continue;setDrawerValue(k,v)}
- if(values.country){updateComboList('port',portsFor(values.country,values.port),values.port,true)}
+ if(values.country){const country=owned?drawer.original.country:values.country,port=owned?drawer.original.port:values.port;updateComboList('port',portsFor(country,port),port,true)}
  if(kind==='orders'&&values.quoteId){updateQuoteChoice();setDrawerValue('quoteId',values.quoteId)}
  window.BKOffline?.schedule();
 }
