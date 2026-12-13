@@ -1,0 +1,25 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const {webcrypto}=require('node:crypto');
+const sandbox={window:{},crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,ArrayBuffer,btoa,atob,console};
+vm.runInNewContext(fs.readFileSync('secure-backup.js','utf8'),sandbox);
+const {encrypt,decrypt,verify,digest}=sandbox.window.BKBackupCrypto;
+(async()=>{
+ const file=new TextEncoder().encode('SYNTHETIC TRAINING FILE - NOT COMPANY DATA');
+ const sample={format:'birsen-portable-v1',source:{format:'birsen-operational-export-v1',created_at:'2026-12-13T00:00:00Z',tables:{panel_records:[{kind:'orders',record_id:'synthetic-one',payload:{id:'synthetic-one'}}],panel_product_documents:[{file_path:'technical/synthetic/file.txt'}],panel_knowledge_articles:[],panel_freight_requests:[],panel_feedback:[],panel_feedback_messages:[],panel_label_reservations:[],panel_audit:[]},objects:[{path:'technical/synthetic/file.txt',size:file.length}]},files:[{path:'technical/synthetic/file.txt',size:file.length,sha256:await digest(file),data:Buffer.from(file).toString('base64')}]};
+ const password='synthetic-test-only-unrelated-to-production';
+ const good=await verify(sample);
+ assert.equal(good.records,1);assert.equal(good.files,1);
+ const sealed=await encrypt(sample,password);
+ assert(!sealed.includes('synthetic-one'));assert(!sealed.includes('SYNTHETIC TRAINING FILE'));
+ const restored=await verify(await decrypt(sealed,password));assert.equal(restored.records,1);assert.equal(restored.files,1);
+ await assert.rejects(()=>decrypt(sealed,'wrong-test-password'));
+ const changed=JSON.parse(sealed);const bytes=Buffer.from(changed.ciphertext,'base64');bytes[0]^=1;changed.ciphertext=bytes.toString('base64');
+ await assert.rejects(()=>decrypt(JSON.stringify(changed),password));
+ const missing=structuredClone(sample);missing.files=[];await assert.rejects(()=>verify(missing));
+ const bad=structuredClone(sample);bad.source.tables.panel_records.push(bad.source.tables.panel_records[0]);await assert.rejects(()=>verify(bad));
+ const corrupted=structuredClone(sample);corrupted.files[0].sha256='incorrect';await assert.rejects(()=>verify(corrupted));
+ console.log('PASS: encrypted backup roundtrip, wrong password, tampering, missing file, duplicate IDs and file hash rejection (synthetic data only)');
+})().catch(e=>{console.error('Backup tests failed:',e.message);process.exitCode=1});
