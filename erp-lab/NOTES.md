@@ -1,6 +1,19 @@
-# ERP 0.3 / Geliştirme dalı
+# ERP 0.4 / Kişisel pilot
 
-Dış ticaret panelindeki ERP penceresi mevcut 0.2 taşıma biçimini okur. JSON içinde moduleVersion 0.3 sürümünü belirtir. Tarayıcı oturumu yalnız temsili veri içindir. Yeni bir firmaya geçmeden ve sayfayı yenilemeden önce yedek indirin. Sadece kendi ürettiğiniz güvenilir dosyaları yükleyin. Görüşme raporları ve yedekler düz metindir.
+Panelde ERP Geliştirme bölümünü açın. Sadece temsili verilerle çalışın. Birden çok kişi aynı dosyayı düzenleyemez.
+
+## Kayıt ve kurtarma
+
+- Şifreli kayıtlar menüsünde en az 12 karakterlik ayrı bir parola belirleyin ve tekrarlayın. Panel giriş parolanızı kullanmayın. Parola sunucuya gönderilmez. Kaybolursa dosya açılamaz.
+- Sürüm kaydet düğmesine basın. Dosya kodu ve sürüm bilgisini görmeden çıkmayın. Her yeni kayıt aynı dosyaya yeni bir sürüm ekler. Otomatik kayıt yoktur.
+- Yeniden girişte Kayıtları listele ile kod, tarih ve sürüm seçin. Parolayı girin ve Seçili sürümü aç düğmesine basın. Önceki bir sürümden devam etmek için Yeni dosya olarak kaydet seçeneğini kullanın.
+- Yedekle düğmesi şifresiz JSON indirir. İçe aktarma sadece güvendiğiniz yedekler içindir. Çevrimiçi kayda yalnız kendi etkin editör veya yönetici hesabınızla ulaşabilirsiniz. Sunucu tarafında sürüm silme ve otomatik saklama süresi henüz yoktur.
+- Paneldeki etkin kesin siparişten bir örnek seçin. Satıcı kodunu, her ürün eşlemesini ve yükleme gününü doğrulayın. Farklı bir satıcıya geçmek için ayrı çalışma dosyası açın. Aktarım, belgeyi veya stokları değiştirmez. Plan bir kopyadır ve kaynak değişikliklerini kendiliğinden almaz.
+- Bulut kayıtları snapshot.sql tablosunda saklanır. pilot.sql ayrı bir taslaktır ve bu kayıtlar için gerekmez. Şirket genelinde onay ve paylaşım aktif değildir.
+
+## Doğrulama
+
+Depo kökünde Python Playwright ile CHROME=/path/to/chromium python erp-lab/test-bridge.py komutunu çalıştırın. Bu test sahte sunucuyla şifreleme, okuma, çakışma ve sipariş importunu dener. erp-lab dizininde PGlite bağımlılığı ile node test-snapshots.mjs komutu kişisel erişim kurallarını dener.
 
 ## Başlangıç
 
@@ -23,6 +36,6 @@ SQL örneğini yalnız bağımsız, boş test projesinde değerlendirin. Node 22
 
 ## Pilot öncesi
 
-pilot.sql yalnız kurulum dosyası sürümlerini ve bağımsız inceleme kayıtlarını kapsar. Canlı panelle bağlantı kurulmamıştır. Firma ve üyelikleri sadece yetkili yönetim katmanı oluşturur. Düzenleyici aynı firma ve proje için sıradaki sürümü ekler. Eski revizyonun onayı yeni revizyona geçmez. Onay ekranında her zaman son sürüm ve ona ait kararı birlikte okuyun. Birden fazla düzenleyici aynı revizyona yazarsa çakışma durumunda yeniden okuyun ve farkları gösterin.
+pilot.sql yalnız kurulum dosyası sürümlerini ve bağımsız inceleme kayıtlarını kapsar. Bu onay şeması canlı panele bağlanmamıştır. Firma ve üyelikleri sadece yetkili yönetim katmanı oluşturur. Düzenleyici aynı firma ve proje için sıradaki sürümü ekler. Eski revizyonun onayı yeni revizyona geçmez. Onay ekranında her zaman son sürüm ve ona ait kararı birlikte okuyun. Birden fazla düzenleyici aynı revizyona yazarsa çakışma durumunda yeniden okuyun ve farkları gösterin.
 
 Ayrı test projesinde oturum doğrulama, istek şeması, üyelik iptali, yedekten dönüş ve kayıt saklama politikasını doğrulayın. Gerçek siparişler için ayrıca sunucu tarafında atomik stok rezervasyonu, tekrar güvenli entegrasyon, çift taraflı muhasebe mutabakatı, belge erişimi ve onay günlüğü gerekir. Tarayıcıya yönetici anahtarı koymayın. Örnek ekranlar bu yetkileri sağlamaz.
