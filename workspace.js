@@ -534,7 +534,7 @@ function fillDefaultHS(d){if(d.archivedAt)return;for(const x of d.items||[]){if(
 const defaultDoc=()=>({id:id(),purpose:'order',documentLanguage:'en',invoiceUnit:'KG',sellerKey:'',signatureApproved:false,includeStandardDocs:'Hayır',commercialNote:'',bankBranch:'',status:'Taslak',customerId:'',sourceOrderId:'',opportunityId:'',company:'',country:'',city:'',address:'',taxId:'',person:'',email:'',website:'',phone:'',mobile:'',reference:'',orderDate:localDate(),invoiceDate:localDate(),currency:'USD',payment:'',incoterm:'',validity:'',shipmentTime:'',origin:'TURKEY',supplyCountry:'',loadingPort:'',port:'',vessel:'',booking:'',sellerName:'BIRSEN KIMYA SAN. A.S.',sellerAddress:'',sellerPhone:'',sellerEmail:'',sellerFax:'',sellerCity:'',sellerPostal:'',sellerCountry:'TÜRKİYE',sellerTax:'',bankName:'',swift:'',iban:'',bankCurrency:'USD',bankReviewed:'Kontrol edilmedi',batch:'',productionDate:'',expiryDate:'',packageKg:25,packageType:'BAGS',pallet:'',unitCount:'',grossFactor:1.05,freightRevenue:'',fobOverride:'',manualTotal:'',containerCount:0,allocationMode:'manual',formM:'',baNumber:'',packingPort:'',containerType:'40 HC',netLimitMt:26,shippingMethod:'DENİZ YOLU',shippingIncoterm:'',blType:'',freightTerm:'',notifyCompany:'',notifyAddress:'',notifyPhone:'',secondNotifyCompany:'',secondNotifyAddress:'',secondNotifyPhone:'',placeReceipt:'',placeDelivery:'',loadingNote:'',loadingContact:'',customsBroker:'',blDraftEmails:'',freightCost:'',insuranceCost:0,otherCost:0,paid:0,paymentDue:'',notes:'',targetMargin:'',items:[blankItem()],containers:[],...getDefaults()});
 function getDefaults(){const s=state.doc_settings.find(x=>x.id==='company-defaults');if(!s)return {};const allowed=['sellerName','sellerAddress','sellerPhone','sellerEmail','sellerFax','sellerCity','sellerPostal','sellerCountry','sellerTax','bankName','swift','iban','bankCurrency','origin','packageKg','packageType','grossFactor','loadingPort','shippingMethod','netLimitMt'];return {...Object.fromEntries(allowed.filter(k=>s[k]!==undefined).map(k=>[k,s[k]])),bankReviewed:s.reviewRequired===false?'Onaylandı':'Kontrol edilmedi'}}
 const deep=o=>JSON.parse(JSON.stringify(o));
-function chooseCustomer(d,c){if(!c)return;if(countryKey(c.country)==='nijerya'&&/bsf/i.test(customerName(c))){if(!d.blType)d.blType='ORIGINAL';if(!d.freightTerm)d.freightTerm='PREPAID'}const changed=d.customerId!==c.id;if(changed){d.formM='';d.baNumber='';d.signatureApproved=false;if(!(state.documents||[]).some(x=>x.id===d.id&&x.sourceOrderId===d.sourceOrderId))d.sourceOrderId='';d.port='';d.packingPort=''}if(changed&&d.health){d.health={...d.health,country:upperCountry(c.country),reviewed:false,checklist:{},warranties:{}}}Object.assign(d,{customerId:c.id,company:customerName(c),country:c.country||'',city:c.city||'',address:c.address||'',taxId:c.taxId||'',person:c.person||'',email:c.email||'',phone:c.phone||'',mobile:c.mobile||'',website:c.website||'',port:c.port||d.port||'',payment:c.payment||(changed?'':d.payment)||'',incoterm:c.incoterm||(changed?'':d.incoterm)||''})}
+function chooseCustomer(d,c){if(!c)return;if(countryKey(c.country)==='nijerya'&&/bsf/i.test(customerName(c))){if(!d.blType)d.blType='ORIGINAL';if(!d.freightTerm)d.freightTerm='PREPAID'}const changed=d.customerId!==c.id;if(changed){d.formM='';d.baNumber='';d.signatureApproved=false;if(!(state.documents||[]).some(x=>x.id===d.id&&x.sourceOrderId===d.sourceOrderId))d.sourceOrderId='';d.port='';d.packingPort=''}if(changed&&d.health){d.health={...d.health,country:upperCountry(c.country),reviewed:false,checklist:{},warranties:{}}}Object.assign(d,{sourceDocumentProfiles:deep(c.sourceDocumentProfiles||{}),customerId:c.id,company:customerName(c),country:c.country||'',city:c.city||'',address:c.address||'',taxId:c.taxId||'',person:c.person||'',email:c.email||'',phone:c.phone||'',mobile:c.mobile||'',website:c.website||'',port:c.port||d.port||'',payment:c.payment||(changed?'':d.payment)||'',incoterm:c.incoterm||(changed?'':d.incoterm)||''})}
 function chooseOrder(d,o){if(!o)return;const c=state.customers.find(x=>(low(customerName(x))===low(o.company)||low(x.shortName)===low(o.company))&&countryKey(x.country)===countryKey(o.country));if(c)chooseCustomer(d,c);d.sourceOrderId=o.id;Object.assign(d,{company:c?customerName(c):(o.company||d.company),country:o.country||d.country,reference:o.no||d.reference,port:o.port||d.port,loadingPort:o.loadingPort||d.loadingPort,booking:o.booking||d.booking,containerType:o.containerType||d.containerType,containerCount:numeric(o.containerCount)??d.containerCount});if(numeric(o.price)!==null&&(!o.currency||o.currency===d.currency))d.freightCost=o.price;fitContainers(d);}
 function ensureManualContainers(d){
  if(d.allocationMode==='manual')return;
@@ -1015,6 +1015,27 @@ const formula=(v,f)=>({v,f});
 const numericFmt=v=>typeof v==='number'?new Intl.NumberFormat('en-US',{maximumFractionDigits:6}).format(v):String(v??'');
 function relevantWarnings(c,k){if(k==='all')return c.warnings;return c.warnings.filter(w=>{if(['pi','ci','delivery'].includes(k)&&(/konteyner|mühür|çuval adedi|ambalaj ağırlığı/i.test(w)))return false;if(!['pi','ci','delivery'].includes(k)&&(/satış fiyatı|FOB|nihai toplam|Negatif tutar/i.test(w)))return false;if(!['pi','ci'].includes(k)&&/Banka bilgileri/i.test(w))return false;return true})}
 function batchFor(d,x,i){if(clean(x.batch))return x.batch;const parts=clean(d.batch).split('-').map(x=>x.trim()).filter(Boolean);return parts.length>1?(parts[i]||''):(parts[0]||'')}
+
+function applyCustomerDocumentProfile(rf,d,m,c){
+ const kind=m.kind;if(!['pi','ci'].includes(kind))return;
+ const profile=(d.sourceDocumentProfiles||state.customers.find(x=>x.id===d.customerId)?.sourceDocumentProfiles)?.[kind];
+ if(!profile||!Array.isArray(profile.footer))return;
+ const t=(a,b)=>m.language==='tr'?a:b;
+ const original=rf.footer,byKey=Object.fromEntries(['amount','delivery','payment','loading','discharge','origin','supply'].map((key,i)=>[key,original[i]]));
+ byKey.shipment=[t('SEVKİYAT','SHIPMENT'),d.shipmentTime];
+ byKey.validity=[t('FİYAT GEÇERLİLİĞİ','PRICE VALIDITY'),d.validity];
+ byKey.note=[t('NOT','NOTE'),d.commercialNote];
+ byKey.documents=[t('STANDART BELGELER','STANDARD DOCUMENTS'),d.includeStandardDocs==='Evet'?(m.language==='tr'?'Ticari fatura, çeki listesi, menşe belgesi, konşimento ve sağlık sertifikası':'Commercial invoice, packing list, certificate of origin, bill of lading and health certificate'):''];
+ const prescribed=profile.footer.map(k=>byKey[k]).filter(Boolean);
+ // Do not silently suppress an explicitly entered new transaction term.
+ const important=['payment','loading','discharge','supply','shipment','validity','note','documents'].filter(k=>!profile.footer.includes(k)&&String(byKey[k]?.[1]??'').trim());
+ rf.footer=[...prescribed,...important.map(k=>byKey[k])];
+ if(profile.website&&d.website)rf.customer+='\nWebsite: '+d.website;
+ if(profile.taxId&&d.taxId)rf.customer+='\nNTN: '+d.taxId;
+ if(profile.bankAddress&&rf.bank.length&&d.sellerAddress)rf.bank.splice(1,0,d.sellerAddress);
+ if(profile.netOnly)rf.packageSummary=t('Net Ağırlık','Net Weight')+' / '+numericFmt(c.net)+' KG';
+}
+
 function referenceFormModel(m,d,c,selected){
  const kind=m.kind;if(!['pi','ci','pl','order','delivery','instruction'].includes(kind))return m;
  const tr=m.language==='tr',t=(a,b)=>tr?a:b,cur=d.currency||'USD',invoice=['pi','ci'].includes(kind),sec=m.sections[0],f=(v)=>String(v??'').trim(),join=(...xs)=>xs.map(f).filter(Boolean).join(' '),date=v=>formatFileDate(v),batchRows=selected?selected.details:c.rows;
@@ -1072,7 +1093,7 @@ function referenceFormModel(m,d,c,selected){
   rf.footer=[['Talimat - Beyanname - İlgili Kişi - Telefon',d.loadingContact],['Gümrükçü detayı + telefonu',d.customsBroker],['Konşimento draftı gönderilecek e-mail',d.blDraftEmails]];
   rf.undertaking='Yukarıdaki talimatımıza uygun olarak tanzim edeceğiniz konşimentolarda, beyanımızın hilafına hareketimizden, acenteliğinize rücu edilecek her türlü sorumluluğu peşinen kabul ettiğimizi taahhüt ederiz. Saygılarımızla,';
  }
- rf.footer=rf.footer.map(([k,v])=>[k,String(v??'')]);sec.title='';m.referenceForm=rf;
+ applyCustomerDocumentProfile(rf,d,m,c);rf.footer=rf.footer.map(([k,v])=>[k,String(v??'')]);sec.title='';m.referenceForm=rf;
  if(!rf.artwork.logo)m.logo=null;if(!rf.artwork.gmp)m.rightLogo=null;if(!rf.artwork.stamp)m.stamp=null;
  return m;
 }
