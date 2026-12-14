@@ -157,7 +157,7 @@ function periodPoints(rows,mode){
  let prev=null;return [...map].map(([k,list])=>{
   const qty=list.reduce((a,r)=>a+r.qty,0),price=list.reduce((a,r)=>a+r.price*r.qty,0)/qty,known=list.every(r=>r.cost!==null&&Number.isFinite(r.cost)&&r.cost>=0),cost=known?list.reduce((a,r)=>a+r.cost*r.qty,0)/qty:null;
   const first=list[0],last=list.at(-1),label=mode==='month'?new Intl.DateTimeFormat(window.BKI18n?.locale?.()||'tr-TR',{month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(k+'-01T00:00:00Z')):k;
-  const row={...first,price,cost,qty,date:last.date,periodStart:first.date,periodEnd:last.date,label,detail:mode==='date'?k:first.date+' – '+last.date,ref:list.map(r=>r.ref).filter(Boolean).join(', '),count:new Set(list.map(r=>r.docId)).size,previous:prev?.price??null,previousDate:prev?.date||'',previousRef:prev?.label||'',delta:prev?price-prev.price:null,pct:prev&&prev.price>0?(price-prev.price)/prev.price*100:null,ambiguous:false};prev=row;return row;
+  const row={...first,price,cost,qty,date:last.date,periodStart:first.date,periodEnd:last.date,label,detail:mode==='date'?k:first.date+' – '+last.date,ref:list.map(r=>r.ref).filter(Boolean).join(', '),count:new Set(list.map(r=>r.docId)).size,previous:prev&&first.company&&first.country&&first.currency&&first.incoterm?prev.price:null,previousDate:prev&&first.company&&first.country&&first.currency&&first.incoterm?prev.date:'',previousRef:prev&&first.company&&first.country&&first.currency&&first.incoterm?prev.label:'',delta:prev&&first.company&&first.country&&first.currency&&first.incoterm?price-prev.price:null,pct:prev&&prev.price>0&&first.company&&first.country&&first.currency&&first.incoterm?(price-prev.price)/prev.price*100:null,ambiguous:false};prev=row;return row;
  })
 }
 function priceHistoryChart(data,mode,year){
@@ -176,7 +176,7 @@ function priceHistoryChart(data,mode,year){
   metric(tr('Geçen süre','Elapsed time'),elapsedText(first.periodStart||first.date,last.date),new Set(rows.filter(r=>!year||r.date.startsWith(year+'-')).map(r=>r.docId)).size+' '+tr('sipariş','orders'));card.append(summary);
   const pane=E('div',undefined,'bk-price-scroll'),stage=E('div',undefined,'bk-price-stage'),tip=E('div',undefined,'bk-price-tooltip');tip.hidden=true;tip.setAttribute('role','status');
   const W=Math.max(660,points.length*(mode==='order'?86:72)+85),H=248,L=68,R=22,T=25,Bot=54;
-  const vals=points.flatMap(r=>[r.price,...(r.cost!==null&&Number.isFinite(r.cost)&&r.cost>=0?[r.cost]:[])]),lo=Math.min(...vals),hi=Math.max(...vals),pad=Math.max((hi-lo)*.16,hi*.05,.001),min=Math.max(0,lo-pad),max=hi+pad;
+  const vals=points.flatMap(r=>[r.price,...(r.cost!==null&&Number.isFinite(r.cost)&&r.cost>=0?[r.cost]:[])]),lo=Math.min(...vals),hi=Math.max(...vals),pad=Math.max((hi-lo)*.16,hi*.05,.001),min=mode==='date'?Math.max(0,lo-pad):0,max=hi+pad;
   const firstTime=Date.parse(first.date),lastTime=Date.parse(last.date),plotW=W-L-R-30,slot=plotW/Math.max(points.length-1,1);
   const x=i=>L+15+(points.length===1?plotW/2:mode==='date'&&lastTime>firstTime?plotW*(Date.parse(points[i].date)-firstTime)/(lastTime-firstTime):slot*i),y=v=>H-Bot-(H-T-Bot)*(v-min)/(max-min||1);
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.setAttribute('aria-label',tr('Etkileşimli fiyat grafiği, '+first.catalogName,'Interactive price chart, '+first.catalogName));svg.setAttribute('role','group');svg.style.minWidth=W+'px';
@@ -197,7 +197,7 @@ function priceHistoryChart(data,mode,year){
    if(mode!=='order')line(tr('Sipariş sayısı','Orders'),String(r.count));
    if(r.ambiguous)tip.append(E('small',tr('Aynı tarihte farklı fiyat var; fark hesaplanmadı.','Different prices on the same date; no change calculated.')));
    if(r.orderDate&&r.orderDate!==r.date&&mode==='order')line(tr('Sipariş tarihi','Order date'),r.orderDate);
-   marker.setAttribute('x1',x(i));marker.setAttribute('x2',x(i));marker.setAttribute('visibility','visible');tip.hidden=false;const sx=svg.clientWidth/W||1;tip.style.left=Math.max(8,Math.min(stage.clientWidth-tip.offsetWidth-8,x(i)*sx-tip.offsetWidth/2))+'px';tip.style.top='12px';
+   marker.setAttribute('x1',x(i));marker.setAttribute('x2',x(i));marker.setAttribute('visibility','visible');tip.hidden=false;const sx=svg.clientWidth/W||1;tip.style.left=Math.max(pane.scrollLeft+8,Math.min(pane.scrollLeft+pane.clientWidth-tip.offsetWidth-8,stage.clientWidth-tip.offsetWidth-8,x(i)*sx-tip.offsetWidth/2))+'px';tip.style.top='12px';
   }
   function hide(){tip.hidden=true;marker.setAttribute('visibility','hidden')}
   points.forEach((r,i)=>{const stride=mode==='date'?Math.max(1,Math.ceil(points.length/7)):1;let label=r.label||r.date;if(label.length>18)label=label.slice(0,15)+'…';if(i%stride===0||i===points.length-1){
@@ -216,8 +216,8 @@ function priceHistoryChart(data,mode,year){
  }return wrap
 }
 function pricesView(seed){
- const rows=historyRows(arr('documents'),arr('products')),changes=priceChanges(rows),products=new Map();for(const r of rows)products.set(r.product,r.catalogName||r.name);
- const doc=seed.kind==='orders'?arr('documents').find(d=>d.sourceOrderId===seed.id||d.id===arr('orders').find(o=>o.id===seed.id)?.sourceDocumentId):seed.kind==='documents'?arr('documents').find(d=>d.id===seed.id):null;
+ const rows=historyRows(arr('documents'),arr('products')),changes=priceChanges(rows),products=new Map(arr('products').filter(p=>s(p.id)&&s(p.name||p.code)).map(p=>['id:'+s(p.id),s(p.name||p.code)]));for(const r of rows)products.set(r.product,r.catalogName||r.name);
+ const doc=seed.kind==='orders'||!seed.kind&&arr('orders').some(o=>o.id===seed.id)?arr('documents').find(d=>d.sourceOrderId===seed.id||d.id===arr('orders').find(o=>o.id===seed.id)?.sourceDocumentId):seed.kind==='documents'||!seed.kind&&arr('documents').some(d=>d.id===seed.id)?arr('documents').find(d=>d.id===seed.id):null;
  const preferred=seed.kind==='products'?'id:'+seed.id:rows.find(r=>r.docId===doc?.id)?.product||'id:'+seed.id;
  const productList=[...products].sort((a,b)=>a[1].localeCompare(b[1],'tr'));
  const prod=select([empty(),...productList],products.has(preferred)?preferred:seed.kind==='products'&&seed.id?'':productList[0]?.[0]||'');
