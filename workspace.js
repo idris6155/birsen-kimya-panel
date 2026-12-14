@@ -2030,7 +2030,7 @@ function bagPreview(name,withName=true){const src=assetURI(assetForBag(name));re
 function productOrderSources(p,c=''){const a=Array.isArray(p?.orderSources)?p.orderSources:[];return a.filter(x=>!clean(c)||countryKey(x.country)===countryKey(c))}
 function historicalHsInfo(p,c=''){
  const a=productOrderSources(p,c).filter(x=>/^(?:\d{6}|\d{8}|\d{10}|\d{12})$/.test(clean(x.hs))).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
- const codes=distinct(a.map(x=>clean(x.hs))),conflict=codes.some(x=>codes.some(y=>!x.startsWith(y)&&!y.startsWith(x))),allCodes=distinct(productOrderSources(p).map(x=>clean(x.hs))),manual=clean(p?.hs)&&(!allCodes.length||!allCodes.includes(clean(p.hs)))&&(!productOrderSources(p).length||!!p.orderSourceReview?.hsCodes?.length);
+ const codes=distinct(a.map(x=>clean(x.hs))),conflict=codes.some(x=>codes.some(y=>!x.startsWith(y)&&!y.startsWith(x))),allCodes=distinct(productOrderSources(p).map(x=>clean(x.hs))),manual=!!clean(p?.hs)&&!allCodes.includes(clean(p.hs));
  const hs=manual?clean(p.hs):clean(c)&&productOrderSources(p,c).length?(a[0]?.hs||''):clean(p?.hs)||a[0]?.hs||'';
  return {hs,codes,conflict,manual,source:a[0],review:!hs||conflict||a.some(x=>/teyit|doğrulanmadı|farklıdır/i.test(x.note||''))}
 }
