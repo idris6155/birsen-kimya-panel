@@ -54,7 +54,7 @@ const B=(s,f,p=false)=>{const b=E('button',s,'btn'+(p?' primary':''));b.type='bu
 function close(){const d=dialog;window.BK?.closeFeedDocumentPrint?.(d);dialog=null;validation=null;feedback=null;notice=null;if(d?.open)d.close();d?.remove()}
 function clear(){close();owner='';draft={}}
 const alive=()=>allowed()&&owner===session?.user?.id&&dialog?.open;
-function begin(title){close();owner=session.user.id;dialog=E('dialog','','bk-feed-dialog');const d=dialog,h=E('header','','bk-feed-head'),body=E('div','','bk-feed-body');h.append(E('h2',title),B('Merkezi kapat',close));notice=E('div','','bk-feed-notice');notice.hidden=true;feedback=E('section','','bk-feed-validation');feedback.hidden=true;feedback.setAttribute('aria-label','Evrak kontrolü');feedback.tabIndex=-1;d.append(h,notice,feedback,body);document.body.append(d);d.addEventListener('cancel',e=>{e.preventDefault();close()});d.addEventListener('close',()=>{window.BK?.closeFeedDocumentPrint?.(d);if(dialog===d){dialog=null;validation=null;feedback=null;notice=null}d.remove()});body.addEventListener('input',()=>refreshValidation());body.addEventListener('change',()=>refreshValidation());d.showModal();return body}
+function begin(title){close();owner=session.user.id;dialog=E('dialog','','bk-feed-dialog');const d=dialog,h=E('header','','bk-feed-head'),body=E('div','','bk-feed-body');const x=B('×',close);x.classList.add('bk-modal-close');x.setAttribute('aria-label','Kapat');x.title='Kapat';h.append(E('h2',title),x);notice=E('div','','bk-feed-notice');notice.hidden=true;feedback=E('section','','bk-feed-validation');feedback.hidden=true;feedback.setAttribute('aria-label','Evrak kontrolü');feedback.tabIndex=-1;d.append(h,notice,feedback,body);document.body.append(d);d.addEventListener('cancel',e=>{e.preventDefault();close()});d.addEventListener('close',()=>{window.BK?.closeFeedDocumentPrint?.(d);if(dialog===d){dialog=null;validation=null;feedback=null;notice=null}d.remove()});body.addEventListener('input',()=>refreshValidation());body.addEventListener('change',()=>refreshValidation());d.showModal();return body}
 const issue=(key,message)=>({key,message});
 function focusIssue(k){if(!dialog?.open)return;const n=[...dialog.querySelectorAll('[data-feed-key]')].find(x=>x.dataset.feedKey===k);if(!n){feedback?.focus({preventScroll:true});return}let details=n.closest('details');while(details){details.open=true;details=details.parentElement?.closest('details')}const control=n.matches('input,select,textarea,button')?n:n.querySelector('input:not([disabled]),select:not([disabled]),textarea:not([disabled])');const f=control||n;if(!control)n.tabIndex=-1;try{f.focus({preventScroll:true});n.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'})}catch{n.scrollIntoView({block:'center',inline:'nearest'})}}
 function bindValidation(getIssues){validation={getIssues,active:false,last:null}}
@@ -140,7 +140,37 @@ function terms(body){let a=dictionary();const content=target(E('div'),'terms.lis
  if(admin())body.append(B('Yeni terim',()=>{a.unshift({group:'matrix',source:'',coa:'',ration:''});search.value='';draw()}),B('Çeviri ağacını kaydet',async()=>{if(terminologyIssues(a).length&&search.value){search.value='';draw()}if(!checkValidation())return;const id='feed-terminology-v1',rev=revisionMap.get(rk('doc_settings',id));await saveRecord('doc_settings',{id,terms:a},rev==null,rev);if(alive())showNotice('Çeviri ağacı kaydedildi.','success')},true));
  function draw(){content.replaceChildren();for(const group of ['composition','matrix','material']){const details=E('details');details.open=true;details.append(E('summary',({composition:'Vitamin ve mineraller',matrix:'Besin ve matris',material:'Hammaddeler'})[group]));for(const [j,r] of a.entries()){if(r.group!==group||!fold([r.source,r.coa,r.ration].join(' ')).includes(fold(search.value)))continue;const line=E('div','','bk-feed-term');for(const [k,l] of [['source','Kaynak'],['coa','COA'],['ration','Rasyon']]){const n=input(r[k]);n.disabled=!admin();n.oninput=()=>r[k]=n.value;line.append(field(l,n,'terms.'+j+'.'+k))}const g=select([['composition','Composition'],['matrix','Matrix'],['material','Raw material']],r.group);g.disabled=!admin();g.onchange=()=>{r.group=g.value;draw()};line.append(g);if(admin()&&!str(r.source))line.append(B('Boş terimi kaldır',()=>{a.splice(j,1);draw()}));details.append(line)}content.append(details)}refreshValidation()}draw()}
 
-function open(mode='coa',pid=''){if(!allowed())return;if(owner&&owner!==session.user.id)clear();const b=begin('Formül Analizi ve Rasyon Merkezi'),nav=E('div','','bk-feed-actions');for(const [m,l] of [['coa','Formülden COA'],['ration','Rasyon hazırla'],['dictionary','Çeviri ağacı']])nav.append(B(l,()=>open(m,pid),m===mode));b.append(nav);if(mode==='ration')ration(b,pid);else if(mode==='dictionary')terms(b);else coa(b,pid)}
+
+function feedExample(body,mode){
+ const samples={
+  coa:{title:'Örnek işlem · Formülden COA',intro:'Temsili değerler; şirket reçetesi veya laboratuvar sonucu değildir. Canlı formu değiştirmez.',steps:[
+   ['Kaynağı seç','Kaynak formül arşivinden uygun ürünün raporunu seç veya PDF / metin yükle. Örnek: DEMO-FORMUL, revizyon 02. Aynı ürünün yanlış sürümünü kullanma.'],
+   ['Besin tablosunu kontrol et','Örnek: Ham protein %18, metabolik enerji 2.900 kcal/kg. Alt tablodaki DEĞER sütununu kullan; hammadde maliyet sütunlarını COA’ya taşıma.'],
+   ['Birim ve çeviri','Örnek: Vitamin B12 0,020 mg/kg = 20 µg/kg. Belgenin referans birimi ve Composition / Matrix bölümünü ayrıca doğrula. Diğer vitaminlere otomatik olarak aynı dönüşümü uygulama.'],
+   ['Parti ve belge bilgileri','Ürün adı, lot, belge numarası, üretim ve SKT alanlarını doğrulanmış kayıttan doldur. Örnek: DEMO-LOT-01; üretim 01.12.2026, SKT 01.12.2027.'],
+   ['Laboratuvar ve onay','Renk, görünüş, pH ve yoğunluk için gerçek test sonucunu kalite biriminden al. Hesaplanmış formül değerini analiz sonucu gibi sunma.'],
+   ['Çıktıyı incele','Onay kutusunu yalnız kontrol sonrası işaretle. Önizlemede satırları, birimleri ve lotu doğrula; sonra Excel veya PDF çıktısı al.']
+  ]},
+  ration:{title:'Örnek işlem · Rasyon hazırlama',intro:'Sadece matematik ve işlem akışı örneği. Yemleme tavsiyesi, ticari reçete veya optimize edilmiş rasyon değildir.',steps:[
+   ['Dönemi seç','Örnek arşivden uygun türü ve dönemi seç veya yeni dönem aç. DEMO Başlangıç ve DEMO Büyütme ayrı dönemlerdir.'],
+   ['Miktar toplamı','Temsili 1.000 kg tablosu: Hammadde A 600 kg + Hammadde B 300 kg + Hammadde C 100 kg = 1.000 kg. Her dönemin toplamını ayrı doğrula.'],
+   ['Besin değerlerini gir','Kaynak analizinden örnek %18 protein ve 2.900 kcal/kg gibi hesaplanmış değerleri aktar. Bu sayılar gerçek yeme uygunluk göstermez.'],
+   ['Değişiklik sonrası yeniden hesapla','Bir hammaddeyi değiştirirsen eski besin değerlerinin geçerli olduğunu varsayma. Yeni hesaplanan değerleri gir ve kontrol et.'],
+   ['Gizli bilgileri çıkar','Müşteriye giden belgede üretim reçetesi, fiyat, işçilik veya şirket maliyeti bulunmamalı. Sadece onaylı tam yem rasyonu kullanılmalı.'],
+   ['Sonuç ve çıktı','Dönem isimleri, 1.000 kg toplamı, besin birimleri ve onayları tamamla. Önizlemede sütunları kontrol edip PDF / Excel al.']
+  ]},
+  dictionary:{title:'Örnek işlem · Çeviri ağacı',intro:'Sözlük eşleştirmesini öğren; örnekler kayıtları değiştirmez.',steps:[
+   ['Kaynak terimini ara','Örnek: Ham Protein / Crude Protein. Yazım farklılıkları varsa kaynak raporun ifadesini doğrula.'],
+   ['Belge adlarını ayır','COA ve rasyon için İngilizce karşılığı seç. Örnek: Ham Protein → Crude Protein → Crude Protein.'],
+   ['Grubu doğrula','Vitamin/mineral, besin/matris ve hammadde gruplarını birbirine karıştırma.'],
+   ['Birimi karşılaştır','B12 için mg/kg ve µg/kg arasındaki 1.000 katsayısını kontrol et; sırf isim eşleşti diye ölçü birimi değiştirme.'],
+   ['Kaydet ve test et','Yetkili kullanıcı değişiklikleri kaydetmeden önce örnek kaynak satırını kontrol eder. Yeni sözlüğün çıktıda doğru adı ürettiğini doğrula.']
+  ]}
+ };
+ const sample=samples[mode]||samples.coa,d=E('details','','bk-example-guide');d.append(E('summary',sample.title),E('p',sample.intro,'bk-example-note'));const list=E('ol');for(const [title,text] of sample.steps){const li=E('li');li.append(E('strong',title),E('p',text));list.append(li)}d.append(list);body.append(d)
+}
+
+function open(mode='coa',pid=''){if(!allowed())return;if(owner&&owner!==session.user.id)clear();const b=begin('Formül Analizi ve Rasyon Merkezi'),nav=E('div','','bk-feed-actions');for(const [m,l] of [['coa','Formülden COA'],['ration','Rasyon hazırla'],['dictionary','Çeviri ağacı']])nav.append(B(l,()=>open(m,pid),m===mode));b.append(nav);feedExample(b,mode);if(mode==='ration')ration(b,pid);else if(mode==='dictionary')terms(b);else coa(b,pid)}
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-feed-open]');if(!b)return;e.preventDefault();e.stopPropagation();open(b.dataset.feedOpen,b.dataset.feedProduct||'')},true);
 window.BKFeed={open,clear,parseReport,pdfReportText,mappedNutrient,reportStage,validate,validationIssues,terminologyIssues,docRows,makeBook,documentContent,defaults:cloneDictionary};
 })();
