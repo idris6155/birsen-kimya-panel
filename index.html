@@ -1541,6 +1541,7 @@ function panelFeaturesHTML(group){
 function panelUpdatesHTML(){
  const t=panelTr,version=String($('#bkPanelVersion')?.textContent||'').match(/\d+\.\d+\.\d+/)?.[0]||'',dev=version.startsWith('3.24.');
  const entries=[
+ ['3.27.5','14.12.2026',t('Rasyon raporu aktarımı','Ration report import'),t('Birden çok sözcüklü PLUS ürün kodları ayrıştırılır ve ilk rapordan belge başlığı otomatik doldurulur.','Multi-word PLUS product codes are parsed and the first report sets the document title.'),'fixes'],
  ['3.27.4','14.12.2026',t('Evrak hata yönlendirmesi','Document validation'),t('Formül Analizi ve Rasyon Merkezi eksik alanları kırmızı gösterir, tüm hataları listeler ve ilgili alana götürür.','Formulation and ration centre highlights incomplete fields, lists validation errors and links to the affected field.'),'fixes'],
  ['3.27.3','14.12.2026',t('Ürün Listesi','Product List'),t('Ürün Kataloğu menü adı Ürün Listesi olarak güncellendi.','The products menu is now named Product List.'),'features'],
  ['3.27.2','14.12.2026',t('Müşteri evrak profilleri','Customer document profiles'),t('Kaynak faturaların farklı alan sıraları, müşteri ve banka bilgisi yerleşimi; girilen yeni işlem şartları korunur.','Source invoice field ordering, customer and bank details; explicit new transaction terms are preserved.'),'features'],
@@ -1761,6 +1762,6 @@ document.addEventListener('change',e=>{if(e.target.id==='bkRecordLayout'){root.d
 document.addEventListener('click',e=>{const b=e.target.closest('#bkDesktopMenu,.bk-record-size');if(!b)return;e.preventDefault();if(b.id==='bkDesktopMenu'){root.dataset.bkSidebar=root.dataset.bkSidebar==='closed'?'open':'closed';try{localStorage.setItem('bk-sidebar',root.dataset.bkSidebar)}catch{}syncMenu();return}const o=b.closest('.bk-record-page');if(!o)return;const full=root.dataset.bkRecordLayout==='full';const c=full?'bk-record-compact':'bk-record-expanded';o.classList.toggle(c);b.setAttribute('aria-pressed',String(full?!o.classList.contains(c):o.classList.contains(c)));},true);
 })();
 </script><script src="panel-workbench.js?v=3.26.8"></script>
-<script src="feed-tools.js?v=3.27.4"></script><script>
+<script src="feed-tools.js?v=3.27.5"></script><script>
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-suite-open]');if(!b)return;e.preventDefault();e.stopPropagation();const k=b.dataset.suiteOpen;if(k==='system')window.BKSystem?.open();else if(k==='backup')window.BKSecureBackup?.open();else if(k==='documents')window.BKOpsSuite?.documentCheck({id:window.BK?.currentDocumentId?.()||''});else if(k==='coa')window.BKOpsSuite?.coa();},true);
 </script></body></html>
