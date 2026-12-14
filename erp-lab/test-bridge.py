@@ -36,6 +36,12 @@ with sync_playwright() as w:
  click("source");p.select_option("#sources","a");click('transfer');fr.locator('#map0').select_option('FG01');fr.locator('#shipDay').fill('2035-03-04');fr.locator('[data-act=approveQueue]').click()
  assert fr.locator('[data-act=removeDemand]').count()==1
  fr.locator('[data-act=cancelQueue]').click()
+ p.evaluate("window.BK.calcDoc=()=>({rows:[{productId:'p',name:'Example',qty:1500,gross:1506,bags:60}]})")
+ click("source");p.select_option("#sources","a");click('transfer')
+ fr.get_by_text("Önceki planla karşılaştırma").wait_for()
+ fr.locator('#map0').select_option('FG01');fr.locator('#shipDay').fill('2035-03-04');fr.locator('[data-act=approveQueue]').click()
+ assert fr.locator('[data-act=removeDemand]').count()==1
+ assert '1.500 kg net' in fr.locator('#content').inner_text()
  click('cloud')
  password='local-test-only-123'
  p.fill('#pass',password);p.fill('#again',password);click('save');wait('v1 kaydedildi')
@@ -51,4 +57,5 @@ with sync_playwright() as w:
  p.set_viewport_size({'width':390,'height':800});p.screenshot(path='mobile.png')
  assert not errors
  print('bridge OK')
+
 
