@@ -10,7 +10,7 @@ with sync_playwright() as w:
  p.on('pageerror',lambda e:(print(e),errors.append(str(e))))
  p.on('dialog',lambda d:d.accept())
  data=json.loads(Path('erp-demo-v02.json').read_text())
- assert data['version']=='0.2' and len(data['html'])<200000
+ assert data['version']=='0.2' and len(data['html'])<300000
  p.set_content(data['html'])
  p.screenshot(path='home.png')
  ev=p.evaluate

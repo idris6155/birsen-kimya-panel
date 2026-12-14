@@ -381,7 +381,7 @@ const norm=s=>String(s??'').trim().toLocaleLowerCase('tr-TR').replace(/\s+/g,' '
 function ctx(){return window.BK?.helpContext?.()||{page:typeof page!=='undefined'?page:'home',drawerType:null,hasDraft:false}}
 function infoButton(data){
  const key='bkh-'+(++seq);infoRecords.set(key,data);
- const button=document.createElement('button');button.type='button';button.className='bkh-info';button.textContent='i';button.dataset.helpAction='info';button.dataset.helpKey=key;button.setAttribute('aria-label',data.title+' hakkında bilgi');button.setAttribute('aria-expanded','false');button.title=data.title+' — bilgi';return button;
+ const button=document.createElement('button');button.type='button';button.className='bkh-info';button.textContent='!';button.dataset.helpAction='info';button.dataset.helpKey=key;button.setAttribute('aria-label',data.title+' hakkında bilgi');button.setAttribute('aria-expanded','false');button.title=data.title+' — bilgi';return button;
 }
 function addInfo(host,data,style=''){
  if(!host||!data||host.querySelector(':scope > .bkh-info'))return;
@@ -486,6 +486,6 @@ function start(){
  for(const el of [root(),document.getElementById('drawerRoot')].filter(Boolean))new MutationObserver(schedule).observe(el,{childList:true,subtree:true});new MutationObserver(schedule).observe(document.body,{childList:true});
  schedule();
 }
-window.BKHelp={openManual,decorate,schedule,closeAll:()=>{closeInfo();closeManual()},isOpen:()=>!!(manual||pop),pageGuides,docGuides,drawerGuides,fieldData};
+window.BKHelp={openManual,decorate,schedule,closeAll:()=>{closeInfo();closeManual()},isOpen:()=>!!(manual||pop),pageGuides,docGuides,drawerGuides,fieldData,selectedGuide};
 start();
 })();
