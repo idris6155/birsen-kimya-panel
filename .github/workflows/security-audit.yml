@@ -26,6 +26,9 @@ jobs:
       - name: Test all academy lessons and progress navigation
         run: node security/test-training.cjs
 
+      - name: Test panel scripts, guide structure, button routes and archive safety
+        run: node security/test-panel-smoke.cjs
+
       - name: Verify independent backup runner with synthetic data only
         run: node security/offsite-backup.cjs --self-test
 
