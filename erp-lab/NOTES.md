@@ -1,6 +1,27 @@
-# ERP 0.5 / Kişisel pilot
+# ERP 1.1 / Kişisel pilot
 
 Panelde Birsen ERP bölümünü açın. Sadece temsili verilerle çalışın. Birden çok kişi aynı dosyayı düzenleyemez.
+
+## Sürüm 1.1 için hızlı başlangıç
+
+Önce açık dosyayı şifreli bir sürüm olarak saklayın. Birsen pilotu → Yeni pilot dosyası aç düğmesi açık çalışma dosyasını değiştirir. Deneme dosyası önceki şifreli kaydın üzerine yazılmaz. Geri dönmek için Şifreli kayıtlar → Kayıtları listele yolunu kullanın.
+
+| Sürüm | Çalışma alanı | Kabul örneği |
+|---|---|---|
+| 0.6 | Hat ve vardiya | Bir vardiyayı kesintiyle kaydedin. Aynı hattaki ikinci çakışan vardiya reddedilir. Günlük hat yükünü CSV indirin. |
+| 0.7 | Barkod ve raf | Lot etiketini HTML olarak indirip yazdırın. Klavye tipi okuyucu kullanın. Serbest lotun bir bölümünü taşıyın ve üst lot bağlantısını kontrol edin. |
+| 0.8 | Numune ve COA | Kriter → numune → ölçüm → kalite kararı → örnek sertifika. Açık uygunsuzluk ve başarısız güncel sonuç serbest bırakmayı engeller. |
+| 0.9 | Fiili maliyet | Gerçekleşen kg, malzeme ve gider dağılımını karşılaştırın. Emirdeki gideri ikinci kez gider fişiyle kaydetmeyin. |
+| 1.0 | Birsen pilotu | Örnek dosyada 1.000 kg üretin, analiz yapın, sevk edin, faturayı tahsil edin. On kontrol ve mutabakat farklarını izleyin. |
+| 1.1 | Firma sihirbazı | Ayar şablonunu indirin, yeni takma adla yükleyin. Önceki müşteriler, lotlar, fiyatlar, reçeteler ve bakiyeler aktarılmaz. |
+
+### Sınırlar
+
+Kapasite 90 günlük takvim üzerinde, hat kartında tanımlı hızla hesaplanır. Gece vardiyalarını iki güne ayırın. Önceki emirlere gelen değişiklikleri otomatik üretim talimatı olarak kullanmayın. Malzeme ve kapasite planları ayrı önerilerdir. Karantina, kalibrasyon, geri çağırma ve COA işlemleri yalnız eğitim içindir. Barkod için gerçek yazıcı ve okuyucuda kabul testi gerekir. Kâr, maliyetiyle eşleşen satış faturalarına dayanır. Tutarlar TL ve tek para birimlidir. Bu sürüm mali mevzuat onayı, resmî e-belge, elektronik imza, çok kullanıcılı üretim veya işletme kabulü içermez.
+
+### Sürüm testi
+
+Depo kökünde Python için Playwright, Pillow ve zxing-cpp kurulu ortamda CHROME=/path/to/chromium python erp-lab/test-release.py çalıştırın. Bu sınama yalnızca yerel anonim örnek kullanır. Canlı kullanıcı hesabına giriş yapmaz. Eski 0.2 taşıma biçimi korunur. İçerik sürümü moduleVersion ile takip edilir.
 
 ## Malzeme planı
 
