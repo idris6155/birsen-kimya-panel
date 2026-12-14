@@ -8,7 +8,8 @@ with sync_playwright() as w:
  p.on('dialog',lambda d:d.accept());p.set_default_timeout(4500)
  mock="""<!doctype html><html><meta charset="utf-8"><body><div class="shell"></div><button id="bkErpLabOpen">Open</button>
  <script>
- let session={user:{id:'tester'}},memberRole='editor',state={documents:[{id:'a',reference:'PI-Demo',sellerKey:'S1',country:'TR',incoterm:'FOB',purpose:'order'},{purpose:'order',id:'b',sellerKey:'S2',reference:'skip',archivedAt:'2025'}]},saved=[];
+ let session={user:{id:'tester'}},memberRole='admin',erpGrant='tester',state={documents:[{id:'a',reference:'PI-Demo',sellerKey:'S1',country:'TR',incoterm:'FOB',purpose:'order'},{purpose:'order',id:'b',sellerKey:'S2',reference:'skip',archivedAt:'2025'}]},saved=[];
+ function hasErpAccess(){return memberRole==='admin'&&erpGrant===session.user.id}
  window.BK={calcDoc:d=>({rows:[{productId:'p',name:'Example',qty:1000,gross:1004,bags:40}]})};
  async function api(route,opts){
  if(opts){let o=opts.body;if(saved.some(x=>x.workspace_id===o.workspace_id&&x.revision===o.revision))throw Error('conflict');saved.push({...o,created_at:new Date().toISOString()});return [o]}
@@ -50,3 +51,4 @@ with sync_playwright() as w:
  p.set_viewport_size({'width':390,'height':800});p.screenshot(path='mobile.png')
  assert not errors
  print('bridge OK')
+
