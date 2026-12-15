@@ -54,7 +54,7 @@
    ]:[])
   ];
  }
- function homeMetrics(metric){const selected=new Set(read().widgets),list=widgets().filter(w=>selected.has(w[0]));return list.length?list.map(([,label,v,foot,icon,target,warn])=>metric(label,v,foot,icon,target,warn)).join(''):'<div class="bk-widget-empty">'+esc(tr('Göstergeler gizli. Görünümü düzenle ile seçebilirsiniz.','Widgets hidden. Choose them in Customize view.'))+'</div>'}
+ function homeMetrics(metric){const selected=new Set(read().widgets),list=widgets().filter(w=>selected.has(w[0])&&w[5]!=='orders');return list.length?list.map(([,label,v,foot,icon,target,warn])=>metric(label,v,foot,icon,target,warn)).join(''):'<div class="bk-widget-empty">'+esc(tr('Göstergeler gizli. Görünümü düzenle ile seçebilirsiniz.','Widgets hidden. Choose them in Customize view.'))+'</div>'}
  function indexRecords(){
   if(!uid())return [];
   const rows=[],add=(kind,x,title,detail,fields)=>{if(allowed(kind)&&x.id)rows.push({kind,id:String(x.id),title:str(title)||'—',detail:str(detail),hay:normalize([title,detail,...fields].join(' '))})};
