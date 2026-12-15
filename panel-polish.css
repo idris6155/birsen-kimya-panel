@@ -120,25 +120,45 @@
   }
 }
 
-/* Reserve room for the directory's fourth column. */
-#content .bk-forwarder-directory table { width: 100%; min-width: 560px; table-layout: fixed; }
-#content .bk-forwarder-directory th:nth-child(1) { width: 25%; }
-#content .bk-forwarder-directory th:nth-child(2) { width: 22%; }
-#content .bk-forwarder-directory th:nth-child(3) { width: auto; }
-#content .bk-forwarder-directory th:nth-child(4) { width: 170px; }
-#content .bk-forwarder-directory :is(th, td) { padding-block: 6px; }
-#content .bk-forwarder-directory td:last-child .bk-record-actions {
-  display: flex;
-  flex-wrap: nowrap;
+/* Forwarder directory sizing is independent of the quotation table. */
+#content .bk-forwarder-directory {
+  width: 100%;
+  max-width: 980px;
+  box-sizing: border-box;
+}
+#content .bk-forwarder-directory .tablewrap {
+  max-width: 100%;
+  overflow: auto;
+}
+#content .bk-forwarder-directory #contactTable table {
+  width: 100% !important;
+  min-width: 500px !important;
+  table-layout: fixed !important;
+}
+#content .bk-forwarder-directory #contactTable th:nth-child(1) { width: 21% !important; }
+#content .bk-forwarder-directory #contactTable th:nth-child(2) { width: 20% !important; }
+#content .bk-forwarder-directory #contactTable th:nth-child(3) { width: auto !important; }
+#content .bk-forwarder-directory #contactTable th:nth-child(4) { width: 154px !important; }
+#content .bk-forwarder-directory #contactTable :is(th, td) {
+  box-sizing: border-box;
+  height: auto !important;
+  padding: 5px 8px !important;
+  vertical-align: middle;
+}
+#content .bk-forwarder-directory #contactTable td:last-child .bk-record-actions {
+  display: flex !important;
+  flex-flow: row nowrap !important;
   align-items: center;
   justify-content: flex-start;
   gap: 4px;
 }
-#content .bk-forwarder-directory td:last-child .bk-record-actions button {
-  flex: 0 0 auto;
-  width: auto;
-  padding-inline: 8px;
-  white-space: nowrap;
-  word-break: normal;
-  overflow-wrap: normal;
+#content .bk-forwarder-directory #contactTable .bk-record-actions > button {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  min-height: 28px !important;
+  padding: 4px 7px !important;
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
 }
