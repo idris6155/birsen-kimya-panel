@@ -931,15 +931,17 @@ function buildRepeatDraft(d,allowEmpty=false){
 }
 async function copyArchiveDraft(source=null,allowEmpty=false){
  const d=source||docDraft;
+ if(d&&!d.__example&&!d.deletedAt&&d.purpose==='order'&&(!Array.isArray(d.items)||!d.items.some(itemHasData))){allowEmpty=true;source={...d,items:[],repeatReviewNote:ui('Kaynak siparişte ürün satırları eksik. Ürünleri, miktarları ve fiyatları tamamlayın.','Source order has missing product lines. Complete products, quantities and prices.')};}
+ const repeatRecord=source||d;
  if(!d||d.__example||d.deletedAt||!canWrite()||!session||saveBusy||repeatPending||(!allowEmpty&&(!Array.isArray(d.items)||!d.items.some(itemHasData)))){if(d&&canWrite())toast(ui('Tekrarlanabilir ürün bilgisi bulunamadı veya başka bir işlem sürüyor.','No repeatable products found, or another operation is in progress.'));return}
- if(docDirty){requestDocExit(()=>copyArchiveDraft(d,allowEmpty));return}
+ if(docDirty){requestDocExit(()=>copyArchiveDraft(repeatRecord,allowEmpty));return}
  const owner=session.user?.id;
  repeatPending=true;
  try{
   const note=allowEmpty?ui('Doğrulanmış ürün ve fiyatlar yok. Müşteri ve rota bilgileriyle boş bir proforma oluşturulsun mu?','No verified products or prices. Create an empty quotation with customer and route details?'):ui('Önceki siparişin müşterisi, ürünleri, miktarları, doğrulanmış satış fiyatları, HS kodları ve ambalaj bilgileri yeni proformaya aktarılacak. Eski referans, üretim/parti tarihleri, konteyner ve booking numaraları, navlun, maliyet ve tahsilatlar temizlenecek. Yeni fiyatları kontrol edin. Devam edilsin mi?','Copy the previous customer, products, quantities, verified selling prices, HS codes and packaging into a new quotation. Old references, production/batch dates, container and booking numbers, freight, costs and payments will be cleared. Review new prices. Continue?');
   if(!await panelConfirm(note,{title:ui('Siparişi Tekrarla','Repeat Order'),accept:ui('Yeni proforma oluştur','Create new quotation')}))return;
   if(!session||session.user?.id!==owner||!canWrite()||saveBusy)return;
-  const n=buildRepeatDraft(d,allowEmpty);
+  const n=buildRepeatDraft(repeatRecord,allowEmpty);
   rememberDocumentOrigin();archiveSelection=null;archiveEditMode=false;outputArtChoices.clear();outputArtOrder=null;validationOrder=null;validationMode=null;
   docDraft=n;docRev=null;docDirty=true;docHistoryTab='quotes';docOpenSections=new Set(['main','items']);containerOpen=new Set([0]);docTab='main';page='documents';render();window.scrollTo(0,0);
  }finally{repeatPending=false}
