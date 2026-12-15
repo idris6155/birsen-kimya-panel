@@ -333,7 +333,7 @@ function syncCrmCustomerSchema(){
 }
 function crmTabs(){
  const p=crmFeaturePrefs(),t=ui;
- return [['customers',t('Müşteriler','Customers')],...(p.prospects?[['prospects',t('Potansiyel müşteriler','Prospects')]]:[]),...(p.followups?[['followups',t('Takip listesi','Follow-ups')]]:[]),...(p.opportunities?[['opportunities',t('Satış fırsatları','Opportunities')]]:[]),...(p.activities?[['activities',t('Görüşme geçmişi','Activities')]]:[]),...(p.analytics?[['analytics',t('Satış istatistikleri','Sales statistics')]]:[])];
+ return [['customers',t('Müşteriler','Customers')],['sales-report',t('Satış Raporları','Sales Reports')],...(p.prospects?[['prospects',t('Potansiyel müşteriler','Prospects')]]:[]),...(p.followups?[['followups',t('Takip listesi','Follow-ups')]]:[]),...(p.opportunities?[['opportunities',t('Satış fırsatları','Opportunities')]]:[]),...(p.activities?[['activities',t('Görüşme geçmişi','Activities')]]:[]),...(p.analytics?[['analytics',t('Satış istatistikleri','Sales statistics')]]:[])];
 }
 function crmMatchCustomer(record,customers){
  if(!record||record.deletedAt||record.__example)return null;
@@ -450,6 +450,7 @@ function crmPage(){
  const pref=crmFeaturePrefs(),tabs=crmTabs(),index=crmCustomerIndex(state),all=state.customers||[],today=localDate();
  if(!tabs.some(([k])=>k===crmTab))crmTab='customers';if(crmRegion&&!all.some(c=>crmRegionFor(c.country)===crmRegion))crmRegion='';
  if(crmCustomerId){const c=all.find(x=>x.id===crmCustomerId);if(c)return crmDetail(c,index.get(c.id),pref);crmCustomerId=''}
+ if(crmTab==='sales-report')return heading('CRM & '+t('Satış','Sales'),t('Satış raporları ve sipariş analizi','Sales reports and order analysis'),'')+'<div class="bk-crm-header"><div class="bk-crm-navrow"><div class="tabs">'+tabs.map(([k,label])=>action('crm-tab',label,crmTab===k?'primary':'',k)).join('')+'</div></div></div>'+(window.BKReports?.salesPageHTML?.()||'<p>'+esc(t('Satış raporu yüklenemedi. Sayfayı yenileyin.','Sales report could not load. Refresh the page.'))+'</p>');
  const match=(...args)=>!crmQuery||companyNorm(args.join(' ')).includes(companyNorm(crmQuery));
  const scoped=all.filter(c=>!pref.countryFilter||(!crmCountry||countryKey(c.country)===countryKey(crmCountry))&&(!crmRegion||crmRegionFor(c.country)===crmRegion)&&(!crmStatus||clean(c.status)===crmStatus));
  const customerMatch=c=>match(customerName(c),c.shortName,c.country,crmRegionFor(c.country),c.city,c.person,c.email,c.phone,c.mobile,c.notes,pref.interests?c.productInterests:'',pref.research?c.researchNotes:'');

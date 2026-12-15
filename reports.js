@@ -222,5 +222,118 @@
   }catch(err){toast(t('Rapor oluşturulamadı: ','Report could not be generated: ')+err.message)}});
   document.body.appendChild(el);el.showModal();
  }
- window.BKReports={allowed,open,close,build,financialRows,analyticsRows,summarizeAnalytics,groupedAnalytics,rankedProducts,openAnalytics,matchCustomer,asModels,printable,portraitSections};
+
+ function salesModel(data,calculate,match) {
+ const clean=v=>String(v??'').trim(),key=v=>clean(v).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i').replace(/[^a-z0-9]/g,'');
+ const geo=v=>({nigeria:'nijerya',poland:'polonya',iraq:'irak',ghana:'gana',guinea:'gine',egypt:'misir',turkey:'turkiye',bangladesh:'banglades',india:'hindistan',indonesia:'endonezya',netherlands:'hollanda',ethiopia:'etiyopya',lebanon:'lubnan',tanzania:'tanzanya',uganda:'uganda',sierraleone:'sierraleone'})[key(v)]||key(v);
+ const number=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&v.trim()!==''&&Number.isFinite(Number(v))?Number(v):null;
+ const nonneg=v=>{const n=number(v);return n!==null&&n>=0?n:null};
+ const positive=v=>{const n=number(v);return n!==null&&n>0?n:null};
+ const day=v=>{const x=clean(v);return /^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x?x:''};
+ const test=v=>/^(?:deneme|denem|test|example|demo)(?:[-_\s]|$)/i.test(clean(v));
+ const customers=(data.customers||[]).filter(c=>!c.deletedAt&&!c.__example),products=data.products||[];
+ const byProduct=new Map(products.map(p=>[clean(p.id),p])),aliases=new Map();
+ for(const p of products){for(const n of [p.name,p.code,...(Array.isArray(p.aliases)?p.aliases:[])]){const k=key(n);if(!k||!p.id)continue;const ids=aliases.get(k)||new Set();ids.add(clean(p.id));aliases.set(k,ids)}}
+ const getCustomer=d=>{let c=null;try{c=match(d,customers)}catch{}return c||null};
+ const company=d=>{const c=getCustomer(d);return {customer:clean(c?.company||c?.name||c?.shortName||d.company||d.customer),customerId:clean(c?.id),country:clean(c?.country||d.country)}};
+ const identity=x=>x.customerId?'id:'+x.customerId:'name:'+key(x.customer)+'|'+geo(x.country);
+ const refs=x=>{const k=key(x.ref);return k&&x.customer&&x.country?identity(x)+'|'+k:''};
+ const rows=[],seen=new Set();
+ for(const d of data.documents||[]){
+  if(!d||d.deletedAt||d.__example||d.purpose==='proforma'||!(d.purpose==='order'||d.archivedAt)||test(d.reference)||!d.id||seen.has(d.id))continue;seen.add(d.id);
+  if(/^(iptal|cancelled|canceled|void)$/i.test(clean(d.status)))continue;
+  const source=d.commercialPriceSource?.type==='Proforma Invoice 100%'&&Array.isArray(d.commercialPriceSource.items)?d.commercialPriceSource:null;
+  const who=company({...d,company:d.company||source?.company,country:d.country||source?.country});
+  const blocked=!source&&(!!d.commercialPriceReview||geo(who.country)==='nijerya'&&key(who.customer)==='bsfnutritionslimited');
+  const currency=clean(source?.currency||d.currency).toUpperCase(),validCurrency=/^[A-Z]{3}$/.test(currency);
+  let calc={};try{calc=calculate(d)||{}}catch{}
+  const items=(source?.items||d.items||[]).filter(x=>x&&[x.name,x.qty,x.price].some(v=>clean(v)!==''));
+  const lines=items.map(x=>{const ids=aliases.get(key(x.name)),id=clean(x.productId)||(ids?.size===1?[...ids][0]:'');const p=byProduct.get(id),qty=positive(x.qty),price=blocked||!validCurrency?null:nonneg(x.price);return {product:id?'id:'+id:key(x.name)?'name:'+key(x.name):'',name:clean(p?.name||x.name),qty,price,amount:qty!==null&&price!==null?qty*price:null}});
+  const row={id:clean(d.id),ref:clean(d.reference||source?.reference),orderNo:clean(d.archiveOrderNo||source?.orderNo),date:day(d.orderDate)||day(source?.date)||day(d.invoiceDate),...who,currency:validCurrency?currency:'',source:source?'PI100':'ORDER',sourceId:clean(source?.driveId),logisticsId:clean(d.sourceOrderId),sale:blocked||!validCurrency?null:source?nonneg(source.total):nonneg(calc.total),qty:positive(source?.netKg)??(lines.some(x=>x.qty!==null)?lines.reduce((a,x)=>a+(x.qty??0),0):null),lines,issues:[],blocked,duplicate:false};
+  if(!row.date)row.issues.push('date');if(!row.customer)row.issues.push('customer');else if(!row.customerId)row.issues.push('customerLink');if(!row.country)row.issues.push('country');if(!row.ref&&!row.orderNo)row.issues.push('reference');
+  if(!validCurrency)row.issues.push('currency');if(blocked)row.issues.push('review');if(row.sale===null)row.issues.push('amount');if(row.qty===null||!lines.length||lines.some(x=>x.qty===null||!x.name))row.issues.push('quantity');if(!lines.length||lines.some(x=>x.price===null))row.issues.push('price');
+  rows.push(row)
+ }
+ const groups=new Map();
+ for(const x of rows){for(const k of [x.logisticsId?'log:'+x.logisticsId:'',refs(x)?'ref:'+refs(x):''].filter(Boolean)){const g=groups.get(k)||[];g.push(x);groups.set(k,g)}}
+ for(const g of groups.values())if(g.length>1)for(const x of g){if(!x.duplicate){x.duplicate=true;x.issues.push('duplicate')}}
+ const ids=new Set(rows.map(x=>x.id)),logs=new Set(rows.map(x=>x.logisticsId).filter(Boolean)),references=new Set(rows.map(refs).filter(Boolean));
+ // Do not use freight price as product sales; only show logistics lacking a known commercial record.
+ const unlinked=(data.orders||[]).filter(o=>o&&!o.deletedAt&&!o.__example&&!test(o.no)&&!logs.has(o.id)&&!ids.has(o.sourceDocumentId)&&!ids.has(o.documentId)&&!references.has(refs({...company(o),ref:clean(o.no)}))).map(o=>({id:clean(o.id),ref:clean(o.no),...company(o),date:day(o.loading)||day(o.etd)||day(o.eta),dateKind:day(o.loading)?'loading':day(o.etd)?'etd':day(o.eta)?'eta':'',issues:['logistics']}));
+ const sourceChecks=[];
+ const seenSources=new Set(rows.map(x=>x.sourceId).filter(Boolean));
+ for(const c of customers)for(const d of Array.isArray(c.sourceDocuments)?c.sourceDocuments:[]){
+  const id=clean(d.driveId),ref=clean(d.reference),who={customer:clean(c.company||c.name||c.shortName),customerId:clean(c.id),country:clean(c.country)};
+  if(!id||seenSources.has(id)||references.has(refs({...who,ref})))continue;
+  seenSources.add(id);sourceChecks.push({id,ref,...who,date:day(d.date),type:clean(d.type),amount:nonneg(d.amount),currency:clean(d.currency).toUpperCase(),qty:positive(d.netKg),verified:d.verified===true})
+ }
+ return {rows,unlinked,sourceChecks};
+}
+ function salesPeriod(today,period) {
+ if(period==='all')return ['',''];
+ const d=new Date(today+'T12:00:00Z');if(!Number.isFinite(d.valueOf()))return ['',''];
+ const months=Number(period);if(![1,3,6,12,24].includes(months))return ['',''];
+ const day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()-months);
+ const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(day,last));return [d.toISOString().slice(0,10),today]
+}
+
+ let salesFilters=null;
+ const issueLabel=k=>({date:t('Sipariş tarihi eksik','Missing order date'),customer:t('Firma eksik','Missing company'),customerLink:t('CRM müşteri eşleştirmesi eksik','Missing CRM customer link'),country:t('Ülke eksik','Missing country'),reference:t('Referans eksik','Missing reference'),currency:t('Para birimi eksik / geçersiz','Missing / invalid currency'),review:t('Ticari fiyat teyidi gerekli','Commercial price needs review'),amount:t('Toplam satış tutarı eksik','Missing order amount'),quantity:t('Ürün / miktar eksik','Missing product / quantity'),price:t('Birim fiyat eksik','Missing unit price'),duplicate:t('Mükerrer sipariş şüphesi; toplam dışı','Possible duplicate; excluded from totals'),logistics:t('Ticari sipariş kaydı yok / eşleşmedi','Commercial order missing / unmatched')})[k]||k;
+ const saleFmt=v=>v==null||!Number.isFinite(v)?'—':new Intl.NumberFormat(window.BKI18n?.locale?.()||'tr-TR',{maximumFractionDigits:6}).format(v);
+ const saleKey=r=>r.customerId?'id:'+r.customerId:'name:'+key(r.customer)+'|'+geoKey(r.country);
+ const saleGroup=(rows,field)=>{const m=new Map();for(const r of rows){const value=field==='customer'?saleKey(r):field==='country'?geoKey(r.country):r.date.slice(0,7),label=field==='customer'?r.customer:field==='country'?r.country:value,k=JSON.stringify([r.currency,value]);const g=m.get(k)||{label:label||'—',currency:r.currency,country:field==='customer'?r.country:'',rows:[]};g.rows.push(r);m.set(k,g)}return [...m.values()].map(g=>({...g,count:g.rows.length,sale:knownSum(g.rows,'sale'),qty:knownSum(g.rows,'qty'),missing:g.rows.filter(r=>r.issues.length).length,known:g.rows.filter(r=>r.sale!==null).length})).sort((a,b)=>a.currency.localeCompare(b.currency)||(field==='month'?a.label.localeCompare(b.label):(b.sale??-Infinity)-(a.sale??-Infinity)||a.label.localeCompare(b.label,'tr')))};
+ function salesSnapshot(){
+  if(!session?.user?.id||!canSales())return null;
+  const owner=session.user.id,today=localDate();
+  if(salesFilters?.owner!==owner)salesFilters={owner,period:'6',from:'',to:'',country:'',customer:'',currency:'',view:'summary'};
+  const f=salesFilters,m=salesModel(state,d=>window.BK.calcDoc(d),(d,cs)=>crmMatchCustomer(d,cs));
+  const [from,to]=f.period==='custom'?[f.from,f.to]:salesPeriod(today,f.period),valid=!(from&&to&&from>to);
+  const dimension=r=>(!f.country||geoKey(r.country)===f.country)&&(!f.customer||saleKey(r)===f.customer)&&(!f.currency||r.currency===f.currency);
+  const dateMatch=r=>valid&&(!from||r.date>=from)&&(!to||r.date<=to);
+  const filtered=m.rows.filter(dimension),dated=filtered.filter(r=>r.date&&dateMatch(r)),unknown=filtered.filter(r=>!r.date);
+  const included=dated.filter(r=>!r.duplicate),missing=[...dated.filter(r=>r.issues.length),...unknown];
+  const candidates=m.unlinked.filter(r=>(!f.country||geoKey(r.country)===f.country)&&(!f.customer||saleKey(r)===f.customer)&&(!r.date||dateMatch(r)));
+  const sources=m.sourceChecks.filter(r=>dimension(r)&&(!r.date||dateMatch(r)));
+  return {f,m,from,to,valid,included,dated,unknown,missing,candidates,sources};
+ }
+ function salesSections(s){
+  const rows=s.included,summaryHeaders=[t('Grup','Group'),t('Ülke','Country'),t('Para birimi','Currency'),t('Sipariş','Orders'),t('Bilinen net kg','Known net kg'),t('Bilinen satış','Known sales'),t('Tutarı bilinen','Amount known'),t('Eksik kayıt','Incomplete')];
+  const group=(name,field)=>section(name,summaryHeaders,saleGroup(rows,field).map(g=>[g.label,g.country,g.currency,g.count,g.qty,g.sale,g.known+'/'+g.count,g.missing]));
+  const orders=section(t('Sipariş ayrıntıları','Order details'),[t('Referans','Reference'),t('Sipariş no','Order no'),t('Tarih','Date'),t('Firma','Company'),t('Ülke','Country'),t('Net kg','Net kg'),t('Döviz','Currency'),t('Satış tutarı','Sales amount'),t('Fiyat kaynağı','Price source'),t('Kontrol','Review')],s.dated.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(r=>[r.ref||r.id,r.orderNo,r.date,r.customer,r.country,r.qty,r.currency,r.duplicate?null:r.sale,r.source==='PI100'?'100% PI':t('Sipariş','Order'),r.issues.map(issueLabel).join('; ')||t('Tam','Complete')]));
+  const lines=section(t('Ürün ve birim fiyat ayrıntıları','Product and unit price details'),[t('Referans','Reference'),t('Tarih','Date'),t('Firma','Company'),t('Ülke','Country'),t('Ürün','Product'),t('Net kg','Net kg'),t('Döviz','Currency'),t('Fiyat / kg','Price / kg'),t('Satır tutarı','Line amount')],rows.flatMap(r=>r.lines.map(x=>[r.ref||r.id,r.date,r.customer,r.country,x.name,x.qty,r.currency,x.price,x.amount])));
+  const productGroups=new Map();for(const r of rows)for(const x of r.lines){if(!x.product)continue;const k=JSON.stringify([r.currency,x.product]),g=productGroups.get(k)||{name:x.name,currency:r.currency,ids:new Set(),qty:[],amount:[],count:0};g.ids.add(r.id);g.count++;if(x.qty!==null)g.qty.push(x.qty);if(x.amount!==null)g.amount.push(x.amount);productGroups.set(k,g)}
+  const products=section(t('Ürün bazında satışlar','Sales by product'),[t('Ürün','Product'),t('Döviz','Currency'),t('Sipariş','Orders'),t('Bilinen net kg','Known net kg'),t('Bilinen ürün satışı','Known line sales'),t('Fiyatlı satır','Priced lines')],[...productGroups.values()].sort((a,b)=>b.qty.reduce((x,y)=>x+y,0)-a.qty.reduce((x,y)=>x+y,0)).map(g=>[g.name,g.currency,g.ids.size,g.qty.length?total(g.qty):null,g.amount.length?total(g.amount):null,g.amount.length+'/'+g.count]));
+  const missing=section(t('Eksik veya teyit bekleyen siparişler','Missing or unverified orders'),[t('Referans','Reference'),t('Firma','Company'),t('Ülke','Country'),t('Sipariş tarihi','Order date'),t('Eksik bilgiler','Missing information')],s.missing.map(r=>[r.ref||r.id,r.customer,r.country,r.date,r.issues.map(issueLabel).join('; ')]));
+  const logistics=section(t('Ticari siparişi eşleşmeyen lojistik kayıtları','Unmatched logistics records'),[t('Referans','Reference'),t('Firma','Company'),t('Ülke','Country'),t('Lojistik tarihi','Logistics date'),t('Tarih türü','Date type'),t('Kontrol','Review')],s.candidates.map(r=>[r.ref||r.id,r.customer,r.country,r.date,({loading:t('Yükleme','Loading'),etd:'ETD',eta:'ETA'})[r.dateKind],issueLabel('logistics')]));
+  const sources=section(t('Satışa bağlanmamış kaynak belgeler','Source documents not linked to sales'),[t('Referans','Reference'),t('Firma','Company'),t('Ülke','Country'),t('Belge','Document'),t('Tarih','Date'),t('Kaynak tutarı','Source amount'),t('Döviz','Currency'),t('Net kg','Net kg'),t('Durum','Status')],s.sources.map(r=>[r.ref,r.customer,r.country,r.type,r.date,r.amount,r.currency,r.qty,r.verified?t('İçerik okunmuş; sipariş teyidi bekleniyor','Read; order confirmation pending'):t('Kaynak kontrolü gerekli','Source review required')]));
+  const currencies=[...new Set(rows.map(r=>r.currency))].sort(),totals=section(t('Dönem satış özeti','Period sales summary'),[t('Döviz','Currency'),t('Sipariş','Orders'),t('Bilinen satış','Known sales'),t('Tutarı bilinen','Amount known'),t('Bilinen net kg','Known net kg')],currencies.map(c=>{const a=rows.filter(r=>r.currency===c);return[c,a.length,knownSum(a,'sale'),a.filter(r=>r.sale!==null).length+'/'+a.length,knownSum(a,'qty')]}));
+  return {totals,months:group(t('Aylık satışlar','Monthly sales'),'month'),companies:group(t('Firma bazında satışlar','Sales by company'),'customer'),countries:group(t('Ülke bazında satışlar','Sales by country'),'country'),products,orders,lines,missing,logistics,sources}
+ }
+ const salesNote=()=>t('Yalnız kayıtlı, iptal edilmemiş kesin siparişler satış toplamına girer. Tahsilat veya muhasebe cirosu değildir. Tarihsiz ve mükerrer şüpheli siparişler ayrı listelenir; farklı dövizler birleştirilmez. Lojistik ve kaynak arşivi satışa otomatik eklenmez. Ürün satırları ayrı navlun veya sipariş düzeyi düzeltmeleri içermeyebilir.','Only saved, non-cancelled confirmed orders enter sales totals. Not collections or accounting revenue. Undated and possible duplicate orders are listed separately; currencies are not combined. Logistics and source archives do not automatically count as sales. Product lines may exclude separate freight or order-level adjustments.');
+ function salesPageHTML(){
+  const s=salesSnapshot();if(!s)return '';const {f,m,included}=s,sec=salesSections(s),tr=t;
+  const option=(v,label,val)=>'<option value="'+esc(v)+'"'+(v===val?' selected':'')+'>'+esc(label)+'</option>';
+  const select=(k,label,opts)=>'<label class="bk-crm-filter"><span>'+esc(label)+'</span><select data-bk-sales-filter="'+k+'">'+opts.map(([v,l])=>option(v,l,f[k])).join('')+'</select></label>';
+  const options=(arr,get,label)=>[...new Map(arr.filter(x=>get(x)).map(x=>[get(x),label(x)])).entries()].sort((a,b)=>a[1].localeCompare(b[1],'tr'));
+  const all=[...m.rows,...m.unlinked,...m.sourceChecks],any=tr('Tümü','All'),currencies=options(m.rows,r=>r.currency,r=>r.currency),countries=options(all,r=>geoKey(r.country),r=>r.country),companies=options(all.filter(r=>r.customer),saleKey,r=>[r.customer,r.country].filter(Boolean).join(' · '));
+  const metric=(l,v,n='')=>'<div><small>'+esc(l)+'</small><strong>'+esc(v)+'</strong><small>'+esc(n)+'</small></div>';
+  const amounts=[...new Set(included.map(r=>r.currency))].sort().map(c=>{const a=included.filter(r=>r.currency===c);return metric(tr('Bilinen satış','Known sales')+' · '+(c||tr('Belirsiz','Unknown')),saleFmt(knownSum(a,'sale')),a.filter(r=>r.sale!==null).length+'/'+a.length+' '+tr('sipariş','orders'))}).join('');
+  const btn=(k,label,primary=false)=>'<button type="button" class="btn'+(primary?' primary':'')+'" data-bk-sales-action="'+k+'">'+esc(label)+'</button>';
+  const tbl=(s,links)=>'<section class="card bk-crm-detail-section"><h3>'+esc(s.title)+'</h3><div class="tablewrap"><table><thead><tr>'+s.headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+(s.rows.length?s.rows.map((r,i)=>'<tr>'+r.map((v,j)=>'<td>'+((j===0&&links?.[i])?'<button type="button" class="btn tiny" data-bk="doc-open" data-bkid="'+esc(links[i])+'">'+esc(v)+'</button>':esc(typeof v==='number'?saleFmt(v):v))+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+s.headers.length+'">'+esc(tr('Kayıt yok','No records'))+'</td></tr>')+'</tbody></table></div></section>';
+  const orderLinks=s.dated.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(r=>r.id);
+  const monthly=saleGroup(included,'month'),chart=[...new Set(monthly.map(x=>x.currency))].map(c=>{const ms=monthly.filter(x=>x.currency===c),max=Math.max(1,...ms.map(x=>x.sale??0));return '<section class="card bk-crm-detail-section"><h3>'+esc(tr('Aylık satışlar','Monthly sales')+' · '+(c||'—'))+'</h3>'+ms.map(g=>'<div class="bk-analytics-bar-row" style="margin:7px 0;display:grid;grid-template-columns:75px minmax(50px,1fr) minmax(85px,auto);gap:8px;align-items:center"><small>'+esc(g.label)+'</small><div style="background:var(--soft);height:12px;border-radius:4px;overflow:hidden"><div style="height:100%;background:var(--brand);width:'+((g.sale??0)/max*100)+'%"></div></div><b style="text-align:right">'+esc(saleFmt(g.sale)+(g.known<g.count?' *':''))+'</b></div>').join('')+'</section>'}).join('');
+  const viewOptions=[['summary',tr('Genel özet','Overview')],['companies',tr('Firmalar ve ülkeler','Companies & countries')],['orders',tr('Tüm siparişler','All orders')],['products',tr('Ürünler ve fiyatlar','Products & prices')],['missing',tr('Eksik kayıtlar','Missing records')+' ('+(s.missing.length+s.candidates.length+s.sources.length)+')']];
+  const body=f.view==='companies'?tbl(sec.companies)+tbl(sec.countries):f.view==='orders'?tbl(sec.orders,orderLinks):f.view==='products'?tbl(sec.products)+tbl(sec.lines):f.view==='missing'?tbl(sec.missing,s.missing.map(r=>r.id))+tbl(sec.logistics)+tbl(sec.sources):tbl(sec.totals)+chart+tbl(sec.companies)+tbl(sec.months);
+  return '<div id="bkCrmSalesReport" class="bk-crm-profile"><div class="card" style="padding:10px"><div class="toolbar bk-crm-filters" style="margin:0">'+select('period',tr('Dönem','Period'),[['1',tr('Son 1 ay','Last month')],['3',tr('Son 3 ay','Last 3 months')],['6',tr('Son 6 ay','Last 6 months')],['12',tr('Son 1 yıl','Last year')],['24',tr('Son 2 yıl','Last 2 years')],['all',tr('Tüm zamanlar','All time')],['custom',tr('Özel dönem','Custom period')]])+(f.period==='custom'?['from','to'].map((k,i)=>'<label class="bk-crm-filter"><span>'+esc(i?tr('Bitiş','End'):tr('Başlangıç','Start'))+'</span><input type="date" data-bk-sales-filter="'+k+'" value="'+esc(f[k])+'"></label>').join(''):'')+select('country',tr('Ülke','Country'),[['',any],...countries])+select('customer',tr('Firma','Company'),[['',any],...companies])+select('currency',tr('Döviz','Currency'),[['',any],...currencies])+'<div class="bk-crm-actions">'+btn('reset',tr('Temizle','Reset'))+btn('xlsx',tr('Excel indir','Download Excel'))+btn('pdf',tr('PDF / Yazdır','PDF / Print'))+'</div></div><p class="bk-crm-stats-note">'+esc((s.from||tr('Başlangıç','Beginning'))+' – '+(s.to||tr('Tüm tarihler','All dates'))+' · '+tr('Tarihsiz siparişler dönem dışında ayrı gösterilir.','Undated orders are listed separately.'))+'</p></div>'+(!s.valid?'<p class="bk-feed-warning">'+esc(tr('Başlangıç tarihi bitişten sonra olamaz.','Start date cannot follow end date.'))+'</p>':'')+'<div class="bk-crm-metrics">'+amounts+metric(tr('Kesin sipariş','Confirmed orders'),included.length)+metric(tr('Bilinen net ton','Known net tonnes'),saleFmt(knownSum(included,'qty')===null?null:knownSum(included,'qty')/1000))+metric(tr('Firma','Companies'),new Set(included.filter(r=>r.customer).map(saleKey)).size)+metric(tr('Eksik sipariş','Incomplete orders'),s.missing.length)+metric(tr('Bağlanmamış lojistik','Unmatched logistics'),s.candidates.length)+'</div><div class="tabs" style="flex-wrap:wrap">'+viewOptions.map(([k,label])=>btn('view:'+k,label,f.view===k)).join('')+'</div><p class="bk-crm-stats-note">'+esc(salesNote())+'</p>'+body+'</div>'
+ }
+ document.addEventListener('change',e=>{const el=e.target.closest?.('#bkCrmSalesReport [data-bk-sales-filter]');if(!el||!session?.user?.id||!canSales()||salesFilters?.owner!==session.user.id)return;const k=el.dataset.bkSalesFilter;if(!['period','from','to','country','customer','currency'].includes(k))return;e.stopImmediatePropagation();if(k==='period'&&el.value==='custom'){const p=salesPeriod(localDate(),salesFilters.period);salesFilters.from=p[0];salesFilters.to=p[1]}salesFilters[k]=el.value;render()},true);
+ document.addEventListener('click',e=>{const el=e.target.closest?.('#bkCrmSalesReport [data-bk-sales-action]');if(!el||!session?.user?.id||!canSales()||salesFilters?.owner!==session.user.id)return;e.preventDefault();e.stopImmediatePropagation();const a=el.dataset.bkSalesAction;
+ if(a==='reset'){salesFilters=null;render();return}if(a.startsWith('view:')){salesFilters.view=a.slice(5);render();return}
+ if(!['xlsx','pdf'].includes(a))return;const s=salesSnapshot();if(!s?.valid){toast(t('Tarih aralığını kontrol edin.','Check the date range.'));return}
+ try{const r={kind:'sales',title:t('Satış Raporu','Sales Report'),date:localDate(),preparedBy:preparedBy(),scope:[s.from||t('Başlangıç','Beginning'),s.to||t('Tüm tarihler','All dates'),s.f.country||t('Tüm ülkeler','All countries'),s.f.customer||t('Tüm firmalar','All companies'),s.f.currency||t('Tüm dövizler','All currencies')].join(' · '),sections:Object.values(salesSections(s)),notes:[salesNote()]},art=artwork(),owner=session.user.id;
+ if(a==='xlsx'){download(window.BK.makeDocBook(asModels(r,art)),r.title+' - '+r.date+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');toast(t('Rapor indirildi.','Report downloaded.'))}else window.BK.openDocumentPrint(printable(r,art),r.title+' - '+r.date+'.pdf',false,()=>!!session&&session.user.id===owner&&canSales())
+ }catch(err){toast(t('Rapor oluşturulamadı: ','Report failed: ')+err.message)}
+ },true);
+
+ window.BKReports={salesPageHTML,salesModel,salesPeriod,allowed,open,close,build,financialRows,analyticsRows,summarizeAnalytics,groupedAnalytics,rankedProducts,openAnalytics,matchCustomer,asModels,printable,portraitSections};
 })();
