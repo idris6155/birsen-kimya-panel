@@ -20,7 +20,7 @@
  health:[0,1,['','Kontrol notu','GTİP teyidi bekleniyor','X işaretleri yer tutucudur. Doğrulanmış kod ve firma bilgileri olmadan başvuruyu tamamlama.'],2,4,5],
  settings:[0,1,['','Yedek kontrolü','Demo · 14 Aralık','Yedeğin tarihini ve kapsamını kontrol et. Dosyayı yalnızca yetkili kişilerin erişebildiği yerde sakla.'],2],
  audit:[0,['','Örnek kayıt','DEMO-01 · Güncelleme','İşlem zamanı ve kayıt referansı üzerinden hangi değişikliği inceleyeceğini belirle.'],1,2],
- help:[0,['','Öğrenme hedefi','Lojistik · ETD ve ETA','İlgili sayfayı aç. Ünlem simgesi alanın amacını, Örnek işlem düğmesi uygulama sırasını gösterir.'],1,2],
+ help:[0,['','Öğrenme hedefi','Lojistik · ETD ve ETA','İlgili sayfayı aç. Bilgi simgesi alanın amacını, Örnek işlem düğmesi uygulama sırasını gösterir.'],1,2],
  shortcuts:[1,['','Adres','https://example.org','Kısayola parolalı bağlantı veya oturum anahtarı ekleme.'],2]
  };
  const subsections={
@@ -30,15 +30,40 @@
  followups:['Takip listesi','Geciken veya yaklaşan görüşmeleri önceliklendir.',['.bk-crm-filters','Takip tarihine bak','','Önce vadesi geçen kayıtları incele.'],['','Takip konusu','DEMO-01 · Fiyat teyidi','Teklif referansını görüşme notuyla eşleştir.'],['[data-bk="new-activity"]','Sonucu görüşmeye ekle','','Yanıt gelmediyse yeni bir takip günü belirle.']],
  prospects:['Aday müşteriler','Araştırma bilgisini doğrulayıp müşteri kartına taşı.',['.bk-crm-filters','Aday firmayı ara','','Aynı unvanla açılmış bir kart varsa bağlantıları kontrol et.'],['','Firma','Demo Yem Ltd.','Resmî unvanı ve ülkeyi kaynağından teyit et.'],['','Kaynak','Fuar görüşmesi','İlk temasın nerede yapıldığını belirt.']]
  };
+ function labelLesson(){
+  const steps=[
+   ['','Renk kaydını aç','Beyaz','Etiket Stok listesindeki mevcut renk satırına tıklayın. Yeni renk gerekiyorsa Yeni renk düğmesini kullanın. Sağdaki örnek, gerçek düzenleme formunun alanlarını gösterir.'],
+   ['','Paket adedi ve minimum','1.050 adet / 5 paket','Bir tam rulonun kapasitesini ve uyarı eşiğini kontrol edin. Beyaz için örnekte minimum 5 paket, yani 5.250 adet kullanılıyor.'],
+   ['','Muhasebe / Alt kat','2.900 adet','2 tam paket × 1.050 + 800 açık adet = 2.900. Gerçekten sıfır saydıysanız 0 yazın; sayılmadıysa boş bırakın.'],
+   ['','Laboratuvar / Üst kat','3.150 adet','3 tam paket ve 0 açık adet girildiğinde üst kat 3.150 olur. İki katın fiziksel toplamı 6.050 adettir.'],
+   ['','Rezervasyon ve kullanılabilir stok','4.850 adet','Kesin siparişlerden otomatik ayrılan 1.000 adet ve panel dışı manuel ayrılan 200 adet örneğinde: 6.050 − 1.200 = 4.850. Otomatik rezervasyonu tekrar manuel girmeyin.'],
+   ['','Yeni sipariş / bekleyen paket','5 paket','Bekleyen 5 paket fiziksel stok değildir. 4.850 + 5 × 1.050 = teslimler sonrası tahmini 10.100 adet. Beklenen teslim tarihini kaydedin.'],
+   ['','Kısmi teslim al','2 paket teslim, 3 paket bekliyor','2 paket üst kata geldiyse üst kat tam paket sayısını 3’ten 5’e çıkarın. Bekleyen paketi 5’ten 3’e düşürün. Son teslim alanına 2 yazın; bu güncellemeler otomatik gerçekleşmez.'],
+   ['','Son durumu kontrol et ve kaydet','6.950 kullanılabilir adet','Fiziksel toplam 8.150 − 1.200 rezervasyon = 6.950 adet. Minimum 5.250 adet aşıldığı için durum YETERLİ. Alınacak ek paket 0. Gerçek kaydı kaydetmeden önce sayım tarihini kontrol edin.']
+  ];
+  const formGroups=[
+   [['Renk','Beyaz'],['İşlem','Mevcut renk → Düzenle']],
+   [['Paket içi adet','1050'],['Minimum paket','5']],
+   [['Muhasebe tam paket','2'],['Muhasebe açık adet','800']],
+   [['Laboratuvar tam paket','3'],['Laboratuvar açık adet','0'],['Fiziksel toplam','6.050']],
+   [['Otomatik rezervasyon','1000 (sistem hesabı)'],['Manuel ayrılan adet (panel dışı)','200']],
+   [['Bekleyen paket','5'],['Sipariş tarihi','2026-12-15'],['Beklenen teslim tarihi','2026-12-22']],
+   [['Laboratuvar tam paket','5'],['Bekleyen paket','3'],['Teslim alınan paket (son teslim)','2'],['Teslim alınan tarih','2026-12-22']],
+   [['Fiziksel toplam','8.150'],['Toplam rezervasyon','1.200'],['Kullanılabilir stok','6.950'],['Durum','YETERLİ'],['Alınacak paket','0']]
+  ];
+  return {title:'Etiket Stok · Örnek işlem',intro:'Temsili beyaz etiket kaydı: iki kat sayımı, sipariş rezervasyonu, yeni etiket siparişi ve kısmi teslim. Gerçek stok değiştirilmez.',formTitle:'Etiket rengi düzenleme',steps,formGroups,result:'Fiziksel 8.150, kullanılabilir 6.950, bekleyen 3 paket. Sipariş ve teslim tarihleri ile iki katın sayımı birbirinden ayrı tutulur.'}
+ }
+
  function lesson(){
   const c=ctx(),h=window.BKHelp;
+  if(c.page==='labels'||c.drawerType==='labels')return labelLesson();
   const doc=c.page==='documents'&&c.hasDraft&&!c.drawerType;
   const tab=doc&&(c.purpose==='proforma'?'proforma':c.docTab);
   const g=tab&&h.docGuides[tab]||h.selectedGuide(c);
   const id=c.drawerType?'drawer':tab||(c.page==='products'&&c.productDetail?'productDetail':c.page);
   const sub=!c.drawerType&&subsections[c.page==='crm'?c.crmTab:c.page==='quotes'?c.quotesTab:''];
   if(sub)return {title:sub[0],intro:sub[1],steps:sub.slice(2),result:sub.at(-1)[3]};
-  const slots=custom[id]||g.steps.map((_,i)=>i);
+  if(!g?.steps)return null;const slots=[...(custom[id]||[]),...g.steps.map((_,i)=>i).filter(i=>!(custom[id]||[]).includes(i))];
   const steps=slots.map(n=>{
    if(Array.isArray(n))return n;
    const x=g.steps[n];if(!x)return null;
