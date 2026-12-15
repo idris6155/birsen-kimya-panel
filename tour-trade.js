@@ -85,9 +85,35 @@
  ];
  return {title:'Sipariş hazırlama · Baştan sona',formTitle:'Evrak hazırlama / örnek sipariş',intro:'12 aşamalı animasyonlu örnek: proforma, kesin sipariş, lojistik, etiket, evrak ve arşiv. Tüm değerler temsili; gerçek kayıtlar değişmez.',steps,formGroups,result:'32.300 USD tutarlı temsili sipariş, 26.000 kg ve 1.040 çuval ile tamamlandı. Gerçek işlemlerde tüm ticari, ürün, ödeme ve sevkiyat bilgileri kaynaklarla teyit edilmelidir.'}
  }
+
+ function freightLesson(){
+  const steps=[
+   ['#bkQuoteCountry','Rota belirle','Türkiye → Nijerya / Apapa','Ülke ve limanı seçin. Yükleme noktası Ankara, teslim limanı Apapa; tekliflerde çıkış noktası ve masraf kapsamı aynı olmalı.'],
+   ['[data-ops-open="mail"]','Fiyat talebi oluştur','2 × 40 HC · örnek yük','Yükleme dönemi, yük tipi, net/brüt ağırlık ve konteyner adedini belirtin. Uygun forwarder kişilerini seçin, CC listesini kontrol edin.'],
+   ['[data-rfq-open="history"]','Yanıtı takip et','Talep → fiyat geldi','Gelen teklifin taşıyıcı, transit süre, free time, cut-off, geçerlilik ve hariç masraflarını kontrol edin. Talep geçmişini kullanın.'],
+   ['[data-action="add-quote"]','Teklif bilgilerini gir','Demo A · 2.100 USD / 40 HC','Fiyatın konteyner başı mı tüm sevkiyat mı olduğunu belirleyin. 2 × 2.100 = 4.200 USD baz navlun; yerel 350 USD eklenirse 4.550 USD.'],
+   ['','İkinci teklifi karşılaştır','Demo B · 4.500 USD toplam','Demo B, 2 konteyner ve aynı masraf kapsamıyla toplam 4.500 USD. Her iki fiyatı toplam sevkiyat bedeline dönüştürün.'],
+   ['[data-ops-open="compare"]','Koşulları eşitle','A: 4.550 / B: 4.500 USD','B 50 USD daha düşük. A 25 gün TT ve 14 gün FT, B 29 gün TT ve 10 gün FT. Fiyat dışında süre ve ardiye riskini değerlendirin.'],
+   ['#quoteTable','Kayıt ve kontrol','Geçerlilik · hat · masraf kapsamı','Gerçek teklif belgelerindeki değerleri kontrol edip kaydedin; aynı konteyner ve kapsam dışındaki fiyatları doğrudan sıralamayın.'],
+   ['[data-action="tab-contacts"]','Forwarder rehberi','Firma · yetkili · e-posta','Güncel iletişim bilgilerini tek kartta tutun. Sonraki fiyat taleplerinde kayıtlı kişiyi kullanın.']
+  ];
+  const formGroups=[
+   [['Yükleme','Ankara'],['Ülke / liman','Nijerya / Apapa']],
+   [['Ekipman','40 HC'],['Adet','2'],['Yük','Örnek yük']],
+   [['Talep durumu','Yanıt alındı'],['TT / FT','Tekliften teyit']],
+   [['Baz navlun','2 × 2.100 USD'],['Ek gider','350 USD'],['Toplam','4.550 USD']],
+   [['Demo B toplam','4.500 USD'],['Adet','2'],['Kapsam','A ile aynı']],
+   [['Demo A','4.550 USD · 25 gün · FT 14'],['Demo B','4.500 USD · 29 gün · FT 10']],
+   [['Tercih','Operasyon koşullarına göre'],['Geçerlilik','Teyit edildi (örnek)']],
+   [['Forwarder','Demo Lojistik'],['İlgili kişi','Deniz Örnek'],['E-posta','navlun@example.org']]
+  ];
+  return {title:'Navlun teklifleri · Baştan sona',intro:'8 aşamalı örnek: talep oluştur, iki teklifi aynı kapsamda karşılaştır ve kaydet. Gerçek kayıtlar değişmez.',formTitle:'Navlun teklif karşılaştırması',steps,formGroups,result:'Örnek: B 50 USD daha düşük; A daha kısa transit ve daha uzun free time sunuyor. Karar, gerçek koşullara göre verilir.'}
+ }
+
  function lesson(){
   const c=ctx(),h=window.BKHelp;
   if(c.page==='labels'||c.drawerType==='labels')return labelLesson();
+  if(c.page==='quotes'&&!c.drawerType&&c.quotesTab!=='contacts')return freightLesson();
   if(c.page==='documents'&&!c.drawerType&&(!c.hasDraft||c.docTab==='main'))return orderLesson();
   const doc=c.page==='documents'&&c.hasDraft&&!c.drawerType;
   const tab=doc&&(c.purpose==='proforma'?'proforma':c.docTab);
