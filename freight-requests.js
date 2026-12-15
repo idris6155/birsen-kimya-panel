@@ -24,7 +24,7 @@ function bar(title,actions=[]){const a=E('div',undefined,'bk-feedback-bar');a.ap
 function emailParts(v){
  const en=v.lang==='en',route=v.origin+' – '+v.port,shipment=v.count+' × '+v.equipment;
  const subject=(en?'Freight request':'Navlun fiyat talebi')+' | '+route+' | '+shipment;
- const lines=[v.person?(en?'Dear '+v.person+',':v.person.replace(/[, ]+$/,'')+' merhaba,'):(en?'Hello,':'Merhaba,'),en?'Could you please share your best freight rate for the shipment below?':'Aşağıdaki sevkiyat için güncel navlun teklifinizi paylaşabilir misiniz?',route+' · '+v.country,shipment];
+ const lines=[v.person?(en?'Dear '+v.person+',':v.person.replace(/[, ]+$/,'')+' merhaba,'):(en?'Hello,':'Merhaba,'),en?'Could you please share your best freight rate for the shipment below?':'Aşağıdaki sevkiyat için güncel navlun teklifinizi paylaşabilir misiniz?',(en?'Loading location: ':'Yükleme yeri: ')+v.origin,(en?'Destination port: ':'Varış limanı: ')+v.port+' · '+v.country,shipment];
  if(v.cargo)lines.push((en?'Cargo: ':'Yük: ')+v.cargo);
  if(v.weight)lines.push((en?'Total net weight: ':'Toplam net ağırlık: ')+v.weight);
  if(v.loading)lines.push((en?'Target loading: ':'Planlanan yükleme: ')+v.loading);
@@ -87,8 +87,8 @@ function compose(seed={}){
  }
  contactTools.append(B(t('Görünenleri seç','Select visible'),()=>{for(const g of visibleGroups()){if(chosen.size>=MAX_BATCH)break;if(!chosen.has(g.key))chosen.set(g.key,g.addresses[addressIndex.get(g.key)||0])}choiceChanged()}),B(t('Seçimi temizle','Clear selection'),()=>{chosen.clear();choiceChanged()}));
  search.addEventListener('input',paintRecipients);contact.append(E('h3',t('Forwarder firmaları','Forwarders')),search,contactTools,summary,recipientList,note(t('Her firmaya ayrı e-posta hazırlanır. Bir firmadan yalnızca bir adres seçilir.','A separate email is prepared for each company. Choose one address per company.')));
- const originValues=distinct(['Mersin','Ambarlı','Yarımca','Derince','Gemlik','İzmir','Aliağa','İskenderun',...list('documents').map(x=>x.loadingPort),...list('orders').map(x=>x.loadingPort),seed.origin]);
- const origin=sel([blank(),...originValues.map(x=>[x,x])],seed.origin||'');
+ const originValues=distinct(['Ankara','Mersin','Ambarlı','Yarımca','Derince','Gemlik','İzmir','Aliağa','İskenderun',...list('documents').map(x=>x.loadingPort),...list('orders').map(x=>x.loadingPort),seed.origin]);
+ const origin=sel([blank(),...originValues.map(x=>[x,x])],s(seed.origin)||'Ankara');
  const country=sel([blank(),...countries.map(x=>[x,countryDisplay(x)])],initialCountry);
  const port=sel([blank()],'');
  function portsForCountry(want=''){const pp=distinct(ports.filter(x=>key(x.country)===key(country.value)).map(x=>x.port));fill(port,[blank(),...pp.map(x=>[x,x])],pp.find(x=>key(x)===key(want))||want)}
@@ -135,7 +135,7 @@ function compose(seed={}){
   finally{if(alive(token)){busy=false;save.disabled=false}}
  },true);
  const extra=E('details',undefined,'bk-feedback-detail');extra.append(E('summary',t('Ek bilgiler ve siparişten doldur','Optional details / use saved order')),field(t('Kayıtlı sipariş','Saved order'),order));const eg=E('div',undefined,'bk-feedback-grid');eg.append(field(t('Yük / ürün','Cargo'),cargo),field(t('Toplam net miktar','Total net weight'),weight),field(t('Yükleme tarihi','Loading date'),loading),field(t('Referans','Reference'),reference));extra.append(eg,field(t('Ek açıklama','Notes'),notes));
- grid.append(field(t('Yükleme limanı','Origin'),origin),field(t('Ülke','Country'),country),field(t('Varış limanı','Destination port'),port),field(t('Konteyner tipi','Equipment'),equipment),field(t('Adet','Count'),count),field(t('Dil','Language'),lang));
+ grid.append(field(t('Yükleme yeri','Loading location'),origin),field(t('Ülke','Country'),country),field(t('Varış limanı','Destination port'),port),field(t('Konteyner tipi','Equipment'),equipment),field(t('Adet','Count'),count),field(t('Dil','Language'),lang));
  preview.append(E('h3',t('Hazır e-posta','Ready email')),field(t('Konu','Subject'),subject),field(t('Metin','Message'),message),B(t('Taslağı yeniden oluştur','Regenerate draft'),()=>update(true)),info);
  actions.append(save);
  setBody(bar(t('Hızlı fiyat iste','Quick rate request'),[B(t('Talepler','Requests'),()=>{if(!busy)void history()}),B(t('Diğer e-postalar','Other emails'),()=>{if(busy)return;close();window.BKOperations.open('mail',{kind:'product'})})]),contact,grid,extra,preview,actions,note(t('40 HC ve 1 konteyner başlangıç seçimidir; gerçek sevkiyata göre kontrol edin. Gönderim Outlook’ta sizin onayınızla yapılır.','40 HC and 1 container are initial selections; check the actual shipment. Send in Outlook after review.')));
