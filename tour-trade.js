@@ -54,9 +54,41 @@
   return {title:'Etiket Stok · Örnek işlem',intro:'Temsili beyaz etiket kaydı: iki kat sayımı, sipariş rezervasyonu, yeni etiket siparişi ve kısmi teslim. Gerçek stok değiştirilmez.',formTitle:'Etiket rengi düzenleme',steps,formGroups,result:'Fiziksel 8.150, kullanılabilir 6.950, bekleyen 3 paket. Sipariş ve teslim tarihleri ile iki katın sayımı birbirinden ayrı tutulur.'}
  }
 
+ function orderLesson(){
+ const steps=[
+ ['','Siparişe başla','Örnek müşteri · DEMO-01','Evrak Hazırlama ekranından yeni proforma açın. Aynı müşteri ve sipariş referansı daha önce oluşturulmuş mu kontrol edin.'],
+ ['','Müşteri ve satıcı','Demo Yem Ltd. / Birsen Kimya','Mevcut müşteri kartını seçin. Alıcı adresi, yetkili kişi, telefon ve e-postayı kaynakla karşılaştırın. Satıcı şirket ve banka hesabı doğru olmalı.'],
+ ['','Belge tarihi ve teslim koşulu','15.12.2026 · CIF · USD','Proforma tarihini, para birimini, yükleme ve varış limanını, teslim koşulunu ve ödeme vadesini teyit edin. Örnekte %50 avans, %50 yükleme öncesi.'],
+ ['','Ürün ve satış bedeli','26.000 kg × 1,15 USD/kg','Ürün kataloğundan doğru ürünü ve ambalajını seçin. Net miktar 26.000 kg, ürün bedeli 29.900 USD. GTİP ve ticari isim kaynakla doğrulanır.'],
+ ['','Ambalaj ve etiket','1.040 çuval · 25 kg','26.000 / 25 = 1.040 çuval. Etiket rengini ve güncel reçeteyi kontrol edin. Proforma aşamasında kesin sipariş rezervasyonu yapılmaz.'],
+ ['','Navlun ve toplam','29.900 + 2.400 = 32.300 USD','Örnek CIF teklifinde ürün fiyatına ayrıca ek navlun bedeli varsa kaydedin; fiyat zaten navlunu içeriyorsa ikinci kez eklemeyin. Gerçek sigorta ve diğer masrafları doğrulayın.'],
+ ['','Proforma kontrolü','Önizle → Excel / PDF','Alıcı, referans, miktar, ürün satırları, toplam, banka, teslim ve ödeme koşullarını inceleyin. Onaylı şirket görselleri elektronik çıktıda seçili; antetli kâğıt için kutuyu kaldırın.'],
+ ['','Kesin sipariş','Müşteri teyidi alındı','Müşteri onayından sonra proformayı kesin siparişe dönüştürün. Kayıt taslakken kesinleşmiş satış veya lojistik kaydı olarak kullanılmamalı. Müşteri ve ürün bilgileri tekrar kontrol edilir.'],
+ ['','Etiket rezervasyonu ve lojistik','1.040 etiket · 1 konteyner (örnek)','Kesin sipariş kaydedildiğinde etiket ihtiyacını ve lojistik kaydını kontrol edin. Konteyner sayısı ve yük dağılımı gerçek ekipman kapasitesi ile doğrulanır.'],
+ ['','Tahsilat ve maliyet','Avans: 16.150 USD','32.300 USD tutarın %50 avansı 16.150 USD. Gerçek banka dekontu geldiğinde ödeme kaydını girin. Navlun maliyeti, ürün maliyeti ve diğer masraflar tamamlanmadan net kâr tahmini kesinleştirilmez.'],
+ ['','Evrak seti','CI · PL · Sipariş Formu · Yükleme Talimatı','Kesin siparişin net/brüt ağırlığını, çuval adedini, parti ve SKT bilgisini, konşimento ve sevkiyat verilerini eşleştirin. Ülke şartlarına göre gerekli belgeleri hazırlayın.'],
+ ['','Arşiv ve kapanış','DEMO-01 · tamamlandı','Yükleme, varış ve tahsilat teyidini kaydedin. Etiket rezervasyonunun doğru kapandığını kontrol edin. Geçmiş sipariş ve kaynak belgeler aynı referanstan bulunabilmeli.']
+ ];
+ const formGroups=[
+ [['İşlem','Yeni proforma'],['Referans','DEMO-01']],
+ [['Alıcı','Demo Yem Ltd.'],['Satıcı','Birsen Kimya'],['İletişim','Temsili müşteri kartı']],
+ [['Para birimi','USD'],['Teslim','CIF'],['Ödeme','%50 / %50']],
+ [['Ürün','Demo Premiks'],['Net kg','26000'],['USD/kg','1,15'],['Ürün toplamı','29.900 USD']],
+ [['Paket neti','25 kg'],['Çuval','1040'],['Etiket','Örnek renk']],
+ [['Ürün bedeli','29.900 USD'],['Ek navlun','2.400 USD'],['Toplam','32.300 USD']],
+ [['Önizleme','Proforma Invoice'],['Çıktı','Excel / PDF'],['Logo / kaşe / imza','Uygun belge için seçili']],
+ [['Durum','Kesin sipariş (temsili)'],['Teyit','Müşteri onayı']],
+ [['Etiket ihtiyacı','1040'],['Lojistik','DEMO-01'],['Yük dağılımı','Kapasite kontrolü gerekli']],
+ [['Tahsilat','16.150 USD'],['Bakiye','16.150 USD'],['Maliyet','Gerçek kayıt bekleniyor']],
+ [['Net kg','26000'],['Çuval','1040'],['Parti/SKT','Üretimden teyit']],
+ [['Referans','DEMO-01'],['Durum','Arşiv (örnek)']]
+ ];
+ return {title:'Sipariş hazırlama · Baştan sona',formTitle:'Evrak hazırlama / örnek sipariş',intro:'12 aşamalı animasyonlu örnek: proforma, kesin sipariş, lojistik, etiket, evrak ve arşiv. Tüm değerler temsili; gerçek kayıtlar değişmez.',steps,formGroups,result:'32.300 USD tutarlı temsili sipariş, 26.000 kg ve 1.040 çuval ile tamamlandı. Gerçek işlemlerde tüm ticari, ürün, ödeme ve sevkiyat bilgileri kaynaklarla teyit edilmelidir.'}
+ }
  function lesson(){
   const c=ctx(),h=window.BKHelp;
   if(c.page==='labels'||c.drawerType==='labels')return labelLesson();
+  if(c.page==='documents'&&!c.drawerType&&(!c.hasDraft||c.docTab==='main'))return orderLesson();
   const doc=c.page==='documents'&&c.hasDraft&&!c.drawerType;
   const tab=doc&&(c.purpose==='proforma'?'proforma':c.docTab);
   const g=tab&&h.docGuides[tab]||h.selectedGuide(c);
