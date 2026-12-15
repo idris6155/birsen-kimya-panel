@@ -7,7 +7,7 @@
  const current=parse(marker.textContent);if(!current)return;
  const newer=(a,b)=>{if(!a||!b)return false;const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++){if(x[i]!==y[i])return x[i]>y[i]}return false};
  const tr=(a,b)=>typeof panelTr==='function'?panelTr(a,b):a;
- let candidate='',dismissed='',pending=false,last=0;
+ let candidate='',dismissed='',pending=false,last=Date.now();
  const show=()=>{notice.hidden=!newer(candidate,current)||candidate===dismissed;if(!notice.hidden){message.textContent=tr('Yeni sürüm hazır: ','New version available: ')+candidate;apply.textContent=tr('Güncelle','Update')}};
  async function check(force=false){
   if(document.hidden||pending||!navigator.onLine||(!force&&Date.now()-last<15000))return;
@@ -15,8 +15,8 @@
   const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),12000);
   try{
    const url=new URL('index.html',document.baseURI);if(url.origin!==location.origin)return;
-   url.searchParams.set('_bk_release_check',String(last));
-   const res=await fetch(url.href,{cache:'no-store',credentials:'same-origin',signal:abort.signal,redirect:'error'});if(!res.ok)return;
+   // A stable URL permits HTTP validator-based revalidation instead of cache-busting every check.
+   const res=await fetch(url.href,{cache:'no-cache',credentials:'same-origin',signal:abort.signal,redirect:'error'});if(!res.ok)return;
    const source=await res.text(),found=source.match(/<div\b[^>]*\bid=["']bkPanelVersion["'][^>]*>([^<]+)<\/div>/i),version=parse(found?.[1]);
    if(newer(version,current)&&(!candidate||newer(version,candidate)))candidate=version;
    show();
@@ -35,5 +35,6 @@
  window.addEventListener('pageshow',()=>void check());
  window.addEventListener('online',()=>void check());
  setInterval(()=>void check(),180000);
- void check(true);
+ // Do not compete with authentication and initial panel data loading.
+ setTimeout(()=>void check(),30000);
 })();
