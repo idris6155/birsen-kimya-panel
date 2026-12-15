@@ -1175,11 +1175,20 @@ async function readPanelRecords(owner,role,opt={},cache=panelRecordCache){
  const meta=await fetchRecordPages('select=kind,record_id,revision,updated_at',opt);
  const changed=meta.filter(x=>{const old=cache.rows.get(rk(x.kind,x.record_id));return !old||old.revision!==x.revision||old.updated_at!==x.updated_at});
  if(!changed.length)return meta.map(x=>cache.rows.get(rk(x.kind,x.record_id)));
- const kinds=[...new Set(changed.map(x=>x.kind))];if(kinds.some(k=>!(/^[a-z_]+$/.test(k))))return full();
- const changedRows=await fetchRecordPages('select=kind,record_id,payload,revision,updated_at&kind=in.('+kinds.join(',')+')',opt);
+ // Fetch only changed records, not every record in an affected module.
+ // Restrict filter tokens to safe identifiers; unusual identifiers use the existing full-read fallback.
+ if(changed.some(x=>!(/^[a-z_]+$/.test(x.kind))||!(/^[A-Za-z0-9_-]{1,180}$/.test(x.record_id))))return full();
+ if(changed.length>120)return full();
+ const groups=new Map();
+ for(const x of changed){if(!groups.has(x.kind))groups.set(x.kind,[]);groups.get(x.kind).push(x.record_id)}
+ const queries=[];
+ for(const [kind,ids] of groups){for(let i=0;i<ids.length;i+=30)queries.push('select=kind,record_id,payload,revision,updated_at&kind=eq.'+kind+'&record_id=in.('+ids.slice(i,i+30).join(',')+')')}
+ const changedRows=[];
+ for(let i=0;i<queries.length;i+=3){const batches=await Promise.all(queries.slice(i,i+3).map(q=>fetchRecordPages(q,opt)));for(const batch of batches)changedRows.push(...batch)}
  const current=new Map(changedRows.map(x=>[rk(x.kind,x.record_id),x]));
- const next=meta.map(x=>kinds.includes(x.kind)?current.get(rk(x.kind,x.record_id)):cache.rows.get(rk(x.kind,x.record_id)));
- if(next.some((x,j)=>!x||x.revision!==meta[j].revision||x.updated_at!==meta[j].updated_at)||changedRows.length!==meta.filter(x=>kinds.includes(x.kind)).length)return full();
+ const changedKeys=new Set(changed.map(x=>rk(x.kind,x.record_id)));
+ const next=meta.map(x=>{const key=rk(x.kind,x.record_id);return changedKeys.has(key)?current.get(key):cache.rows.get(key)});
+ if(next.some((x,j)=>!x||x.revision!==meta[j].revision||x.updated_at!==meta[j].updated_at)||changedRows.length!==changed.length)return full();
  return next
 }
 async function loadAll(options={}){
