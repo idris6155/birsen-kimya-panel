@@ -39,7 +39,7 @@
   try{popup.opener=null}catch{}
   const channel=new BroadcastChannel('bk-outlook-auth:'+state);
   let resolve,reject,timeout,finished=false;
-  const result=new Promise((res,rej)=>{resolve=res;reject=rej});
+  const result=new Promise((res,rej)=>{resolve=res;reject=rej});result.catch(()=>{});
   const finish=(err,value)=>{if(finished)return;finished=true;clearTimeout(timeout);channel.close();try{popup.close()}catch{}if(err)reject(err);else resolve(value)};
   const attempt={cancel:()=>finish(Error(tr('Microsoft bağlantısı iptal edildi.','Microsoft connection cancelled.')))};authAttempt=attempt;
   channel.onmessage=ev=>{const v=ev.data;if(v?.state!==state)return;if(v.error||typeof v.code!=='string'||!v.code||v.code.length>8192)finish(Error(tr('Microsoft giriş veya izin işlemi tamamlanmadı.','Microsoft sign-in or consent was not completed.')));else finish(null,v.code)};
@@ -104,6 +104,7 @@
    if(!out?.length)throw Error(tr('Microsoft gönderimi kabul etti ancak talep durumu kaydedilemedi. Tekrar göndermeyin.','Microsoft accepted the email but request status could not be saved. Do not resend.'));
    return result;
   }catch(e){
+   if(accepted)throw Error(tr('Microsoft gönderimi kabul etti; panel durumu teyit edilemedi. Tekrar göndermeyin, Outlook Gönderilen Öğeler bölümünü kontrol edin.','Microsoft accepted the email; panel status could not be verified. Do not resend; check Outlook Sent Items.'));
    if(claimed&&e.definite&&!accepted&&allowed()&&uid()===owner){try{await api(requestPath+'?id=eq.'+encodeURIComponent(id)+'&status=eq.prepared&updated_at=eq.'+encodeURIComponent(claimed.updated_at),{method:'PATCH',headers:{Prefer:'return=representation'},body:{payload:{...claimed.payload,bkGraphSendAttempt:null}}})}catch{}}
    throw e
   }finally{sending=false}
