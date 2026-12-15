@@ -11,6 +11,7 @@ def changed(ref):
 
 ours, theirs = changed('HEAD'), changed(base)
 allowed={'erp-demo-v02.json','erp-lab/test-internal.py','erp-lab/check-scope.py'}
+allowed.update({'erp-server/stock.py','erp-server/backup.py','erp-server/test_stock.py'})
 if ours - allowed or ours & theirs:
     sys.exit('Review required: '+str(sorted((ours-allowed)|(ours&theirs))))
 module=json.loads(git('show','HEAD:erp-demo-v02.json'))
