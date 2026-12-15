@@ -396,7 +396,7 @@ function commercialSummaryCell(d,c){
 function commercialArchiveDetail(d){
  const a=commercialSource(d),review=d.commercialPriceReview,observations=Array.isArray(d.formulaCostObservations)?d.formulaCostObservations:[];
  if(!a&&!review&&!observations.length)return '';
- const t=ui,link=(id,label)=>/^[A-Za-z0-9_-]{10,200}$/.test(String(id||''))?'<a target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" href="https://drive.google.com/file/d/'+encodeURIComponent(id)+'/view">'+esc(label)+'</a>':'—';
+ const t=ui,link=(id,label)=>/^[A-Za-z0-9_-]{10,200}$/.test(String(id||''))?'<button type="button" class="btn tiny" data-bk-source-preview="'+esc(id)+'">'+esc(label)+'</button>':'—';
  const price=(v,c)=>amt(numeric(v),c||'USD'),unit=(v,c)=>numeric(v)===null?'—':new Intl.NumberFormat(window.BKI18n?.locale?.()||'tr-TR',{minimumFractionDigits:3,maximumFractionDigits:6}).format(numeric(v))+' '+(c||'USD'),cur=a?.currency||d.currency||'USD';
  let body='';
  if(a){
@@ -2073,7 +2073,7 @@ function historicalPack(p,c=''){
 }
 function productOrderArchive(p){
  const rows=[...productOrderSources(p)].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))),t=ui;if(!rows.length)return '';
- const data=rows.map(r=>{const valid=/^[A-Za-z0-9_-]{10,200}$/.test(String(r.driveId||'')),url=valid?'https://drive.google.com/file/d/'+encodeURIComponent(r.driveId)+'/view':'',source=url?'<a class="btn tiny" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(t('Orijinali aç','Open original'))+'</a>':'—';
+ const data=rows.map(r=>{const valid=/^[A-Za-z0-9_-]{10,200}$/.test(String(r.driveId||'')),url=valid?'https://drive.google.com/file/d/'+encodeURIComponent(r.driveId)+'/view':'',source=url?'<button class="btn tiny" type="button" data-bk-source-preview="'+esc(r.driveId)+'">'+esc(t('Orijinali önizle','Preview original'))+'</button>':'—';
  return '<tr><td>'+text(r.country)+'<small>'+text(r.customer)+'</small></td><td>'+text(r.type)+'<small>'+text(r.ref)+'</small></td><td>'+dateFmt(r.date)+'</td><td>'+text(r.name)+'</td><td>'+text(r.hs||'—')+'</td><td>'+text(r.qty)+' '+text(r.unit)+'</td><td>'+text(r.pack!=null?r.pack+' kg':'—')+'<small>'+text(r.bag)+'</small><small>'+text(r.label)+'</small></td><td>'+text(r.note||'')+'</td><td>'+source+'</td></tr>'});
  return crmSection(t('Geçmiş sipariş ürün kayıtları','Historical order product records'),table([t('Ülke / müşteri','Country / customer'),t('Belge / referans','Document / reference'),t('Tarih','Date'),t('Kaynak ürün adı','Source product name'),'HS Code',t('Miktar','Quantity'),t('Ambalaj / etiket','Package / label'),t('Kontrol notu','Review note'),t('Kaynak','Source')],data),t('Bu kayıtlar tarihî belgelerdeki değerlerdir; farklı ülke, ürün formülü veya gümrük kodları yeni evraktan önce teyit edilmelidir.','Historical source values must be verified for the new country, formulation and customs declaration.'))
 }
