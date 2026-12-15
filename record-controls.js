@@ -75,7 +75,7 @@
    toast(tr('Kayıt siliniyor…','Deleting record…'));
    const fresh=await deletionCheck(k,key,originalRevision);if(!valid()||fresh.reasons.length)throw Error(tr('Kayıt veya bağlı veriler değişti. İşlem durduruldu.','Record or linked data changed. Deletion stopped.')+(fresh.reasons.length?' · '+fresh.reasons.join(', '):''));
    if(!valid())return false;
-   const out=await api(recPath(k,key,originalRevision),{method:'DELETE',headers:{Prefer:'return=representation'}});
+   const out=await api(recPath(k,key,originalRevision)+'&select=record_id',{method:'DELETE',headers:{Prefer:'return=representation'}});
    if(!out?.length)throw Error(tr('Silme teyit edilemedi. Listeyi yenileyin.','Deletion could not be confirmed. Refresh the list.'));
    if(!valid())return true;
    state[k]=state[k].filter(x=>x.id!==key);revisionMap.delete(rk(k,key));state.recentChanges=(state.recentChanges||[]).filter(x=>x.kind!==k||x.id!==key);window.BKOffline?.drop(k,key);
