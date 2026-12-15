@@ -65,3 +65,57 @@
  #drawerRoot .bk-record-page .drawer-foot>.btn{flex-basis:75px!important}
 }
 @media print{.bk-training-return-bar{display:none!important}}
+
+/* Keep the freight quotation tabs and port filters in a compact toolbar. */
+#content[data-current-page="quotes"] .bk-quote-topline {
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+#content[data-current-page="quotes"] .bk-quote-topline .bk-quote-tabs {
+  margin: 0;
+}
+#content[data-current-page="quotes"] .bk-quote-topline .bk-quote-geography {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+#content[data-current-page="quotes"] .bk-quote-topline .bk-quote-geography .field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 176px;
+  width: 176px;
+}
+#content[data-current-page="quotes"] .bk-quote-topline .bk-quote-geography select {
+  --bk-control-height: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding-block: 0;
+}
+@media (min-width: 1150px) {
+  #content[data-current-page="quotes"] .bk-quote-topline:has(+ .bk-port-lifecycle) {
+    min-height: 42px;
+    padding-inline-end: 150px;
+  }
+  #content[data-current-page="quotes"] .bk-quote-topline + .bk-port-lifecycle {
+    position: relative;
+    height: 0;
+    padding: 0;
+  }
+  #content[data-current-page="quotes"] .bk-port-lifecycle > button {
+    position: absolute;
+    inset-inline-end: 0;
+    bottom: 10px;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 780px) {
+  #content[data-current-page="quotes"] .bk-quote-topline .bk-quote-geography {
+    flex-basis: 100%;
+  }
+  #content[data-current-page="quotes"] .bk-quote-topline .bk-quote-geography .field {
+    flex: 1 1 130px;
+  }
+}
