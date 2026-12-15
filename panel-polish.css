@@ -162,3 +162,57 @@
   overflow-wrap: normal !important;
   word-break: normal !important;
 }
+
+/* Freight email recipients and send action */
+.bk-rfq-cc {
+  box-sizing: border-box;
+  flex: 1 0 100%;
+  min-inline-size: 0;
+  width: 100%;
+  max-width: 650px;
+  margin: 6px 0;
+  padding: 10px 12px;
+  border: 1px solid #8eb9da;
+  border-radius: 8px;
+  background: #edf6ff;
+  color: #183657;
+}
+.bk-rfq-cc legend { padding: 0 4px; font-weight: 700; color: #164b77; }
+.bk-rfq-cc .bk-rfq-cc-person {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+}
+.bk-rfq-cc .bk-rfq-cc-person input {
+  flex: 0 0 auto;
+  inline-size: 17px;
+  block-size: 17px;
+  accent-color: #146ba8;
+}
+.bk-rfq-cc :is(.bk-rfq-cc-person small, .bk-rfq-cc-extra) { display: block; }
+.bk-rfq-cc .bk-rfq-cc-extra { margin: 8px 0; }
+.bk-rfq-cc .bk-rfq-cc-extra input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+  color: #183657;
+  background: #fff;
+  border: 1px solid #8eb9da;
+}
+.bk-rfq-cc .bk-rfq-cc-extra input::placeholder { color: #52677e; }
+.bk-rfq-cc-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.bk-rfq-cc .bk-rfq-cc-chip { max-width: 100%; padding: 2px 7px; border-radius: 5px; overflow-wrap: anywhere; background: #d2ebf8; color: #12476a; }
+.bk-rfq-cc .bk-rfq-cc-chip.is-invalid { background: #ffe0df; color: #872622; }
+button.btn.bk-rfq-send {
+  background: #176047 !important;
+  border-color: #176047 !important;
+  color: #fff !important;
+  white-space: normal;
+}
+button.btn.bk-rfq-send:hover { background: #104533 !important; }
+:is(.bk-rfq-cc input, button.btn.bk-rfq-send):focus-visible {
+  outline: 2px solid #146ba8;
+  outline-offset: 2px;
+}
