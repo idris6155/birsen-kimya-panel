@@ -274,7 +274,7 @@
   // Preserve product unit prices and separately reconcile explicitly approved order-level deductions.
   if(a.deductions!==undefined){if(!Array.isArray(a.deductions)||a.deductions.some(x=>!clean(x?.label)||positive(x?.amount)===null))continue;for(const x of a.deductions)lines.push({product:'adjustment:'+key(x.label),name:clean(x.label),qty:null,price:null,amount:-positive(x.amount)});}
   if(Math.abs(lines.reduce((z,x)=>z+x.amount,0)-sale)>0.011)continue;
-  const row={id:'drive:'+clean(d.driveId),ref,orderNo:clean(a.orderNo),date,...who,currency,source:'DRIVE',sourceId:clean(d.driveId),logisticsId:clean(o.id),status:'Tamamlandı',archived:true,archiveOnly:true,sourceNote:clean(a.note||d.note),sale,qty,lines,issues:[],blocked:false,duplicate:false};
+  const row={id:'drive:'+clean(d.driveId),ref,orderNo:clean(a.orderNo),date,...who,currency,source:'DRIVE',sourceId:clean(d.driveId),evidence:(c.sourceDocuments||[]).filter(x=>x.driveId&&x.driveId!==d.driveId&&(refs({...who,ref:clean(x.reference)})===refs({...who,ref})||(refs({...who,ref:clean(x.relatedSaleReference)})===refs({...who,ref})&&clean(x.salesReview?.logisticsId)===clean(o.id)))).map(x=>({id:clean(x.driveId),type:clean(x.type),amount:nonneg(x.amount),currency:clean(x.currency)})),logisticsId:clean(o.id),status:'Tamamlandı',archived:true,archiveOnly:true,sourceNote:clean(a.note||d.note),sale,qty,lines,issues:[],blocked:false,duplicate:false};
   // Saved commercial orders take priority. Never count their archive copy twice.
   if(rows.some(x=>x.logisticsId===row.logisticsId||refs(x)===refs(row)||x.id===o.sourceDocumentId||x.id===o.documentId||(x.orderNo&&x.orderNo===row.orderNo&&identity(x)===identity(row))))continue;
   archivedCandidates.push(row)
@@ -293,7 +293,8 @@
  const seenSources=new Set(rows.map(x=>x.sourceId).filter(Boolean));
  for(const c of customers)for(const d of Array.isArray(c.sourceDocuments)?c.sourceDocuments:[]){
   const id=clean(d.driveId),ref=clean(d.reference),who={customer:clean(c.company||c.name||c.shortName),customerId:clean(c.id),country:clean(c.country)};
-  if(!id||seenSources.has(id)||references.has(refs({...who,ref})))continue;
+  const related=clean(d.relatedSaleReference),linked=related&&rows.find(x=>refs(x)===refs({...who,ref:related})&&x.logisticsId&&x.logisticsId===clean(d.salesReview?.logisticsId)&&!x.duplicate);
+  if(!id||seenSources.has(id)||references.has(refs({...who,ref}))||linked)continue;
   seenSources.add(id);sourceChecks.push({id,ref,...who,date:day(d.date),type:clean(d.type),amount:nonneg(d.amount),currency:clean(d.currency).toUpperCase(),qty:positive(d.netKg),verified:d.verified===true,note:clean(d.note),reviewLogistics:clean(d.salesReview?.logisticsId)})
  }
  const shipments=(data.orders||[]).filter(o=>o&&!o.deletedAt&&!o.__example&&!test(o.no)).map(o=>{
@@ -410,7 +411,8 @@
  function salesEvidenceHTML(rows){
   const tr=t,groups=saleGroup(rows,'customer');
   const link=(kind,id,label)=>id?'<button type="button" class="btn tiny" data-bk="'+esc(kind)+'" data-bkid="'+esc(id)+'">'+esc(label)+'</button>':'';
-  const source=r=>/^[A-Za-z0-9_-]{10,200}$/.test(r.sourceId||'')?'<button type="button" class="btn tiny" data-bk-source-preview="'+esc(r.sourceId)+'">'+esc(tr('Kaynak evrak','Source document'))+'</button>':'';
+  const sourceButton=(id,label)=>/^[A-Za-z0-9_-]{10,200}$/.test(id||'')?'<button type="button" class="btn tiny" data-bk-source-preview="'+esc(id)+'">'+esc(label)+'</button>':'';
+  const source=r=>sourceButton(r.sourceId,tr('Esas alınan evrak','Primary document'))+(r.evidence||[]).filter(x=>x.id!==r.sourceId).map(x=>sourceButton(x.id,x.type+(x.amount!==null?' · '+saleFmt(x.amount)+' '+x.currency:''))).join('');
   const value=r=>r.sale===null?'—':saleFmt(r.sale)+' '+r.currency;
   const lineTable=r=>'<div class="tablewrap"><table><thead><tr>'+[tr('Ürün / kalem','Product / item'),tr('Net kg','Net kg'),tr('Satış miktarı','Sales quantity'),tr('Birim fiyat','Unit price'),tr('Tutar','Amount')].map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+r.lines.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(saleFmt(x.qty))+'</td><td>'+esc(x.qty===null?'—':saleFmt(x.unitQty??x.qty)+' '+(x.unit||'KG'))+'</td><td>'+esc(saleFmt(x.price)+(x.price===null?'':' / '+(x.unit||'KG')))+'</td><td>'+esc(saleFmt(x.amount))+'</td></tr>').join('')+'</tbody><tfoot><tr><th>'+esc(tr('Sipariş toplamı','Order total'))+'</th><th>'+esc(saleFmt(r.qty))+'</th><th>—</th><th>—</th><th>'+esc(value(r))+'</th></tr></tfoot></table></div>';
   const order=r=>'<details style="padding:8px 0;border-top:1px solid var(--line)"><summary style="cursor:pointer"><b>'+esc((r.orderNo?tr('Sipariş','Order')+' '+r.orderNo+' · ':'')+r.ref)+'</b> · '+esc(r.date)+' · <b>'+esc(value(r))+'</b> · '+esc(r.archiveOnly?tr('Drive arşivi','Drive archive'):r.source==='PI100'?'100% PI':tr('Kesin sipariş','Confirmed order'))+'</summary><div style="padding-top:8px"><div class="bk-inline" style="flex-wrap:wrap;gap:6px">'+(!r.archiveOnly?link('doc-open',r.id,tr('Siparişi aç','Open order')):'')+source(r)+link('crm-logistics',r.logisticsId,tr('Lojistiği aç','Open logistics'))+link('crm-detail',r.customerId,tr('Firma arşivi','Company archive'))+'</div>'+lineTable(r)+salesTotalsHTML([r])+(r.sourceNote?'<p class="bk-crm-stats-note">'+esc(r.sourceNote)+'</p>':'')+'</div></details>';
