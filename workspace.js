@@ -448,10 +448,11 @@ function crmStatsHTML(s){
 }
 function crmPage(){
  const t=ui;if(!isSales())return heading('CRM',t('Bu alan yönetici ve editörlere açıktır.','For administrators and editors.'));
- const pref=crmFeaturePrefs(),tabs=crmTabs(),index=crmCustomerIndex(state),all=state.customers||[],today=localDate();
+ const pref=crmFeaturePrefs(),tabs=crmTabs(),all=(state.customers||[]).filter(c=>!c.deletedAt),today=localDate();
  if(!tabs.some(([k])=>k===crmTab))crmTab='customers';if(crmRegion&&!all.some(c=>crmRegionFor(c.country)===crmRegion))crmRegion='';
- if(crmCustomerId){const c=all.find(x=>x.id===crmCustomerId);if(c)return crmDetail(c,index.get(c.id),pref);crmCustomerId=''}
+ if(crmCustomerId){const c=all.find(x=>x.id===crmCustomerId);if(c)return crmDetail(c,crmCustomerIndex(state).get(c.id),pref);crmCustomerId=''}
  if(crmTab==='sales-report')return heading('CRM & '+t('Satış','Sales'),t('Satış raporları ve sipariş analizi','Sales reports and order analysis'),'')+'<div class="bk-crm-header"><div class="bk-crm-navrow"><div class="tabs">'+tabs.map(([k,label])=>action('crm-tab',label,crmTab===k?'primary':'',k)).join('')+'</div></div></div>'+(window.BKReports?.salesPageHTML?.()||'<p>'+esc(t('Satış raporu yüklenemedi. Sayfayı yenileyin.','Sales report could not load. Refresh the page.'))+'</p>');
+ const index=crmCustomerIndex(state),archiveCounts=new Map();for(const x of historicalSourceOrders())archiveCounts.set(x.customerId,(archiveCounts.get(x.customerId)||0)+1);
  const match=(...args)=>!crmQuery||companyNorm(args.join(' ')).includes(companyNorm(crmQuery));
  const scoped=all.filter(c=>!pref.countryFilter||(!crmCountry||countryKey(c.country)===countryKey(crmCountry))&&(!crmRegion||crmRegionFor(c.country)===crmRegion)&&(!crmStatus||clean(c.status)===crmStatus));
  const customerMatch=c=>match(customerName(c),c.shortName,c.country,crmRegionFor(c.country),c.city,c.person,c.email,c.phone,c.mobile,c.notes,pref.interests?c.productInterests:'',pref.research?c.researchNotes:'');
@@ -463,7 +464,7 @@ function crmPage(){
  const controls='<div class="bk-crm-navrow"><div class="tabs">'+tabs.map(([k,label])=>action('crm-tab',label,crmTab===k?'primary':'',k)).join('')+'</div><div class="bk-crm-summary"><span>'+esc(t('Müşteri','Customers'))+' <b>'+all.length+'</b></span>'+(pref.followups?'<span>'+esc(t('Takibi gelen','Due'))+' <b>'+due+'</b></span>':'')+'</div><div class="bk-crm-actions" aria-label="'+esc(t('CRM işlemleri','CRM actions'))+'"></div></div><div class="toolbar bk-crm-toolbar bk-crm-filters"><label class="bk-crm-filter bk-crm-search"><span>'+esc(t('Müşteri ara','Search customer'))+'</span><input class="field-control search" id="crmSearch" placeholder="'+esc(t('Firma, ülke, kişi veya ürün','Company, country, contact or product'))+'" value="'+esc(crmQuery)+'"></label>'+filterHTML+action('crm-search',t('Ara','Search'))+action('crm-reset',t('Temizle','Clear'))+'</div>';
  const customerRows=(crmTab==='prospects'?filtered.filter(c=>crmIsProspect(c,index.get(c.id))):filtered).sort((a,b)=>customerName(a).localeCompare(customerName(b),'tr')).map(c=>{
   const r=index.get(c.id),follow=c.nextContact&&c.nextContact<=today?badge(dateFmt(c.nextContact),'orange'):dateFmt(c.nextContact);
-  return '<tr data-row="customers" data-id="'+esc(c.id)+'"><td class="cell-title">'+esc(customerName(c))+'<small>'+esc(c.city||'')+'</small></td><td>'+text(c.country)+(pref.countryFilter?'<small>'+esc(crmRegionLabel(crmRegionFor(c.country)))+'</small>':'')+'</td><td>'+text(c.person)+(clean(c.email)?'<small>'+esc(c.email)+'</small>':'')+(clean(c.mobile||c.phone)?'<small>'+esc(c.mobile||c.phone)+'</small>':'')+'</td><td>'+badge(c.status||'Yeni aday',c.status==='Aktif müşteri'?'green':'blue')+'</td>'+(pref.followups?'<td>'+follow+'</td>':'')+(pref.history?'<td>'+r.documents.filter(crmConfirmed).length+'</td>':'')+'<td><div class="bk-inline">'+action('new-doc-customer',t('Proforma','Proforma'),'tiny',c.id)+(pref.activities?action('new-activity',t('Görüşme','Activity'),'tiny',c.id):'')+(pref.opportunities?action('new-opportunity',t('Fırsat','Opportunity'),'tiny',c.id):'')+'</div></td></tr>'
+  return '<tr data-row="customers" data-id="'+esc(c.id)+'"><td class="cell-title">'+esc(customerName(c))+'<small>'+esc(c.city||'')+'</small></td><td>'+text(c.country)+(pref.countryFilter?'<small>'+esc(crmRegionLabel(crmRegionFor(c.country)))+'</small>':'')+'</td><td>'+text(c.person)+(clean(c.email)?'<small>'+esc(c.email)+'</small>':'')+(clean(c.mobile||c.phone)?'<small>'+esc(c.mobile||c.phone)+'</small>':'')+'</td><td>'+badge(c.status||'Yeni aday',c.status==='Aktif müşteri'?'green':'blue')+'</td>'+(pref.followups?'<td>'+follow+'</td>':'')+(pref.history?'<td>'+(r.documents.filter(crmConfirmed).length+(archiveCounts.get(c.id)||0))+'</td>':'')+'<td><div class="bk-inline">'+action('new-doc-customer',t('Proforma','Proforma'),'tiny',c.id)+(pref.activities?action('new-activity',t('Görüşme','Activity'),'tiny',c.id):'')+(pref.opportunities?action('new-opportunity',t('Fırsat','Opportunity'),'tiny',c.id):'')+'</div></td></tr>'
  });
  let body;
  if(['customers','prospects'].includes(crmTab)){
@@ -674,7 +675,7 @@ function deletedDocumentsPage(){
 }
 async function trashDocument(k){
  if(autoDraftTask)await autoDraftTask;
- if(!mayTrashDocs()||saveBusy||loadingTask)return;
+ if(!mayTrashDocs())return;if(saveBusy){toast(ui('Diğer kayıt işlemi tamamlanıyor.','Another record operation is finishing.'));return}invalidatePanelRead();
  const owner=session.user?.id,opened=docDraft?.id===k?docDraft:null,d=state.documents.find(x=>x.id===k);
  if(!d&&!opened||opened?.__example)return;
  if(!d&&opened&&docRev!==null){toast(ui('Kaydı yenileyin.','Refresh the record.'));return}
@@ -686,14 +687,14 @@ async function trashDocument(k){
   const msg=label+' · '+((d||opened).company||'')+'\n\n'+(d?ui('Bu evrak silinen kayıtlara taşınacak; arama ve satış raporlarından çıkarılacak. Geri getirebilirsiniz.','This document will move to the recycle bin and be excluded from search and sales reports. You can restore it.'):ui('Kaydedilmemiş taslak kapatılacak.','The unsaved draft will be discarded.'))+(isOrder?'\n'+ui('Varsa otomatik etiket rezervasyonu kapanır. Bağlı lojistik kaydı da aktif listelerden kaldırılır. Fiziksel sayım değişmez; kullanılan etiketler stoğa eklenmez.','Any automatic label reservation is released. Linked logistics is also removed from active lists. Physical counts stay unchanged; used labels are not added back.'):d?'\n'+ui('Varsa bağlı lojistik kaydı aktif listelerden kaldırılır; fiziksel stok değişmez.','Any linked logistics is removed from active lists; physical stock stays unchanged.'):'')+(opened&&docDirty?'\n'+ui('Son kayıttan sonraki değişiklikler kaybolacak; yalnızca kaydedilmiş bilgiler geri getirilebilir.','Unsaved changes will be discarded; only saved data can be restored.'):'');
   if(!await panelConfirm(msg,{title:ui('Kaydı sil','Delete record'),accept:ui('Sil','Delete'),danger:true}))return;
   if(!mayTrashDocs()||session.user?.id!==owner||(opened&&docDraft!==opened))return;
-  if(d){const next={...deep(d),deletedAt:new Date().toISOString(),deletedBy:owner,deletedLabelState:{had:Object.prototype.hasOwnProperty.call(d,'labelsReleased'),value:d.labelsReleased??null},labelsReleased:true};await saveRecord('documents',next,false,rev)}
+  if(d){toast(ui('Kayıt siliniyor…','Deleting record…'));const next={...deep(d),deletedAt:new Date().toISOString(),deletedBy:owner,deletedLabelState:{had:Object.prototype.hasOwnProperty.call(d,'labelsReleased'),value:d.labelsReleased??null},labelsReleased:true};await saveRecord('documents',next,false,rev)}
   if(session?.user?.id!==owner)return;
   if(opened){docDraft=null;docDirty=false;docRev=null;archiveEditMode=false;validationOrder=null;validationMode=null;outputArtChoices.clear();outputArtOrder=null}
   docHistoryTab=(d||opened).archivedAt?'history':(d||opened).purpose==='proforma'?'quotes':'active';render();window.scrollTo(0,0);toast(d?ui('Kayıt silinen kayıtlara taşındı.','Record moved to recycle bin.'):ui('Taslak kapatıldı.','Draft discarded.'));
  }catch(err){toast(err.message)}finally{saveBusy=false}
 }
 async function restoreDocument(k){
- if(!mayTrashDocs()||saveBusy||loadingTask||docDraft)return;const owner=session.user?.id,d=(state.deletedDocuments||[]).find(x=>x.id===k),rev=revisionMap.get(rk('documents',k));if(!d||rev==null)return;
+ if(!mayTrashDocs()||saveBusy||docDraft)return;invalidatePanelRead();const owner=session.user?.id,d=(state.deletedDocuments||[]).find(x=>x.id===k),rev=revisionMap.get(rk('documents',k));if(!d||rev==null)return;
  const conflict=clean(d.reference)&&clean(d.company)&&state.documents.find(o=>o.id!==d.id&&low(baseRef(o.reference))===low(baseRef(d.reference))&&low(o.company)===low(d.company));
  if(conflict){toast(ui('Aynı müşteri ve referansla aktif kayıt var. Geri getirmeden önce bu çakışmayı çözün.','An active record has the same customer and reference. Resolve the conflict before restoring.'));return}
  const next=deep(d),prior=next.deletedLabelState;delete next.deletedAt;delete next.deletedBy;delete next.deletedLabelState;if(d.archivedAt)next.labelsReleased=true;else if(prior?.had)next.labelsReleased=prior.value;else delete next.labelsReleased;
@@ -705,7 +706,7 @@ async function restoreDocument(k){
  }catch(err){toast(err.message)}finally{saveBusy=false}
 }
 async function setLegacyHistoryHidden(k,hide){
- if(!mayTrashDocs()||saveBusy||loadingTask||docDraft)return;const owner=session.user?.id,o=state.orders.find(x=>x.id===k),rev=revisionMap.get(rk('orders',k));if(!o||rev==null||!!o.documentHistoryHiddenAt===hide)return;
+ if(!mayTrashDocs()||saveBusy||docDraft)return;invalidatePanelRead();const owner=session.user?.id,o=state.orders.find(x=>x.id===k),rev=revisionMap.get(rk('orders',k));if(!o||rev==null||!!o.documentHistoryHiddenAt===hide)return;
  if(hide&&(!o.eta||diff(localDate(),o.eta)<0||[...state.documents,...(state.deletedDocuments||[])].some(d=>d.sourceOrderId===o.id)))return;
  saveBusy=true;
  try{
@@ -719,7 +720,7 @@ async function beginArchiveCorrection(k){
  if(mayTrashDocs())openDoc(d,{editArchive:true});
 }
 async function saveArchiveCorrection(){
- const d=docDraft;if(!archiveEditMode||!mayTrashDocs()||!d?.archivedAt||saveBusy||loadingTask)return;
+ const d=docDraft;if(!archiveEditMode||!mayTrashDocs()||!d?.archivedAt||saveBusy)return;
  const owner=session.user?.id,original=state.documents.find(x=>x.id===d.id),rev=docRev;if(!original?.archivedAt||rev==null){toast(ui('Kaydı yenileyin.','Refresh the record.'));return}
  const next={...deep(d),purpose:original.purpose||'order',status:'Tamamlandı',archivedAt:original.archivedAt,archiveOrderNo:original.archiveOrderNo,sourceOrderId:original.sourceOrderId,labelsReleased:true,signatureApproved:false};
  // Do not refill historical packaging/price data using current master records.
@@ -736,9 +737,12 @@ async function saveArchiveCorrection(){
 
 /* Unified document history reads the same reconciled archive model as CRM sales.
    It does not materialize editable documents or reserve inventory. */
+let sourceHistoryMemo=null;
 function historicalSourceOrders(){
  if(!isSales()||!window.BKReports?.salesModel)return [];
- return window.BKReports.salesModel(state,calcDoc,crmMatchCustomer).rows.filter(x=>x.archiveOnly&&x.archived&&!x.duplicate&&!x.reportExcluded);
+ if(sourceHistoryMemo?.state===state&&sourceHistoryMemo.cycle===panelRenderCycle&&sourceHistoryMemo.epoch===panelDataEpoch)return sourceHistoryMemo.rows;
+ const rows=window.BKReports.salesModel(state,calcDoc,crmMatchCustomer).rows.filter(x=>x.archiveOnly&&x.archived&&!x.duplicate&&!x.reportExcluded);
+ sourceHistoryMemo={state,cycle:panelRenderCycle,epoch:panelDataEpoch,rows};return rows;
 }
 function historySourceMatch(r){
  return matchesHistory({company:r.customer,country:r.country,reference:r.ref,archiveOrderNo:r.orderNo,status:r.status});
@@ -1699,7 +1703,7 @@ function beforeNavigate(p){
  if(page==='documents'&&p!=='documents'&&docDraft){if(docDirty){requestDocExit(()=>{docReturnView=null;navigate(p)});return false}docDraft=null;docDirty=false;docRev=null;docReturnView=null}
  if(['crm','documents','products'].includes(p)&&!isSales())return false;return true
 }
-function clear(){document.getElementById('bkSourceHistoryDialog')?.remove();productDetailId='';docReturnView=null;crmCustomerId='';crmCountry='';crmRegion='';crmStatus='';crmTab='customers';crmMemoryPrefs.clear();offlineRestoreBlockedId='';closeDocumentPrint();archiveEditMode=false;validationOrder=null;validationMode=null;closeDocPreview();outputArtChoices.clear();outputArtOrder=null;const outputOptions=document.getElementById('bkExportOptionsDialog');if(outputOptions?.open)outputOptions.close();outputOptions?.remove();document.getElementById('bkBagImageDialog')?.remove();window.BKHelp?.closeAll();endGuide(false);document.getElementById?.('bkV33Dialog')?.remove();document.getElementById?.('bkExitDialog')?.remove();document.getElementById?.('bkCalcDialog')?.remove();docDraft=null;docDirty=false;docRev=null;docQuery='';docHistoryTab='quotes';docHistoryCountry='';crmQuery='';productQuery='';catalogCountry=''}
+function clear(){sourceHistoryMemo=null;document.getElementById('bkSourceHistoryDialog')?.remove();productDetailId='';docReturnView=null;crmCustomerId='';crmCountry='';crmRegion='';crmStatus='';crmTab='customers';crmMemoryPrefs.clear();offlineRestoreBlockedId='';closeDocumentPrint();archiveEditMode=false;validationOrder=null;validationMode=null;closeDocPreview();outputArtChoices.clear();outputArtOrder=null;const outputOptions=document.getElementById('bkExportOptionsDialog');if(outputOptions?.open)outputOptions.close();outputOptions?.remove();document.getElementById('bkBagImageDialog')?.remove();window.BKHelp?.closeAll();endGuide(false);document.getElementById?.('bkV33Dialog')?.remove();document.getElementById?.('bkExitDialog')?.remove();document.getElementById?.('bkCalcDialog')?.remove();docDraft=null;docDirty=false;docRev=null;docQuery='';docHistoryTab='quotes';docHistoryCountry='';crmQuery='';productQuery='';catalogCountry=''}
 function canRefresh(){return !document.getElementById('bkDocumentPrintDialog')&&!document.getElementById('bkDocPreview')&&!document.getElementById('bkExportOptionsDialog')&&!document.getElementById('bkBagImageDialog')&&!document.getElementById('bkCalcDialog')&&!document.getElementById('bkExitDialog')&&!window.BKHelp?.isOpen()&&guideStep<0&&!document.getElementById?.('bkV33Dialog')&&!(page==='documents'&&docDraft)}
 document.addEventListener('input',e=>{const el=e.target;if(drawer?.type==='products'&&el.name==='name'){const code=$('#editForm [name="code"]'),label=$('#editForm [name="label"]'),old=drawer.lastAutoProductName??drawer.original.name??'';if(code&&(!code.value||code.value===old))code.value=el.value;if(label&&(!label.value||label.value===old))label.value=el.value;drawer.lastAutoProductName=el.value}if(el.matches?.('[data-df],[data-di],[data-ci]'))handleDocInput(el);if(el.dataset.v37Alloc!==undefined&&docDraft)updateAllocation(el);if(el.dataset.allocContainer!==undefined&&docDraft){const x=docDraft.containers[Number(el.dataset.allocContainer)];if(x){x.allocations=x.allocations||{};x.allocations[el.dataset.allocItem]=el.value;updateDocCalc()}}if(drawer?.type==='orders'&&el.name==='transitDays')updateTransit('transitDays');if(el.name==='country_custom'&&drawer){updateComboList('port',portsFor(getCombo('country'),''),'',drawer.type!=='quotes');updateQuoteChoice()}});
 document.addEventListener('change',async e=>{

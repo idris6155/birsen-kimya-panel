@@ -759,7 +759,7 @@ for(const [k,v] of [["Ülke",["Country","Choose the destination country. Port op
 function infoText(d){
  if(current!=='en')return d;const a=info[d.title]||({'Satıcı şirket':['Seller company','Select the issuing company. Company details and the matching currency account change with the selected profile.','Birsen Kimya or Bregan Gıda'],'Banka şubesi':['Bank branch','The verified branch of the account, if needed.',''],'Standart evrak notu':['Standard documents note','Include the list and extra-document costs note only if agreed with the customer.',''],'Müşteriye özel belge notu':['Customer-facing document note','Additional text shown on the customer proforma or invoice; do not enter internal notes here.','']}[d.title]);return a?{...d,title:a[0],body:a[1],example:a[2]}:{...d,title:t(d.title),body:t(d.body),example:t(d.example||'')}
 }
-let pending=false;const textOriginal=new WeakMap(),attrOriginal=new WeakMap();
+let pending=false,restorePending=false;const textOriginal=new WeakMap(),attrOriginal=new WeakMap();
 function translateNode(node){
  let old=textOriginal.get(node),value=node.nodeValue;
  if(old&&value!==old.translated){textOriginal.delete(node);old=null}
@@ -775,6 +775,8 @@ function translateAttr(el,name){
 }
 function apply(){
  pending=false;document.documentElement.lang=current;
+ if(current==='tr'&&!restorePending){for(const el of document.querySelectorAll('[data-ui-lang]')){const v=el.dataset.uiLang==='tr'?'true':'false';if(el.getAttribute('aria-pressed')!==v)el.setAttribute('aria-pressed',v)}if(!document.getElementById('bkDocumentPrintDialog'))document.title='Birsen Kimya | Dış Ticaret Paneli';return}
+ restorePending=false;
  const skip='script,style,textarea,pre,code,[contenteditable="true"],[data-no-i18n],.masked';
  const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
  const nodes=[];while(walk.nextNode())nodes.push(walk.currentNode);
@@ -798,12 +800,12 @@ function apply(){
 }
 function schedule(){if(!pending){pending=true;requestAnimationFrame(apply)}}
 function setLang(v){
- if(!['tr','en'].includes(v)||v===current)return;current=v;try{localStorage.setItem('bk-ui-language',v)}catch{}
+ if(!['tr','en'].includes(v)||v===current)return;restorePending=v==='tr'&&current==='en';current=v;try{localStorage.setItem('bk-ui-language',v)}catch{}
  window.BKHelp?.closeAll();if(typeof session!=='undefined'&&session&&typeof render==='function')render();else {for(const el of document.querySelectorAll('[data-auth-tr]'))el.textContent=current==='en'?el.dataset.authEn:el.dataset.authTr}
  schedule()
 }
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-ui-lang]');if(b){e.preventDefault();e.stopImmediatePropagation();setLang(b.dataset.uiLang)}},true);
-new MutationObserver(schedule).observe(document.body,{childList:true,characterData:true,subtree:true});
+new MutationObserver(()=>{if(current==='en'||restorePending)schedule()}).observe(document.body,{childList:true,characterData:true,subtree:true});
 const nativeConfirm=window.confirm?.bind(window),nativeAlert=window.alert?.bind(window);if(nativeConfirm)window.confirm=(message)=>nativeConfirm(t(message));if(nativeAlert)window.alert=(message)=>nativeAlert(t(message));
 window.BKI18n={lang:()=>current,locale,t,original:v=>{const s=String(v??'');return [...dict].find(([k,x])=>x===s.trim())?.[0]||s},apply,schedule,englishGuide,infoText,overview};
 schedule();

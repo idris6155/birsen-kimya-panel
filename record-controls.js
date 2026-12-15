@@ -19,7 +19,7 @@
   }
   if(k==='products'){
    const match=x=>x.productId===r.id||(!x.productId&&([r.code,r.name].some(v=>same(x.code,v)||same(x.productCode,v)||same(x.name,v))));
-   add(docs.filter(d=>(d.items||[]).some(match)||(d.commercialPriceSource?.items||[]).some(match)).length,'geçmiş veya mevcut evrak','historical or current documents');
+   add(docs.filter(d=>(d.items||[]).some(match)||(d.commercialPriceSource?.items||[]).some(match)).length,'geçmiş veya mevcut evrak','historical or current documents');add(list(data,'customers').flatMap(c=>c.sourceDocuments||[]).filter(d=>d.archiveSale?.confirmed&&(d.archiveSale.items||[]).some(match)).length,'doğrulanmış arşiv siparişi','verified archive orders');
   }
   if(k==='ports'){
    const match=x=>same(x.port,r.port)||same(x.loadingPort,r.port)||same(x.packingPort,r.port);
@@ -37,35 +37,43 @@
   }
   return reasons;
  }
+
+ async function deletionCheck(k,key,revision){
+  const related={customers:['documents','orders','opportunities','crm_activities'],products:['documents','customers'],ports:['documents','orders','quotes','customers'],orders:['documents'],labels:[]};
+  const kinds=[...new Set([k,...(related[k]||[])])];
+  const query='select=kind,record_id,payload,revision'+(kinds.length===1?'&kind=eq.'+k+'&record_id=eq.'+encodeURIComponent(key):'&kind=in.('+kinds.join(',')+')');
+  const [records,technical,reservations]=await Promise.all([fetchRecordPages(query),k==='products'?api('panel_product_documents?select=id&product_id=eq.'+encodeURIComponent(key)+'&limit=1'):Promise.resolve([]),k==='labels'?fetchLabelReservations().then(value=>({value,ok:true}),()=>({value:[],ok:false})):Promise.resolve({value:[],ok:true})]);
+  const row=records.find(x=>x.kind===k&&x.record_id===key);
+  if(!row||row.revision!==revision||row.payload?.deletedAt)throw Error(tr('Kayıt değişti. Yenileyip yeniden açın.','Record changed. Refresh and reopen.'));
+  const fresh={deletedDocuments:[],labelReservations:reservations.value,labelReservationsReady:reservations.ok};for(const item of records){const payload=item.payload;if(item.kind==='documents'&&payload?.deletedAt)fresh.deletedDocuments.push(payload);else if(!payload?.deletedAt&&(item.kind!=='orders'||!payload?.documentDeletedAt))(fresh[item.kind]??=[]).push(payload)}
+  const reasons=dependencies(fresh,k,row.payload);if(technical?.length)reasons.push(tr('Teknik belge arşivi bağlı','Technical document archive is linked'));
+  return {record:row.payload,reasons}
+ }
+
  async function remove(k,key,expectedRevision=null){
-  if(!admin()||saveBusy||loadingTask||!kinds.includes(k))return false;
+  if(!admin()||!kinds.includes(k))return false;if(saveBusy){toast(tr('Diğer kayıt işlemi tamamlanıyor.','Another record operation is finishing.'));return false}
   const owner=session.user.id,initial=list(state,k).find(x=>x.id===key);if(!initial)return false;
   const originalRevision=expectedRevision??revisionMap.get(rk(k,key));if(originalRevision==null){toast(tr('Önce kayıtları yenileyin.','Refresh records first.'));return false}
   const d=drawer;if(d&& (d.type!==k||d.id!==key||d.isNew))return false;
-  const valid=()=>admin()&&session.user.id===owner&&drawer===d;
-  saveBusy=true;
+  const authEpoch=panelAuthEpoch,valid=()=>admin()&&session.user.id===owner&&panelAuthEpoch===authEpoch&&drawer===d;
+  invalidatePanelRead();saveBusy=true;
   try{
-   await loadAll();if(!valid())return false;
-   const record=list(state,k).find(x=>x.id===key);if(!record||revisionMap.get(rk(k,key))!==originalRevision)throw Error(tr('Kayıt değişti. Yenileyip yeniden açın.','Record changed. Refresh and reopen.'));
-   const reasons=dependencies(state,k,record);
-   if(k==='products'){
-    const linked=await api('panel_product_documents?select=id&product_id=eq.'+encodeURIComponent(key)+'&limit=1');
-    if(linked?.length)reasons.push(tr('Teknik belge arşivi bağlı','Technical document archive is linked'));
-   }
+   let record=initial;if(revisionMap.get(rk(k,key))!==originalRevision)throw Error(tr('Kayıt değişti. Yenileyip yeniden açın.','Record changed. Refresh and reopen.'));
+   let reasons=dependencies(state,k,record);if(reasons.length){toast(tr('Bağlı kayıtlar kontrol ediliyor…','Checking linked records…'));const fresh=await deletionCheck(k,key,originalRevision);if(!valid())return false;record=fresh.record;reasons=fresh.reasons}
    if(!valid())return false;
    if(reasons.length){
     const base=kindName(k)+' · '+name(k,record)+'\n\n'+reasons.join('\n')+'\n\n'+tr('Bağlantılı geçmişi veya stok bütünlüğünü korumak için silme işlemi yapılmadı.','Deletion is blocked to preserve linked history or inventory integrity.');
     if(k==='customers'&&record.status!=='Pasif'){
      const ok=await panelConfirm(base+'\n'+tr('Müşteriyi pasife almak ister misiniz? Siparişler ve belgeler korunur.','Deactivate the customer instead? Orders and documents are retained.'),{title:tr('Bağlı müşteri kaydı','Linked customer'),accept:tr('Pasife al','Deactivate'),cancel:tr('Vazgeç','Cancel')});
-     if(ok&&valid()){await saveRecord(k,{...record,status:'Pasif',nextContact:''},false,originalRevision);if(valid()){if(d)closeDrawer();render();toast(tr('Müşteri pasife alındı.','Customer deactivated.'))}}
+     if(ok&&valid()){const fresh=await deletionCheck(k,key,originalRevision);if(!valid())return false;await saveRecord(k,{...fresh.record,status:'Pasif',nextContact:''},false,originalRevision);if(valid()){if(d)closeDrawer();render();toast(tr('Müşteri pasife alındı.','Customer deactivated.'))}}
     }else{await panelConfirm(base,{title:tr('Silme engellendi','Deletion blocked'),accept:tr('Tamam','OK'),cancel:tr('Kapat','Close')});}
     return false;
    }
    const count=Array.isArray(record.sourceDocuments)?record.sourceDocuments.length:0;
    const message=kindName(k)+' · '+name(k,record)+'\n\n'+tr('Yalnızca bu kayıt silinir. Diğer siparişler ve Drive dosyaları silinmez. Silinen kayıt yönetici işlem geçmişinden geri yüklenebilir; bu bir tam yedek değildir.','Only this record is deleted. Other orders and Drive files stay intact. Admins can restore deleted records from the audit log; this is not a full backup.')+(count?'\n'+count+' '+tr('kaynak belge bağlantısı müşteri kartından kaldırılacaktır.','source document references will be removed from the customer card.'):'')+(d&&d.initialFields!==drawerFieldsSnapshot()?'\n'+tr('Kaydedilmemiş değişiklikler kaybolur.','Unsaved changes will be discarded.'):'');
    if(!await panelConfirm(message,{title:tr('Kaydı sil','Delete record'),accept:tr('Kaydı sil','Delete record'),cancel:tr('Vazgeç','Cancel'),danger:true})||!valid())return false;
-   await loadAll();if(!valid()||revisionMap.get(rk(k,key))!==originalRevision||dependencies(state,k,record).length)throw Error(tr('Kayıt veya bağlı veriler değişti. İşlem durduruldu.','Record or linked data changed. Deletion stopped.'));
-   if(k==='products'&&(await api('panel_product_documents?select=id&product_id=eq.'+encodeURIComponent(key)+'&limit=1'))?.length)throw Error(tr('Yeni teknik belge bağlantısı bulundu.','A new technical document link was found.'));
+   toast(tr('Kayıt siliniyor…','Deleting record…'));
+   const fresh=await deletionCheck(k,key,originalRevision);if(!valid()||fresh.reasons.length)throw Error(tr('Kayıt veya bağlı veriler değişti. İşlem durduruldu.','Record or linked data changed. Deletion stopped.')+(fresh.reasons.length?' · '+fresh.reasons.join(', '):''));
    if(!valid())return false;
    const out=await api(recPath(k,key,originalRevision),{method:'DELETE',headers:{Prefer:'return=representation'}});
    if(!out?.length)throw Error(tr('Silme teyit edilemedi. Listeyi yenileyin.','Deletion could not be confirmed. Refresh the list.'));
