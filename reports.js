@@ -235,7 +235,7 @@
  const byProduct=new Map(products.map(p=>[clean(p.id),p])),aliases=new Map();
  for(const p of products){for(const n of [p.name,p.code,...(Array.isArray(p.aliases)?p.aliases:[])]){const k=key(n);if(!k||!p.id)continue;const ids=aliases.get(k)||new Set();ids.add(clean(p.id));aliases.set(k,ids)}}
  const getCustomer=d=>{let c=null;try{c=match(d,customers)}catch{}return c||null};
- const company=d=>{const c=getCustomer(d);return {customer:clean(c?.company||c?.name||c?.shortName||d.company||d.customer),customerId:clean(c?.id),country:clean(c?.country||d.country)}};
+ const company=d=>{const c=getCustomer(d);return {customer:clean(c?.company||c?.name||c?.shortName||d.company||d.customer),customerId:clean(c?.id),country:clean(c?.country||d.country),reportExcluded:c?.salesReportInformational===true}};
  const identity=x=>x.customerId?'id:'+x.customerId:'name:'+key(x.customer)+'|'+geo(x.country);
  const refs=x=>{const k=key(clean(x.ref).replace(/-(?:CI|PI|PL|C|P)$/i,''));return k&&x.customer&&x.country?identity(x)+'|'+k:''};
  const rows=[],seen=new Set();
@@ -260,7 +260,7 @@
  const archivedCandidates=[];
  for(const c of customers)for(const d of Array.isArray(c.sourceDocuments)?c.sourceDocuments:[]){
   const a=d.archiveSale;if(!a||a.confirmed!==true||d.verified!==true||!d.driveId)continue;
-  const who={customer:clean(c.company||c.name||c.shortName),customerId:clean(c.id),country:clean(c.country)};
+  const who={customer:clean(c.company||c.name||c.shortName),customerId:clean(c.id),country:clean(c.country),reportExcluded:c.salesReportInformational===true};
   const o=(data.orders||[]).find(x=>x.id===a.logisticsId&&!x.deletedAt&&!x.__example&&clean(x.loadingStatus)==='Yükleme yapıldı');
   if(!o||!clean(a.orderNo)||clean(o.no)!==clean(a.orderNo)||geo(o.country)!==geo(who.country))continue;
   const names=[c.company,c.name,c.shortName,...(Array.isArray(c.sourceAliases)?c.sourceAliases:[])].map(key).filter(Boolean);
@@ -292,7 +292,7 @@
  const sourceChecks=[];
  const seenSources=new Set(rows.map(x=>x.sourceId).filter(Boolean));
  for(const c of customers)for(const d of Array.isArray(c.sourceDocuments)?c.sourceDocuments:[]){
-  const id=clean(d.driveId),ref=clean(d.reference),who={customer:clean(c.company||c.name||c.shortName),customerId:clean(c.id),country:clean(c.country)};
+  const id=clean(d.driveId),ref=clean(d.reference),who={customer:clean(c.company||c.name||c.shortName),customerId:clean(c.id),country:clean(c.country),reportExcluded:c.salesReportInformational===true};
   const related=clean(d.relatedSaleReference),linked=related&&rows.find(x=>refs(x)===refs({...who,ref:related})&&x.logisticsId&&x.logisticsId===clean(d.salesReview?.logisticsId)&&!x.duplicate);
   if(!id||seenSources.has(id)||references.has(refs({...who,ref}))||linked)continue;
   seenSources.add(id);sourceChecks.push({id,ref,...who,date:day(d.date),type:clean(d.type),amount:nonneg(d.amount),currency:clean(d.currency).toUpperCase(),qty:positive(d.netKg),verified:d.verified===true,note:clean(d.note),reviewLogistics:clean(d.salesReview?.logisticsId)})
@@ -339,14 +339,18 @@
   const [from,to]=f.period==='custom'?[f.from,f.to]:salesPeriod(today,f.period),valid=!(from&&to&&from>to);
   const dimension=r=>(!f.country||geoKey(r.country)===f.country)&&(!f.customer||saleKey(r)===f.customer)&&(!f.currency||r.currency===f.currency);
   const dateMatch=r=>valid&&(!from||r.date>=from)&&(!to||r.date<=to);
-  const filtered=m.rows.filter(dimension),dated=filtered.filter(r=>r.date&&dateMatch(r)),unknown=filtered.filter(r=>!r.date);
+  const filtered=m.rows.filter(r=>!r.reportExcluded&&dimension(r)),dated=filtered.filter(r=>r.date&&dateMatch(r)),unknown=filtered.filter(r=>!r.date);
   const included=dated.filter(r=>!r.duplicate),missing=[...dated.filter(r=>r.issues.length),...unknown];
-  const candidates=m.unlinked.filter(r=>(!f.country||geoKey(r.country)===f.country)&&(!f.customer||saleKey(r)===f.customer)&&(!r.date||dateMatch(r)));
+  const logisticsScope=r=>(!f.country||geoKey(r.country)===f.country)&&(!f.customer||saleKey(r)===f.customer)&&(!r.date||dateMatch(r));
+  const candidates=m.unlinked.filter(r=>!r.reportExcluded&&logisticsScope(r));
+  const excludedLogistics=m.unlinked.filter(r=>r.reportExcluded&&logisticsScope(r));
+  const excludedOrders=m.rows.filter(r=>r.reportExcluded&&dimension(r)&&(!r.date||dateMatch(r)));
+  const excludedSources=m.sourceChecks.filter(r=>r.reportExcluded&&dimension(r)&&(!r.date||dateMatch(r)||excludedLogistics.some(x=>x.id===r.reviewLogistics)));
   const candidateIds=new Set(candidates.map(x=>x.id));
-  const sources=m.sourceChecks.filter(r=>dimension(r)&&(!r.date||dateMatch(r)||candidateIds.has(r.reviewLogistics)));
+  const sources=m.sourceChecks.filter(r=>!r.reportExcluded&&dimension(r)&&(!r.date||dateMatch(r)||candidateIds.has(r.reviewLogistics)));
   const sourceGroups=salesSourceGroups(sources),loadedMissing=candidates.filter(r=>r.loaded&&r.date).sort((a,b)=>b.date.localeCompare(a.date)),otherMissing=candidates.filter(r=>!r.loaded||!r.date).sort((a,b)=>b.date.localeCompare(a.date));
-  const outside=m.shipments.filter(o=>o.loaded&&o.date&&dateMatch(o)&&o.linked?.date&&dimension(o.linked)&&!dateMatch(o.linked));
-  return {f,m,from,to,valid,included,dated,unknown,missing,candidates,sources,sourceGroups,loadedMissing,otherMissing,outside};
+  const outside=m.shipments.filter(o=>!o.reportExcluded&&o.loaded&&o.date&&dateMatch(o)&&o.linked?.date&&dimension(o.linked)&&!dateMatch(o.linked));
+  return {f,m,from,to,valid,included,dated,unknown,missing,candidates,sources,sourceGroups,loadedMissing,otherMissing,outside,excludedLogistics,excludedOrders,excludedSources};
  }
 
  function salesLineTotals(rows){
@@ -385,7 +389,8 @@
  const groups=section(tr('2. Kaynak evrak grupları — sipariş teyidi','2. Source document groups — order confirmation'),[tr('Referans','Reference'),tr('Firma','Company'),tr('Ülke','Country'),tr('Kaynak tarihi','Source date'),tr('Belge adedi','Documents'),tr('Okunmuş kaynak tutarları (toplanmaz)','Read source amounts (not summed)'),tr('Yapılacak işlem','Next action')],s.sourceGroups.map(g=>[g.ref,g.customer,g.country,g.date||'—',g.docs.length,sourceAmounts(g),g.conflict?tr('Tutarlar farklı; nihai ticari bedeli teyit edin.','Amounts differ; verify final commercial value.'):tr('Sipariş kabulünü, tarihini ve varsa lojistik no eşleşmesini doğrulayın.','Confirm order acceptance, date and logistics reference if available.')]));
  const fields=section(tr('3. Kayıtlı siparişlerde düzeltilecek alanlar','3. Fields to correct in saved orders'),[tr('Referans','Reference'),tr('Firma','Company'),tr('Ülke','Country'),tr('Tarih','Date'),tr('Eksik bilgi','Missing information'),tr('Yapılacak işlem','Next action')],s.missing.map(r=>[r.ref||r.id,r.customer,r.country,r.date,r.issues.map(issueLabel).join('; '),tr('Mevcut sipariş kaydını açıp kaynaktan doğrulayın; yeni mükerrer kayıt oluşturmayın.','Open and verify the existing order; do not create a duplicate.')]));
  const boundary=section(tr('5. Dönemde yüklenen ancak sipariş tarihi dönem dışında','5. Loaded in period, ordered outside period'),[tr('Lojistik no','Logistics no'),tr('Firma','Company'),tr('Yükleme tarihi','Loading date'),tr('Sipariş tarihi','Order date'),tr('Sipariş tutarı','Order value'),tr('Döviz','Currency')],s.outside.map(o=>[o.ref,o.customer,o.date,o.linked.date,o.linked.duplicate?null:o.linked.sale,o.linked.currency]));
- return {loaded,groups,fields,other,boundary};
+ const informational=section(tr('Bilgi amaçlı kayıtlar (satış ve eksik sayısı dışında)','Information only (excluded from sales and missing count)'),[tr('Firma','Company'),tr('Sipariş / referans','Order / reference'),tr('Tarih','Date'),tr('Kayıt türü','Record type'),tr('Belge tutarı','Document amount'),tr('Döviz','Currency')],[...s.excludedLogistics.map(r=>[r.customer,r.ref,r.date,tr('Lojistik','Logistics'),null,'']),...s.excludedOrders.map(r=>[r.customer,r.orderNo||r.ref,r.date,tr('Sipariş','Order'),r.sale,r.currency]),...s.excludedSources.map(r=>[r.customer,r.ref,r.date,r.type,r.amount,r.currency])]);
+ return {loaded,groups,fields,other,boundary,informational};
  }
  function salesPlanHTML(s){
  const tr=t,plan=salesPlanSections(s);
@@ -399,7 +404,8 @@
  table(plan.groups,i=>s.sourceGroups[i].docs.map(d=>link('crm-source',d.id,d.type||tr('Kaynağı aç','Open source'))).join('')+link('crm-detail',s.sourceGroups[i].customerId,tr('Firma arşivi','Company archive')))+
  table(plan.fields,i=>s.missing[i].archiveOnly?link('crm-source',s.missing[i].sourceId,tr('Kaynağı aç','Open source')):link('doc-open',s.missing[i].id,tr('Siparişi aç','Open order')))+
  table(plan.other,i=>logActions(s.otherMissing[i]))+
- table(plan.boundary,i=>s.outside[i].linked.archiveOnly?link('crm-source',s.outside[i].linked.sourceId,tr('Kaynağı aç','Open source')):link('doc-open',s.outside[i].linked.id,tr('Siparişi aç','Open order')));
+ table(plan.boundary,i=>s.outside[i].linked.archiveOnly?link('crm-source',s.outside[i].linked.sourceId,tr('Kaynağı aç','Open source')):link('doc-open',s.outside[i].linked.id,tr('Siparişi aç','Open order')))+
+ (plan.informational.rows.length?'<details class="card" style="padding:10px"><summary style="cursor:pointer">'+esc(tr('Bilgi amaçlı – satış dışı','Information only – excluded'))+'</summary>'+table(plan.informational,i=>{if(i<s.excludedLogistics.length){const r=s.excludedLogistics[i];return link('crm-logistics',r.id,tr('Lojistiği aç','Open logistics'))}i-=s.excludedLogistics.length;if(i<s.excludedOrders.length){const r=s.excludedOrders[i];return r.archiveOnly?link('crm-source',r.sourceId,tr('Kaynağı aç','Open source')):link('doc-open',r.id,tr('Siparişi aç','Open order'))}const r=s.excludedSources[i-s.excludedOrders.length];return link('crm-source',r.id,tr('Kaynağı aç','Open source'))})+'</details>':'');
  }
 
  const salesNote=()=>t('Kesin siparişler ve yükleme kaydıyla tekil eşleştirilmiş, ticari tutarı doğrulanmış Drive arşiv satışları dahil edilir. Drive kayıtlarında proforma tarihi (varsa) ticari tarih olarak kullanılır; evrak hazırlamada yeni sipariş oluşturulmaz. Fiyatı tartışmalı arşivler teyit listesinde kalır. Aynı sipariş panelde kayıtlıysa arşiv kopyası tekrar sayılmaz. Tahsilat veya muhasebe cirosu değildir. Para birimleri ayrıdır. Ürün toplamı navlun ve diğer satırlar nedeniyle farklı olabilir.','Confirmed orders and verified Drive archive sales matched to a unique loaded shipment are included. Archive dates use the proforma date where available; no operational order is created. Conflicting values stay in review. Saved commercial orders take priority, preventing duplicate totals. Not accounting revenue or collections. Currencies are separate. Product totals may differ due to freight or other lines.');
@@ -439,7 +445,7 @@
  document.addEventListener('click',e=>{const el=e.target.closest?.('#bkCrmSalesReport [data-bk-sales-action]');if(!el||!session?.user?.id||!canSales()||salesFilters?.owner!==session.user.id)return;e.preventDefault();e.stopImmediatePropagation();const a=el.dataset.bkSalesAction;
  if(a==='reset'){salesFilters=null;render();return}if(a.startsWith('view:')){salesFilters.view=a.slice(5);render();return}
  if(!['xlsx','pdf'].includes(a))return;const s=salesSnapshot();if(!s?.valid){toast(t('Tarih aralığını kontrol edin.','Check the date range.'));return}
- try{const r={kind:'sales',title:t('Satış Raporu','Sales Report'),date:localDate(),preparedBy:preparedBy(),scope:[s.from||t('Başlangıç','Beginning'),s.to||t('Tüm tarihler','All dates'),(s.m.rows.find(x=>geoKey(x.country)===s.f.country)||s.m.unlinked.find(x=>geoKey(x.country)===s.f.country))?.country||t('Tüm ülkeler','All countries'),[...s.m.rows,...s.m.unlinked,...s.m.sourceChecks].find(x=>saleKey(x)===s.f.customer)?.customer||t('Tüm firmalar','All companies'),s.f.currency||t('Tüm dövizler','All currencies')].join(' · '),sections:(()=>{const x=salesSections(s),p=salesPlanSections(s);return [x.totals,x.companies,x.months,x.orders,x.products,x.lines,x.productTotals,p.loaded,p.fields,p.groups,p.other,p.boundary].filter(y=>y.rows.length)})(),notes:[t('Sipariş tutarları esas alınmıştır; tahsilat değildir. Eksik veya teyitsiz tutarlar toplam dışında.','Based on order values, not collections. Missing or unconfirmed amounts are excluded.')]},art=artwork(),owner=session.user.id;
+ try{const r={kind:'sales',title:t('Satış Raporu','Sales Report'),date:localDate(),preparedBy:preparedBy(),scope:[s.from||t('Başlangıç','Beginning'),s.to||t('Tüm tarihler','All dates'),(s.m.rows.find(x=>geoKey(x.country)===s.f.country)||s.m.unlinked.find(x=>geoKey(x.country)===s.f.country))?.country||t('Tüm ülkeler','All countries'),[...s.m.rows,...s.m.unlinked,...s.m.sourceChecks].find(x=>saleKey(x)===s.f.customer)?.customer||t('Tüm firmalar','All companies'),s.f.currency||t('Tüm dövizler','All currencies')].join(' · '),sections:(()=>{const x=salesSections(s),p=salesPlanSections(s);return [x.totals,x.companies,x.months,x.orders,x.products,x.lines,x.productTotals,p.loaded,p.fields,p.groups,p.other,p.boundary,p.informational].filter(y=>y.rows.length)})(),notes:[t('Sipariş tutarları esas alınmıştır; tahsilat değildir. Eksik veya teyitsiz tutarlar toplam dışında.','Based on order values, not collections. Missing or unconfirmed amounts are excluded.')]},art=artwork(),owner=session.user.id;
  if(a==='xlsx'){download(window.BK.makeDocBook(asModels(r,art)),r.title+' - '+r.date+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');toast(t('Rapor indirildi.','Report downloaded.'))}else window.BK.openDocumentPrint(printable(r,art),r.title+' - '+r.date+'.pdf',false,()=>!!session&&session.user.id===owner&&canSales())
  }catch(err){toast(t('Rapor oluşturulamadı: ','Report failed: ')+err.message)}
  },true);
