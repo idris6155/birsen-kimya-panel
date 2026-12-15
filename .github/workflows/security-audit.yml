@@ -29,6 +29,9 @@ jobs:
       - name: Test panel scripts, guide structure, button routes and archive safety
         run: node security/test-panel-smoke.cjs
 
+      - name: Test unified order archive and repeat workflow
+        run: node security/test-order-repeat.cjs
+
       - name: Verify independent backup runner with synthetic data only
         run: node security/offsite-backup.cjs --self-test
 
