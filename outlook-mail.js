@@ -21,7 +21,8 @@
   SMTP_AUTH_METHOD:['Sunucu desteklenen güvenli SMTP kimlik doğrulama yöntemini sunmadı.','The server did not offer a supported SMTP authentication method.'],
   SMTP_TLS:['Posta sunucusuna TLS bağlantısı kurulamadı. Sertifika veya ağ erişimi kontrol edilmeli.','TLS connection failed. Check the certificate and network access.'],
   SMTP_TIMEOUT:['Posta sunucusu zamanında yanıt vermedi.','The mail server did not respond in time.'],
-  SMTP_CC:['Posta sunucusu Bekir’in CC adresini kabul etmedi. E-posta gönderilmedi.','The mail server rejected Bekir’s CC address. The email was not sent.'],
+  INVALID_CC:['CC adreslerini kontrol edin. En fazla 20 ek adres girilebilir.','Check the CC addresses. Up to 20 additional addresses are allowed.'],
+  SMTP_CC:['Posta sunucusu CC adreslerinden birini kabul etmedi. E-posta gönderilmedi.','The mail server rejected one of the CC addresses. The email was not sent.'],
   SMTP_RECIPIENT:['Posta sunucusu alıcıyı kabul etmedi.','The mail server rejected the recipient.'],
   SMTP_SENDER:['Posta sunucusu göndereni kabul etmedi.','The mail server rejected the sender.'],
   SMTP_REJECTED:['Posta sunucusu e-postayı reddetti.','The mail server rejected the message.'],
@@ -62,8 +63,8 @@
   return {message:{subject:sub,body:{contentType:'Text',content:text},toRecipients:[{emailAddress:{address:recipient}}]},saveToSentItems:true};
  }
  async function requireConnection(){const c=await check();if(!c.configured)throw fail(tr(...errors.NOT_CONFIGURED),true);return c}
- async function smtpSend(c,payload,copyBekir=false){if(current()!==c)throw fail(tr('Bağlantı değişti.','Mail connection changed.'),true);
-  const m=payload.message,v=await call('send',{recipient:m.toRecipients[0].emailAddress.address,subject:m.subject,body:m.body.content,copyBekir});
+ async function smtpSend(c,payload,ccOptions=false){if(current()!==c)throw fail(tr('Bağlantı değişti.','Mail connection changed.'),true);
+  const m=payload.message,v=await call('send',{recipient:m.toRecipients[0].emailAddress.address,subject:m.subject,body:m.body.content,copyBekir:ccOptions===true||ccOptions?.copyBekir===true,cc:ccOptions?.addresses||[]});
   if(v.accepted!==true||email(v.mailbox)!==email(c.email))throw fail(unknown(),false);c.tested=true;return v
  }
  async function send(to,subject,body){
@@ -72,7 +73,7 @@
  }
  const requestPath='panel_freight_requests';
  const attemptInfo=r=>r?.payload?.bkGraphSendAttempt;
- async function sendRequest(id,expected,copyBekir=false){
+ async function sendRequest(id,expected,ccOptions=false){
   if(!guid(id)||sending)throw Error(tr('Geçersiz talep veya gönderim sürüyor.','Invalid request or send in progress.'));
   const owner=uid();sending=true;let claimed=null,accepted=false;
   try{const c=await requireConnection();
@@ -84,9 +85,9 @@
    const path=requestPath+'?id=eq.'+encodeURIComponent(id)+'&status=eq.prepared&updated_at=eq.'+encodeURIComponent(r.updated_at)+'&select=*';
    const locked=await api(path,{method:'PATCH',headers:{Prefer:'return=representation'},body:{payload:{...p,bkGraphSendAttempt:attempt}}});
    claimed=locked?.[0];if(!claimed||attemptInfo(claimed)?.id!==attempt.id)throw Error(tr('Talep başka bir kullanıcı tarafından değiştirildi.','Request was changed by another user.'));
-   const result=await smtpSend(c,payload,copyBekir);accepted=true;
+   const result=await smtpSend(c,payload,ccOptions);accepted=true;
    if(!allowed()||uid()!==owner)throw Error(tr('SMTP sunucusu gönderimi kabul etti; panel oturumu değişti. Posta sunucusu kayıtlarını kontrol edin.','SMTP server accepted the email but panel session changed. Check mail-server logs.'));
-   const out=await api(requestPath+'?id=eq.'+encodeURIComponent(id)+'&status=eq.prepared&updated_at=eq.'+encodeURIComponent(claimed.updated_at)+'&select=*',{method:'PATCH',headers:{Prefer:'return=representation'},body:{status:'sent',payload:{...claimed.payload,bkGraphSendAttempt:null,bkGraphAcceptedAt:result.acceptedAt,bkGraphSender:result.mailbox,bkSmtpCc:copyBekir?"bekir.ogul@birsenkimya.com":null,bkSmtpMessageId:result.messageId,bkMailTransport:'smtp'}}});
+   const out=await api(requestPath+'?id=eq.'+encodeURIComponent(id)+'&status=eq.prepared&updated_at=eq.'+encodeURIComponent(claimed.updated_at)+'&select=*',{method:'PATCH',headers:{Prefer:'return=representation'},body:{status:'sent',payload:{...claimed.payload,bkGraphSendAttempt:null,bkGraphAcceptedAt:result.acceptedAt,bkGraphSender:result.mailbox,bkSmtpCc:result.cc||[],bkSmtpMessageId:result.messageId,bkMailTransport:'smtp'}}});
    if(!out?.length)throw Error(tr('SMTP sunucusu gönderimi kabul etti ancak talep durumu kaydedilemedi. Tekrar göndermeyin.','SMTP server accepted the email but request status could not be saved. Do not resend.'));
    return result;
   }catch(e){
