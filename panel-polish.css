@@ -119,3 +119,26 @@
     flex: 1 1 130px;
   }
 }
+
+/* Reserve room for the directory's fourth column. */
+#content .bk-forwarder-directory table { width: 100%; min-width: 560px; table-layout: fixed; }
+#content .bk-forwarder-directory th:nth-child(1) { width: 25%; }
+#content .bk-forwarder-directory th:nth-child(2) { width: 22%; }
+#content .bk-forwarder-directory th:nth-child(3) { width: auto; }
+#content .bk-forwarder-directory th:nth-child(4) { width: 170px; }
+#content .bk-forwarder-directory :is(th, td) { padding-block: 6px; }
+#content .bk-forwarder-directory td:last-child .bk-record-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+}
+#content .bk-forwarder-directory td:last-child .bk-record-actions button {
+  flex: 0 0 auto;
+  width: auto;
+  padding-inline: 8px;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+}
