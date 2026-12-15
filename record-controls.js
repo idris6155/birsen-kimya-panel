@@ -41,7 +41,10 @@
  async function deletionCheck(k,key,revision){
   const related={customers:['documents','orders','opportunities','crm_activities'],products:['documents','customers'],ports:['documents','orders','quotes','customers'],orders:['documents'],labels:[]};
   const kinds=[...new Set([k,...(related[k]||[])])];
-  const query='select=kind,record_id,payload,revision'+(kinds.length===1?'&kind=eq.'+k+'&record_id=eq.'+encodeURIComponent(key):'&kind=in.('+kinds.join(',')+')');
+  // Read the target record and every dependency kind, not unrelated records of the target kind.
+  const safeKey=/^[A-Za-z0-9_-]{1,180}$/.test(key);
+  const scope=kinds.length===1?'&kind=eq.'+k+'&record_id=eq.'+encodeURIComponent(key):safeKey?'&or=(and(kind.eq.'+k+',record_id.eq.'+key+'),kind.in.('+related[k].join(',')+'))':'&kind=in.('+kinds.join(',')+')';
+  const query='select=kind,record_id,payload,revision'+scope;
   const [records,technical,reservations]=await Promise.all([fetchRecordPages(query),k==='products'?api('panel_product_documents?select=id&product_id=eq.'+encodeURIComponent(key)+'&limit=1'):Promise.resolve([]),k==='labels'?fetchLabelReservations().then(value=>({value,ok:true}),()=>({value:[],ok:false})):Promise.resolve({value:[],ok:true})]);
   const row=records.find(x=>x.kind===k&&x.record_id===key);
   if(!row||row.revision!==revision||row.payload?.deletedAt)throw Error(tr('Kayıt değişti. Yenileyip yeniden açın.','Record changed. Refresh and reopen.'));
