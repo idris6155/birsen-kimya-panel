@@ -50,9 +50,9 @@
  async function check(){
   const owner=uid(),previous=current(),v=await call('status');if(!allowed()||uid()!==owner)throw fail(tr('Oturum değişti.','Session changed.'),true);
   if(email(v.email)!==email(session.user.email))throw fail(tr('Gönderen hesabı eşleşmedi.','Sender account mismatch.'),true);
-  connection={owner,email:v.email,configured:v.configured===true,secretName:v.secretName,tested:!!previous?.tested&&v.configured===true};return connection
+  connection={owner,checkedAt:Date.now(),email:v.email,configured:v.configured===true,secretName:v.secretName,tested:!!previous?.tested&&v.configured===true};return connection
  }
- async function ensureReady(){const c=await check();return c.configured}
+ async function ensureReady(){const c=await requireConnection();return c.configured}
  async function checkMembership(owner){
   if(!allowed()||uid()!==owner)throw fail(tr('Panel oturumu değişti.','Panel session changed.'),true);
   const a=await api('panel_members?select=user_id,active,role&user_id=eq.'+encodeURIComponent(owner));
@@ -64,7 +64,7 @@
   if(!validEmail(recipient)||!sub||sub.length>250||/[\r\n]/.test(sub)||!text||text.length>30000)throw Error(tr('Alıcı, konu veya e-posta metni geçersiz.','Invalid recipient, subject or email body.'));
   return {message:{subject:sub,body:{contentType:'Text',content:text},toRecipients:[{emailAddress:{address:recipient}}]},saveToSentItems:true};
  }
- async function requireConnection(){const c=await check();if(!c.configured)throw fail(tr(...errors.NOT_CONFIGURED),true);return c}
+ async function requireConnection(){const cached=current();const c=cached?.configured&&Date.now()-cached.checkedAt<300000?cached:await check();if(!c.configured)throw fail(tr(...errors.NOT_CONFIGURED),true);return c}
  async function smtpSend(c,payload,ccOptions=false){if(current()!==c)throw fail(tr('Bağlantı değişti.','Mail connection changed.'),true);
   const m=payload.message,v=await call('send',{recipient:m.toRecipients[0].emailAddress.address,subject:m.subject,body:m.body.content,copyBekir:ccOptions===true||ccOptions?.copyBekir===true,cc:ccOptions?.addresses||[],bcc:ccOptions?.bcc||[]});
   if(v.accepted!==true||email(v.mailbox)!==email(c.email))throw fail(unknown(),false);c.tested=true;return v
@@ -188,6 +188,12 @@
   if(url.length>7000){toast(tr('Taslak bağlantısı çok uzun.','Draft link too long.'));return ''}
   return url;
  }
+ function alternatives(...items){
+  const fold=E('details',undefined,'bk-send-more'),row=E('div',undefined,'bk-ops-buttons');
+  fold.append(E('summary',tr('Diğer seçenekler','Other options')),row);
+  for(const x of items){x.classList.remove('primary');row.append(x)}
+  return row;
+ }
  function bindDraft(link,read,to){
   if(!read)return;
   const base=link.href;
@@ -202,9 +208,9 @@
   const recipient=input(to,'email'),subject=input(),text=E('textarea'),msg=E('p',undefined,'bk-ops-note');subject.maxLength=250;text.rows=9;text.maxLength=30000;
   const c=status();msg.textContent=tr('Gönderen: ','From: ')+c.email;
   const holder=E('div'),read=copyOptions(holder);
-  const go=B(tr('Gönder','Send'),async()=>{const opts=read(recipient.value);if(!opts)return;go.disabled=true;try{await send(recipient.value,subject.value,text.value,opts);close();toast(tr('SMTP sunucusu gönderimi kabul etti. Teslimat ayrıca teyit edilmelidir.','SMTP server accepted the send. Delivery must be verified separately.'))}catch(e){msg.textContent=e.message;if(e.definite===false||/belirsiz|unknown/i.test(e.message))return;go.disabled=false}},'btn primary');go.disabled=false;
+  const go=B(tr('Panelden gönder','Send from panel'),async()=>{const opts=read(recipient.value);if(!opts)return;go.disabled=true;try{await send(recipient.value,subject.value,text.value,opts);close();toast(tr('SMTP sunucusu gönderimi kabul etti. Teslimat ayrıca teyit edilmelidir.','SMTP server accepted the send. Delivery must be verified separately.'))}catch(e){msg.textContent=e.message;if(e.definite===false||/belirsiz|unknown/i.test(e.message))return;go.disabled=false}},'btn primary bk-rfq-send');go.disabled=false;
   body.append(field(tr('Alıcı','To'),recipient),holder,field(tr('Konu','Subject'),subject),field(tr('Metin','Message'),text),msg,go,B(tr('E-posta bağlantısı','Email connection'),()=>{close();settings()}))
  }
  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-bk-outlook-settings],[data-bk-mail-recipient]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(!allowed())return;if(b.hasAttribute('data-bk-outlook-settings'))settings();else compose(b.dataset.bkMailRecipient)},true);
- window.BKOutlook={copyOptions,draftUrl,bindDraft,status,settings,compose,connect,ensureReady,send,sendRequest,clearRequestAttempt,attemptInfo,clear,message};
+ window.BKOutlook={alternatives,copyOptions,draftUrl,bindDraft,status,settings,compose,connect,ensureReady,send,sendRequest,clearRequestAttempt,attemptInfo,clear,message};
 })();
