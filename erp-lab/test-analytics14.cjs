@@ -23,3 +23,13 @@ assert.match(eml,/X-Unsent: 1/);assert.match(Buffer.from(eml.split('\r\n\r\n')[1
 data.docs.push({id:'D2',code:'SOP',rev:'2',status:'Yürürlükte'},{id:'OLD',code:'SOP',rev:'1',status:'Taslak'});
 assert.throws(()=>run("acts.docApprove('OLD')"),/Eski/);
 assert.throws(()=>run("acts.docApprove('D2')"),/Eski/); console.log('ERP 1.4: analytics, alerts, EML injection and revision checks OK');
+// Execute the real MRP supply function from the published module.
+const supply=m.html.slice(m.html.indexOf('const supply13='),m.html.indexOf('acts.request13='));
+Object.assign(context,{fixed:v=>Math.round(v*1e6)/1e6,rules:()=>({qualityDays:1})});
+vm.runInContext(supply,context);
+data.requests=[];
+const risk=plain(run("supply13([{make:true,o:{id:'WO',due:'2026-12-17'},lines:[{code:'RM',gap:100}]}])"))[0];
+assert.equal(risk.incoming,70);assert.equal(risk.late,70);
+assert.equal(risk.quarantine,15);assert.equal(risk.timelyGap,100);
+assert.equal(risk.net,15); // no duplicate purchase, but timing risk remains visible
+console.log('ERP 1.4: late PO and quarantine are not shown as assured coverage');
