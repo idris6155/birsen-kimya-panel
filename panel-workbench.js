@@ -53,7 +53,21 @@ function productArchiveRow(r,productId,owner=account()){
  if(sourceMismatch(r)) {const warning=E('small',tr('Arşiv belgesi: parti/tarih ve sipariş eşleşmesini doğrulayın.','Archived document: verify batch, date and order match.'));warning.className='bk-product-doc-warning';info.append(warning)}
  if(r.category==='coa'&&r.parameters?.length&&r.parameters.some(p=>!String(p.result??'').trim()))info.append(E('small',tr('Kaynakta ayrı test sonucu bulunmayan parametreler var.','Some parameters have no separate test result in the source.')));
  if(r.source_drive_id&&!validDriveId(r.source_drive_id))info.append(E('small',tr('Kaynak bağlantısı doğrulanamadı.','Invalid source link.')));
- line.append(info);const open=documentFileControl(r);if(open)line.append(open);if(r.category==='coa'&&r.parameters?.length&&productId)line.append(button(tr('Analiz tablosu','Analysis table'),()=>openProductAnalysis(productId,r,owner)));return line
+ line.append(info);const open=documentFileControl(r);if(open)line.append(open);if(r.category==='coa'&&r.parameters?.length&&productId)line.append(button(tr('Analiz tablosu','Analysis table'),()=>openProductAnalysis(productId,r,owner)));
+ if(memberRole==='admin'&&r.id&&productId){
+  const del=button(tr('Belge kaydını sil','Remove document record'),async()=>{
+   const valid=()=>line.isConnected&&account()===owner&&memberRole==='admin'&&canReadDocs(r.category);
+   if(!valid()||del.disabled)return;
+   if(!await panelConfirm(r.title+'\n'+tr('Paneldeki belge kaydı ve varsa analiz değerleri kalıcı olarak silinir. Kaynak dosya korunur.','Permanently remove this document entry and analysis values. The source file is kept.'),{danger:true})||!valid())return;
+   del.disabled=true;
+   try{
+    const out=await api('panel_product_documents?id=eq.'+encodeURIComponent(r.id)+'&product_id=eq.'+encodeURIComponent(productId)+'&select=id',{method:'DELETE',headers:{Prefer:'return=representation'}});
+    if(out?.[0]?.id!==r.id)throw Error(tr('Kaydı yenileyin.','Refresh the record.'));
+    if(valid()){document.querySelectorAll('[data-archive-record]').forEach(x=>{if(x.dataset.archiveRecord===String(r.id))x.remove()});toast(tr('Belge kaydı silindi.','Document entry removed.'))}
+   }catch(e){if(valid()){line.append(E('small',e.message));del.disabled=false}}
+  });line.dataset.archiveRecord=r.id;line.append(del);
+ }
+ return line
 }
 function openProductAnalysis(productId,r,owner){
  if(account()!==owner||!canReadDocs('coa'))return;

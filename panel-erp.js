@@ -4,7 +4,7 @@ window.mountErpPilot=function(dialog,frame,allowed,api,uid,docs,calculate){
  panel.id='erpTools';
  panel.innerHTML='<style>#erpTools{background:#f5f7fc;border-bottom:1px solid #dce4ee;color:#1c3156;padding:7px 12px;font:13px/1.45 system-ui}#erpTools div{display:flex;align-items:center;gap:7px;flex-wrap:wrap}#erpTools details{padding:6px 0}#erpTools input,#erpTools select{font:inherit;padding:7px;border-radius:6px;border:1px solid #c2cede;max-width:100%;min-width:0}#erpTools button{padding:7px 10px;cursor:pointer;font-size:13px}#erpTools small{display:block;margin:5px 0}#erpTools [hidden]{display:none!important}#erpTools output{font-weight:600;overflow-wrap:anywhere}#erpTools summary{cursor:pointer;font-weight:600}#erpTools select{max-width:min(85vw,410px)}@media(max-width:680px){#erpTools{max-height:34dvh;overflow:auto}}</style>'+
  '<div><button class="btn" data-x="cloud">Şifreli kayıtlar</button><button class="btn" data-x="source">Kesin sipariş al</button><output aria-live="polite">Oturum açık • Kaydetme elle yapılır.</output></div>'+
- '<section hidden id="cloud"><small>Yalnız hesabınız görebilir. Parolayı unutursanız bu kayıt kurtarılamaz. Her kayıtta yeni sürüm oluşur. Yerel JSON yedeği şifresizdir.</small><div><input type="password" autocomplete="off" id="pass" placeholder="En az 12 karakter" aria-label="Kayıt parolası"><input type="password" autocomplete="off" id="again" placeholder="Yeni dosya için tekrarla" aria-label="Parola tekrarı"><button class="btn" data-x="save">Sürüm kaydet</button><button class="btn" data-x="copy">Yeni dosya olarak kaydet</button></div><div style="margin-top:6px"><button class="btn" data-x="list">Kayıtları listele</button><select id="history" aria-label="Kayıt geçmişi"><option value="">Dosya ve sürüm seçin</option></select><button class="btn" data-x="load">Seçili sürümü aç</button></div></section>'+
+ '<section hidden id="cloud"><small>Yalnız hesabınız görebilir. Parolayı unutursanız bu kayıt kurtarılamaz. Her kayıtta yeni sürüm oluşur. Yerel JSON yedeği şifresizdir.</small><div><input type="password" autocomplete="off" id="pass" placeholder="En az 12 karakter" aria-label="Kayıt parolası"><input type="password" autocomplete="off" id="again" placeholder="Yeni dosya için tekrarla" aria-label="Parola tekrarı"><button class="btn" data-x="save">Sürüm kaydet</button><button class="btn" data-x="copy">Yeni dosya olarak kaydet</button></div><div style="margin-top:6px"><button class="btn" data-x="list">Kayıtları listele</button><select id="history" aria-label="Kayıt geçmişi"><option value="">Dosya ve sürüm seçin</option></select><button class="btn" data-x="load">Seçili sürümü aç</button><button class="btn" data-x="deleteVersion">Seçili sürümü sil</button></div></section>'+
  '<section hidden id="source"><small>Yalnız temsili pilot siparişi seçin. Ürün, miktar, paket, satıcı kodu, referans, ülke ve teslim şekli incelemeye alınır. Asıl belge değişmez.</small><div><select id="sources" aria-label="Aktif siparişler"></select><button class="btn" data-x="transfer">Satırları incele</button></div></section>';
  dialog.insertBefore(panel,frame);
  const $=k=>panel.querySelector('#'+k),say=t=>panel.querySelector('output').textContent=t;
@@ -73,6 +73,18 @@ window.mountErpPilot=function(dialog,frame,allowed,api,uid,docs,calculate){
   }
   const pass=$('pass').value;
   if(pass.length<12)throw Error('En az 12 karakterlik ayrı bir parola girin.');
+  if(k==='deleteVersion'){
+   const r=rows[$('history').value];if(!r)throw Error('Önce listeden bir sürüm seçin.');
+   if(rows.some(x=>x.workspace_id===r.workspace_id&&x.revision>r.revision))throw Error('Bağlı sürümler var. Önce bu dosyanın en son sürümünü silin.');
+   await get(r.workspace_id,r.revision,pass);
+   check(gen===generation&&dialog.open);
+   if(!confirm(r.workspace_id.slice(0,8)+' · v'+r.revision+' kalıcı olarak silinsin mi? Bu işlem geri alınamaz.'))return;
+   check(gen===generation&&dialog.open);
+   const result=await request(base+'&workspace_id=eq.'+encodeURIComponent(r.workspace_id)+'&revision=eq.'+r.revision+'&created_at=eq.'+encodeURIComponent(r.created_at)+'&select=workspace_id,revision',{method:'DELETE',headers:{Prefer:'return=representation'}});
+   check(result?.[0]?.workspace_id===r.workspace_id&&result[0].revision===r.revision);
+   if(file?.id===r.workspace_id&&file.n===r.revision)detach();
+   wipe();await run('list');say('Seçili sürüm silindi.');return
+  }
   if(k==='load'){
    const r=rows[$('history').value];check(r);
    if(!confirm('Açık oturum seçilen sürümle değişecek. Kaydedilmemiş işlemler kaybolur. Devam edilsin mi?'))return;

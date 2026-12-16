@@ -159,6 +159,19 @@ async function showDetail(id){
   const notice=el('div');notice.setAttribute('role','status');const submit=el('button','btn primary',admin()?t('Güncellemeyi kaydet','Save update'):t('Yanıt gönder','Send reply'));submit.type='submit';
   let pendingMessage=null;
   form.append(field(t('Yanıt / ek açıklama','Reply / additional details'),reply),notice,submit);
+  if(admin()){
+   const del=el('button','btn bk-quiet-delete',t('Bildirimi sil','Delete report'));del.type='button';del.dataset.fbBusy='';
+   del.onclick=async()=>{
+    if(!valid(token)||!admin()||busy)return;
+    if(!await panelConfirm(r.subject+'\n'+t('Bildirim, tüm yanıtlar ve ekran görüntüsü kalıcı olarak silinir.','Permanently delete the report, all replies and its screenshot.'),{danger:true})||!valid(token)||busy||!admin())return;
+    busyState(true);
+    try{
+     const out=await api('panel_feedback?id=eq.'+id+'&updated_at=eq.'+encodeURIComponent(r.updated_at)+'&select=id',{method:'DELETE',headers:{Prefer:'return=representation'}});
+     if(out?.[0]?.id!==id)throw Error(t('Kayıt değişti. Listeyi yenileyin.','Record changed. Refresh the list.'));
+     if(valid(token)){busyState(false);void showList()}
+    }catch(e){if(valid(token))notice.replaceChildren(error(e.message))}finally{if(valid(token))busyState(false)}
+   };form.append(del);
+  }
   form.addEventListener('submit',async e=>{
    e.preventDefault();if(!valid(token)||busy)return;const msg=reply.value.trim(),changes=admin()&&(status.value!==r.status||priority.value!==r.priority);const requested=changes?{status:status.value,priority:priority.value}:null;
    if(!msg&&!changes){notice.replaceChildren(message(t('Değişiklik veya yanıt girin.','Enter a change or reply.')));return}

@@ -21,6 +21,8 @@
   SMTP_AUTH_METHOD:['Sunucu desteklenen güvenli SMTP kimlik doğrulama yöntemini sunmadı.','The server did not offer a supported SMTP authentication method.'],
   SMTP_TLS:['Posta sunucusuna TLS bağlantısı kurulamadı. Sertifika veya ağ erişimi kontrol edilmeli.','TLS connection failed. Check the certificate and network access.'],
   SMTP_TIMEOUT:['Posta sunucusu zamanında yanıt vermedi.','The mail server did not respond in time.'],
+  INVALID_BCC:['Gizli alıcıları kontrol edin.','Check blind copy recipients.'],
+  SMTP_BCC:['Gizli alıcı reddedildi. İleti gönderilmedi.','Blind recipient rejected. Message not sent.'],
   INVALID_CC:['CC adreslerini kontrol edin. En fazla 20 ek adres girilebilir.','Check the CC addresses. Up to 20 additional addresses are allowed.'],
   SMTP_CC:['Posta sunucusu CC adreslerinden birini kabul etmedi. E-posta gönderilmedi.','The mail server rejected one of the CC addresses. The email was not sent.'],
   SMTP_RECIPIENT:['Posta sunucusu alıcıyı kabul etmedi.','The mail server rejected the recipient.'],
@@ -64,12 +66,12 @@
  }
  async function requireConnection(){const c=await check();if(!c.configured)throw fail(tr(...errors.NOT_CONFIGURED),true);return c}
  async function smtpSend(c,payload,ccOptions=false){if(current()!==c)throw fail(tr('Bağlantı değişti.','Mail connection changed.'),true);
-  const m=payload.message,v=await call('send',{recipient:m.toRecipients[0].emailAddress.address,subject:m.subject,body:m.body.content,copyBekir:ccOptions===true||ccOptions?.copyBekir===true,cc:ccOptions?.addresses||[]});
+  const m=payload.message,v=await call('send',{recipient:m.toRecipients[0].emailAddress.address,subject:m.subject,body:m.body.content,copyBekir:ccOptions===true||ccOptions?.copyBekir===true,cc:ccOptions?.addresses||[],bcc:ccOptions?.bcc||[]});
   if(v.accepted!==true||email(v.mailbox)!==email(c.email))throw fail(unknown(),false);c.tested=true;return v
  }
- async function send(to,subject,body){
+ async function send(to,subject,body,options=false){
   if(sending)throw fail(tr('Başka bir gönderim sürüyor.','Another send is in progress.'),true);
-  const payload=message(to,subject,body);sending=true;try{const c=await requireConnection();return await smtpSend(c,payload)}finally{sending=false}
+  const payload=message(to,subject,body);sending=true;try{const c=await requireConnection();return await smtpSend(c,payload,options)}finally{sending=false}
  }
  const requestPath='panel_freight_requests';
  const attemptInfo=r=>r?.payload?.bkGraphSendAttempt;
@@ -79,7 +81,7 @@
   try{const c=await requireConnection();
    await checkMembership(owner);if(current()!==c)throw Error(tr('Outlook bağlantısı değişti.','Outlook connection changed.'));
    const rows=await api(requestPath+'?id=eq.'+encodeURIComponent(id)+'&select=*'),r=rows?.[0];
-   if(!r||r.status!=='prepared'||attemptInfo(r)||!r.updated_at)throw Error(tr('Talep artık gönderime hazır değil veya önceki gönderim teyit bekliyor. Geçmişi yenileyin.','Request is no longer ready or a previous attempt needs review. Refresh history.'));
+   if(!r||r.payload?.bkTrashedAt||r.status!=='prepared'||attemptInfo(r)||!r.updated_at)throw Error(tr('Talep artık gönderime hazır değil veya önceki gönderim teyit bekliyor. Geçmişi yenileyin.','Request is no longer ready or a previous attempt needs review. Refresh history.'));
    const p=r.payload;if(p.recipient!==expected.recipient||p.subject!==expected.subject||p.body!==expected.body)throw Error(tr('Talep değişti. Yeniden açın.','Request changed. Reopen it.'));
    const payload=message(p.recipient,p.subject,p.body),attempt={id:crypto.randomUUID(),at:new Date().toISOString(),owner};
    const path=requestPath+'?id=eq.'+encodeURIComponent(id)+'&status=eq.prepared&updated_at=eq.'+encodeURIComponent(r.updated_at)+'&select=*';
@@ -87,7 +89,7 @@
    claimed=locked?.[0];if(!claimed||attemptInfo(claimed)?.id!==attempt.id)throw Error(tr('Talep başka bir kullanıcı tarafından değiştirildi.','Request was changed by another user.'));
    const result=await smtpSend(c,payload,ccOptions);accepted=true;
    if(!allowed()||uid()!==owner)throw Error(tr('SMTP sunucusu gönderimi kabul etti; panel oturumu değişti. Posta sunucusu kayıtlarını kontrol edin.','SMTP server accepted the email but panel session changed. Check mail-server logs.'));
-   const out=await api(requestPath+'?id=eq.'+encodeURIComponent(id)+'&status=eq.prepared&updated_at=eq.'+encodeURIComponent(claimed.updated_at)+'&select=*',{method:'PATCH',headers:{Prefer:'return=representation'},body:{status:'sent',payload:{...claimed.payload,bkGraphSendAttempt:null,bkGraphAcceptedAt:result.acceptedAt,bkGraphSender:result.mailbox,bkSmtpCc:result.cc||[],bkSmtpMessageId:result.messageId,bkMailTransport:'smtp'}}});
+   const out=await api(requestPath+'?id=eq.'+encodeURIComponent(id)+'&status=eq.prepared&updated_at=eq.'+encodeURIComponent(claimed.updated_at)+'&select=*',{method:'PATCH',headers:{Prefer:'return=representation'},body:{status:'sent',payload:{...claimed.payload,bkGraphSendAttempt:null,bkGraphAcceptedAt:result.acceptedAt,bkGraphSender:result.mailbox,bkSmtpCc:result.cc||[],bkSmtpBccCount:result.bccCount||0,bkSmtpMessageId:result.messageId,bkMailTransport:'smtp'}}});
    if(!out?.length)throw Error(tr('SMTP sunucusu gönderimi kabul etti ancak talep durumu kaydedilemedi. Tekrar göndermeyin.','SMTP server accepted the email but request status could not be saved. Do not resend.'));
    return result;
   }catch(e){
@@ -123,13 +125,86 @@
   body.append(msg,field(tr('Gönderen hesabı','Sender account'),sender),E('p','mail.birsenkimya.com · 465 · SSL/TLS · SMTP AUTH','bk-ops-note'),guide,secret,copy,dashboard,refresh,probe,test,self,E('p',tr('SMTP yalnız gönderim içindir. Outlook POP hesabınız, gelen kutunuz ve klasörleriniz değişmez. Panelden gönderilen e-postalar klasik Outlook Gönderilen Öğeler klasörüne otomatik eklenmeyebilir; teslim ve belirsiz gönderimler için posta sunucusu kayıtlarını kontrol edin.','SMTP handles sending only. Your Outlook POP mailbox and folders are unchanged. Messages sent from the panel may not appear in classic Outlook Sent Items; check server logs for delivery or uncertain sends.'),'bk-ops-note'));
   void check().then(paint).catch(e=>{msg.textContent=e.message})
  }
+
+ function parseCopies(value){
+  return [...new Set(value.toLowerCase().split(/[;,\s]+/).filter(Boolean))];
+ }
+ function copyOptions(container,batch=false){
+  const box=E('fieldset',undefined,'bk-rfq-cc'),bekir='bekir.ogul@birsenkimya.com';
+  box.style.cssText='width:100%;min-width:0;display:grid;gap:9px;grid-column:1/-1;flex-basis:100%';
+  box.append(E('legend',tr('Bilgi ve gizli alıcılar','Copy recipients')));
+  const names=new Map([[bekir,'Bekir Oğul']]);
+  for(const r of [...(state.contacts||[]),...(state.customers||[])]){
+   if(r.deletedAt)continue;
+   for(const addr of contactEmails(r.email))if(!names.has(email(addr)))names.set(email(addr),[r.company,r.name].filter(Boolean).join(' · '));
+  }
+  const picker=E('select'),tools=E('div',undefined,'bk-ops-buttons');
+  picker.setAttribute('aria-label',tr('E-posta rehberi','Email directory'));
+  picker.style.cssText='min-width:0;max-width:100%;width:100%';
+  for(const [addr,name] of names)picker.append(new Option(name+' · '+addr,addr));
+  const cc=input(),bcc=input(),preview=E('div',undefined,'bk-rfq-cc-preview');
+  preview.setAttribute('aria-live','polite');
+  function paint(){
+   preview.replaceChildren();
+   for(const x of [cc,bcc]){
+    const list=parseCopies(x.value);
+    x.setCustomValidity(list.length>20?tr('Her alana en fazla 20 adres ekleyin.','Maximum 20 addresses per field.'):list.some(a=>!validEmail(a))?tr('E-posta adresini kontrol edin.','Check the email address.'):'');
+    for(const addr of list){
+     const chip=B((x===cc?'CC · ':'BCC · ')+addr+' ×',()=>{x.value=list.filter(a=>a!==addr).join(', ');paint()},'btn bk-rfq-cc-chip');
+     chip.style.cssText='white-space:normal;overflow-wrap:anywhere;max-width:100%';
+     chip.title=tr('Alıcıyı çıkar','Remove recipient');
+     if(!validEmail(addr))chip.classList.add('is-invalid');
+     preview.append(chip);
+    }
+   }
+   if(parseCopies(cc.value).some(a=>parseCopies(bcc.value).includes(a)))bcc.setCustomValidity(tr('Bir adres hem CC hem BCC olamaz.','A recipient cannot be both CC and BCC.'));
+  }
+  for(const x of [cc,bcc]){
+   x.inputMode='email';x.maxLength=5120;x.placeholder='ornek@firma.com, diger@firma.com';
+   x.addEventListener('input',paint);
+   tools.append(B(x===cc?'+ CC':'+ BCC',()=>{
+    const other=x===cc?bcc:cc;
+    other.value=parseCopies(other.value).filter(a=>a!==picker.value).join(', ');
+    x.value=[...new Set([...parseCopies(x.value),picker.value])].join(', ');paint()
+   }));
+  }
+  box.append(picker,tools,field('CC',cc),field(tr('BCC · Gizli alıcı','BCC · Blind copy'),bcc),preview,
+   E('small',tr('Adresleri virgülle ayırın. Rehberi Navlun Teklifleri → Forwarder rehberi bölümünden düzenleyebilirsiniz.','Separate addresses with commas. Manage contacts in Freight Quotations → Forwarder directory.')));
+  if(batch)box.append(E('small',tr('Bu alıcılar her firmanın ayrı e-postasına eklenir.','Copies apply to each separate email.')));
+  container.append(box);
+  return (to=[])=>{
+   paint();
+   const primary=[to].flat().map(email),addresses=parseCopies(cc.value),blind=parseCopies(bcc.value);
+   for(const x of [cc,bcc]){
+    if(parseCopies(x.value).some(a=>primary.includes(a)))x.setCustomValidity(tr('Ana alıcıyı kopya listesinden çıkarın.','Remove primary recipients from the copy list.'));
+    if(!x.reportValidity()){x.focus();return null}
+   }
+   return {addresses,bcc:blind};
+  };
+ }
+ function draftUrl(url,opts){
+  if(!opts)return '';
+  for(const [k,a] of [['cc',opts.addresses],['bcc',opts.bcc]])if(a?.length)url+='&'+k+'='+encodeURIComponent(a.join(url.startsWith('mailto:')?',':';'));
+  if(url.length>7000){toast(tr('Taslak bağlantısı çok uzun.','Draft link too long.'));return ''}
+  return url;
+ }
+ function bindDraft(link,read,to){
+  if(!read)return;
+  const base=link.href;
+  link.addEventListener('click',e=>{
+   const href=draftUrl(base,read(to));
+   if(!href)e.preventDefault();else link.href=href;
+   setTimeout(()=>{link.href=base},0);
+  });
+ }
  function compose(to=''){
   const body=shell(tr('E-posta gönder','Send email'));if(!body)return;
   const recipient=input(to,'email'),subject=input(),text=E('textarea'),msg=E('p',undefined,'bk-ops-note');subject.maxLength=250;text.rows=9;text.maxLength=30000;
   const c=status();msg.textContent=tr('Gönderen: ','From: ')+c.email;
-  const go=B(tr('Gönder','Send'),async()=>{go.disabled=true;try{await send(recipient.value,subject.value,text.value);close();toast(tr('SMTP sunucusu gönderimi kabul etti. Teslimat ayrıca teyit edilmelidir.','SMTP server accepted the send. Delivery must be verified separately.'))}catch(e){msg.textContent=e.message;if(e.definite===false||/belirsiz|unknown/i.test(e.message))return;go.disabled=false}},'btn primary');go.disabled=false;
-  body.append(field(tr('Alıcı','To'),recipient),field(tr('Konu','Subject'),subject),field(tr('Metin','Message'),text),msg,go,B(tr('E-posta bağlantısı','Email connection'),()=>{close();settings()}))
+  const holder=E('div'),read=copyOptions(holder);
+  const go=B(tr('Gönder','Send'),async()=>{const opts=read(recipient.value);if(!opts)return;go.disabled=true;try{await send(recipient.value,subject.value,text.value,opts);close();toast(tr('SMTP sunucusu gönderimi kabul etti. Teslimat ayrıca teyit edilmelidir.','SMTP server accepted the send. Delivery must be verified separately.'))}catch(e){msg.textContent=e.message;if(e.definite===false||/belirsiz|unknown/i.test(e.message))return;go.disabled=false}},'btn primary');go.disabled=false;
+  body.append(field(tr('Alıcı','To'),recipient),holder,field(tr('Konu','Subject'),subject),field(tr('Metin','Message'),text),msg,go,B(tr('E-posta bağlantısı','Email connection'),()=>{close();settings()}))
  }
  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-bk-outlook-settings],[data-bk-mail-recipient]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(!allowed())return;if(b.hasAttribute('data-bk-outlook-settings'))settings();else compose(b.dataset.bkMailRecipient)},true);
- window.BKOutlook={status,settings,compose,connect,ensureReady,send,sendRequest,clearRequestAttempt,attemptInfo,clear,message};
+ window.BKOutlook={copyOptions,draftUrl,bindDraft,status,settings,compose,connect,ensureReady,send,sendRequest,clearRequestAttempt,attemptInfo,clear,message};
 })();
