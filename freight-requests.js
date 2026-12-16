@@ -59,6 +59,87 @@ function recipientGroups(contacts){
  for(const c of contacts){const k=key(c.company);if(!m.has(k))m.set(k,{key:k,company:c.company,addresses:[]});const g=m.get(k);if(!g.addresses.some(a=>a.email.toLowerCase()===c.email.toLowerCase()))g.addresses.push(c)}
  return [...m.values()];
 }
+function deliveryTools(read,selected,draft,token,primary){
+ const area=E('div',undefined,'bk-delivery'),line=note(''),tools=E('div',undefined,'bk-ops-buttons'),links=E('div',undefined,'bk-ops-buttons');
+ const me=s(session?.user?.email);
+ let ready=null;
+ line.setAttribute('role','status');
+ function show(value){line.textContent=value;line.scrollIntoView({block:'nearest'})}
+ function makeUrl(to,v,opts){
+  const base='mailto:'+encodeURIComponent(to).replace(/%40/g,'@')+'?subject='+encodeURIComponent(v.subject.replace(/[\r\n]+/g,' '))+'&body='+encodeURIComponent(v.body.replace(/\r?\n/g,'\r\n'));
+  return window.BKOutlook.draftUrl(base,opts)
+ }
+ function validDraft(){
+  const v=draft();
+  if(!v)return null;
+  if(!s(v.subject)||!s(v.body)){show(t('Konu ve metni doldurun.','Enter a subject and message.'));return null}
+  return v
+ }
+ function openMail(to,v,opts){
+  const url=makeUrl(to,v,opts);
+  if(!url){show(t('Taslak uzun. Metni kopyalayın.','Long draft. Copy the text.'));return}
+  show(t('Gönderimi posta uygulamasında tamamlayın.','Finish sending in your mail app.'));
+  location.href=url;
+ }
+ const app=B(t('Posta uygulamasında aç','Open mail app'),()=>{
+  if(!alive(token)||busy)return;
+  const list=selected(),v=validDraft();if(!v)return;
+  if(!list.length){show(t('Önce firma seçin.','Select a company.'));return}
+  const opts=read(list);if(!opts)return;
+  if(list.length===1){openMail(list[0],v,opts);return}
+  links.replaceChildren();
+  show(t('Her firma için ayrı taslak açın.','Open one draft per company.'));
+  for(const to of list)links.append(B(to,()=>{
+   if(!alive(token)||busy)return;
+   const current=selected();if(!current.includes(to))return;
+   const latest=validDraft(),copy=read(current);if(latest&&copy)openMail(to,latest,copy)
+  }))
+ });
+ const self=B(t('Kendime gönder','Send to myself'),async()=>{
+  if(!alive(token)||busy||!me)return;
+  const v=validDraft();if(!v)return;
+  if(ready===false){openMail(me,v,{});return}
+  busy=true;self.disabled=true;show(t('Kopya hazırlanıyor…','Preparing copy…'));
+  try{
+   await window.BKOutlook.send(me,v.subject,v.body);
+   if(alive(token))show(t('Kopya yalnızca kendi adresiniz için kabul edildi. ','Copy accepted only for ')+me)
+  }catch(e){
+   if(alive(token)){show(s(e.message));if(e.definite!==false)self.disabled=false}
+  }finally{if(alive(token))busy=false}
+ });
+ const copy=B(t('Metni kopyala','Copy text'),async()=>{
+  if(!alive(token)||busy)return;
+  const v=validDraft();if(!v)return;
+  try{await navigator.clipboard.writeText(v.subject+'\n\n'+v.body);show(t('Konu ve metin kopyalandı.','Subject and message copied.'))}
+  catch{const box=ta(v.subject+'\n\n'+v.body,6);box.readOnly=true;links.replaceChildren(box);box.select()}
+ });
+ tools.append(app);if(me)tools.append(self);tools.append(copy);
+ area.append(tools,links,line,note(t('Kendime gönder yalnızca kendi adresinize gider. Firma, CC ve BCC alıcılarına iletilmez.','A self copy excludes companies, CC and BCC.')));
+ const check=async()=>{
+  if(!window.BKOutlook?.ensureReady)return;
+  try{ready=await window.BKOutlook.ensureReady()}catch(err){
+   if(!alive(token)||busy||!area.isConnected)return;
+   ready=false;line.textContent=s(err.message)+' '+t('Posta uygulamasında devam edebilirsiniz.','Continue in your mail app.');
+  }
+  if(!alive(token)||busy||!area.isConnected||ready!==false)return;
+  if(!line.textContent)line.textContent=t('Panel gönderimi hazır değil. Posta uygulamasında devam edin.','Panel sending unavailable. Continue in your mail app.');
+  const connection=window.BKOutlook.status();
+  if(connection.checked&&!connection.configured){
+   const setup=E('a',t('Posta ayarlarını aç','Open mail settings'),'btn');
+   setup.href='https://supabase.com/dashboard/project/spiqmkezfromczckzgjj/functions/secrets';setup.target='_blank';setup.rel='noopener noreferrer';
+   tools.append(setup)
+  }
+  app.classList.add('bk-rfq-send');self.textContent=t('Kendime taslak aç','Draft to myself');
+  if(primary)primary.hidden=true;
+  const retry=B(t('Bağlantıyı yenile','Refresh connection'),async()=>{
+   if(!alive(token)||busy)return;retry.disabled=true;
+   try{if(await window.BKOutlook.ensureReady()&&alive(token)){ready=true;retry.remove();app.classList.remove('bk-rfq-send');self.textContent=t('Kendime gönder','Send to myself');if(primary)primary.hidden=false;show(t('Panel gönderimi hazır.','Panel sending ready.'))}}
+   catch(e){if(alive(token))show(s(e.message))}finally{retry.disabled=false}
+  });tools.append(retry)
+ };
+ queueMicrotask(check);
+ return area
+}
 function compose(seed={}){
  if(!alive()||busy)return;view='active';const token=++generation;const batchId=crypto.randomUUID(),ports=list('ports').filter(x=>s(x.country)&&s(x.port)),countries=distinct(ports.map(x=>x.country));
  if(!ports.length){setBody(note(t('Önce Navlun Teklifleri bölümünde ülke ve limanı tanımlayın.','Add a country and port under Freight Quotations first.')));return}
@@ -110,12 +191,17 @@ function compose(seed={}){
  subject.maxLength=250;message.maxLength=8000;cargo.maxLength=300;notes.maxLength=2000;
  let edited=false,changed=false,pending=null;
  function values(){return {origin:origin.value,country:country.value,port:port.value,equipment:equipment.value,count:Number(count.value),lang:lang.value,cargo:s(cargo.value),weight:s(weight.value),loading:loading.value,reference:s(reference.value),notes:s(notes.value)}}
- function update(force=false){displaySelection();if(edited&&!force){changed=true;info.textContent=t('Seçimler değişti. Düzenlediğiniz metni korudum. Gerekirse yeniden oluşturun.','Selections changed. Your edits are preserved; regenerate if needed.');return}const v=emailParts(values());subject.value=v.subject;message.value=v.body;edited=false;changed=false;info.textContent=chosen.size?chosen.size+' '+t('firma seçildi. Gönder düğmesi her firmaya ayrı bir e-posta yollar.','companies selected. Send creates one email per company.'):t('Forwarder seçin; taslak otomatik hazırlanır.','Select forwarders; draft is generated automatically.')}
+ function update(force=false){displaySelection();if(edited&&!force){changed=true;info.textContent=t('Seçimler değişti. Düzenlediğiniz metni korudum. Gerekirse yeniden oluşturun.','Selections changed. Your edits are preserved; regenerate if needed.');return}const v=emailParts(values());subject.value=v.subject;message.value=v.body;edited=false;changed=false;info.textContent=chosen.size?chosen.size+' '+t('firma seçildi. Panelden gönderin veya posta uygulamasında açın.','companies selected. Send creates one email per company.'):t('Forwarder seçin; taslak otomatik hazırlanır.','Select forwarders; draft is generated automatically.')}
  function applyOrder(){const r=saved.find(x=>x.id===order.value);if(!r)return;const x=r.record,route=ports.find(p=>key(p.country)===key(x.country)&&key(p.port)===key(x.port));if(route){country.value=countries.find(c=>key(c)===key(route.country))||route.country;portsForCountry(route.port)}if(originValues.includes(x.loadingPort))origin.value=x.loadingPort;const eq=s(x.containerType);if(equip.includes(eq))equipment.value=eq;if(countOptions.some(([v])=>v===String(x.containerCount)))count.value=String(x.containerCount);reference.value=r.ref;loading.value=/^\d{4}-\d{2}-\d{2}$/.test(x.loading||'')?x.loading:'';if(r.id.startsWith('d:')){try{const c=window.BK.calcDoc(x);if(c?.rows?.length&&c.rows.every(y=>Number.isFinite(y.qty)&&y.qty>0))weight.value=String(c.net)+' kg'}catch{}}update()}
  const actions=E('div',undefined,'bk-ops-buttons bk-mail-actions');
  const send=sendButton(t('Panelden gönder','Send from panel'),()=>submit(true));
  const save=B(t('Taslak olarak kaydet','Save draft'),()=>submit(false));
  const copies=E('div'),readCopies=window.BKOutlook?.copyOptions(copies);
+ const delivery=deliveryTools(readCopies,()=>[...chosen.values()].map(x=>x.email),()=>{
+  if(!origin.value||!country.value||!port.value){info.textContent=t('Yükleme yeri, ülke ve limanı seçin.','Choose a loading location, country and port.');(!origin.value?origin:!country.value?country:port).focus();return null}
+  if(changed){info.textContent=t('Seçimler değişti. Önce taslağı yeniden oluşturun.','Selections changed. Regenerate the draft first.');info.scrollIntoView({block:'center'});return null}
+  return {subject:subject.value,body:message.value}
+ },token,send);
  const recipients=note('');recipients.classList.add('bk-recipient-summary');
  info.setAttribute('role','status');
  function displaySelection(){
@@ -125,14 +211,21 @@ function compose(seed={}){
  }
  async function submit(now){
   if(!alive(token)||busy||now&&pending)return;
-  const opts=now?readCopies?.([...chosen.values()].map(x=>x.email)):null;
-  if(now&&!opts)return;
+  const opts=readCopies?.([...chosen.values()].map(x=>x.email));
+  if(!opts)return;
   if(now&&chosen.size>30){info.textContent=t('Tek seferde en fazla 30 e-posta gönderilebilir. Seçimi azaltın veya taslak kaydedin.','Send up to 30 emails at once. Reduce selection or save drafts.');return}
   if(!pending){
    const v=values(),route=ports.find(x=>key(x.country)===key(v.country)&&key(x.port)===key(v.port));
    if(!chosen.size||!v.origin||!route||!v.equipment||!Number.isInteger(v.count)||v.count<1||v.count>999||!s(subject.value)||!s(message.value)){info.textContent=t('En az bir forwarder ve sevkiyat bilgilerini seçin.','Select at least one forwarder and shipment details.');return}
    if(changed){info.textContent=t('Seçimler değişti. Önce taslağı yeniden oluşturun.','Selections changed. Regenerate the draft first.');return}
    try{pending=makeBatchRows({...v,country:route.country,port:route.port,subject:s(subject.value),body:s(message.value)},[...chosen.values()],batchId,()=>crypto.randomUUID())}catch(err){info.textContent=s(err.message);return}
+   if(now){
+    busy=true;
+    try{if(!await window.BKOutlook.ensureReady())throw Error(t('Posta uygulamasında devam edin.','Continue in your mail app.'))}
+    catch(err){pending=null;if(alive(token)){info.textContent=s(err.message);info.scrollIntoView({block:'center'})}return}
+    finally{if(alive(token))busy=false}
+    if(!alive(token))return
+   }
    // Keep the original request IDs and payload unchanged if the connection fails.
    for(const control of body.querySelectorAll('input,textarea,select,button'))control.disabled=true;
   }
@@ -160,12 +253,15 @@ function compose(seed={}){
     const report=E('section',undefined,'bk-feedback-detail bk-mail-report');
     report.setAttribute('role','status');
     report.append(E('h3',count+' / '+pending.length+' '+t('ileti posta sunucusunca kabul edildi','messages accepted by the mail server')));
-    if(reason)report.append(note(pending[count].payload.company+' · '+reason),note(t('Kayıtlar korundu. Yeniden göndermeden önce talep durumlarını kontrol edin.','Requests saved. Review their status before sending again.')));
+    if(reason) report.append(note(pending[count].payload.company+' · '+reason),note(t('Kayıtlar korundu. Yeniden göndermeden önce talep durumlarını kontrol edin.','Requests saved. Review their status before sending again.')));
     else report.append(note(t('Talepler kaydedildi. Teslimat ayrıca doğrulanmalıdır.','Requests saved. Delivery is not confirmed.')));
-    report.append(B(t('Talepleri aç','Open requests'),()=>pending.length===1?detail(pending[0].id):batchView(batchId),true),B(t('Yeni talep','New request'),()=>compose()));
+    if(reason&&count<pending.length&&pending.length===1){
+     report.append(note(t('Ayrıntılarda alıcılarınızı kontrol edip posta uygulamasında devam edebilirsiniz.','Review recipients in the details before continuing in your mail app.')))
+    }
+    report.append(B(t('Talepleri aç','Open requests'),()=>pending.length===1?detail(pending[0].id,opts):batchView(batchId,opts),true),B(t('Yeni talep','New request'),()=>compose()));
     setBody(report);return
    }
-   busy=false;if(pending.length===1)await detail(pending[0].id);else await batchView(batchId);
+   busy=false;if(pending.length===1)await detail(pending[0].id,opts);else await batchView(batchId,opts);
   }catch(err){if(alive(token)){info.textContent=t('Kayıt teyit edilemedi. Aynı talepleri tekrar deneyin; yeni talep açmadan önce geçmişi kontrol edin. ','Save not verified. Retry the same requests; check history before starting new ones. ')+s(err.message).slice(0,140);save.textContent=t('Taslağı kaydetmeyi tekrar dene','Retry saving drafts')}}
   finally{if(alive(token)){busy=false;save.disabled=false}}
  }
@@ -173,7 +269,7 @@ function compose(seed={}){
  grid.append(field(t('Yükleme yeri','Loading location'),origin),field(t('Ülke','Country'),country),field(t('Varış limanı','Destination port'),port),field(t('Konteyner tipi','Equipment'),equipment),field(t('Adet','Count'),count),field(t('Dil','Language'),lang));
  preview.append(E('h3',t('Hazır e-posta','Ready email')),field(t('Konu','Subject'),subject),field(t('Metin','Message'),message),B(t('Taslağı yeniden oluştur','Regenerate draft'),()=>update(true)),info);
  actions.append(send,save);
- setBody(bar(t('Hızlı fiyat iste','Quick rate request'),[B(t('Talepler','Requests'),()=>{if(!busy)void history()}),B(t('Diğer e-postalar','Other emails'),()=>{if(busy)return;close();window.BKOperations.open('mail',{kind:'product'})})]),contact,grid,extra,preview,copies,recipients,actions);
+ setBody(bar(t('Hızlı fiyat iste','Quick rate request'),[B(t('Talepler','Requests'),()=>{if(!busy)void history()}),B(t('Diğer e-postalar','Other emails'),()=>{if(busy)return;close();window.BKOperations.open('mail',{kind:'product'})})]),contact,grid,extra,preview,copies,recipients,actions,delivery);
  country.addEventListener('change',()=>{portsForCountry();update()});order.addEventListener('change',applyOrder);for(const x of [origin,port,equipment,count,lang,cargo,weight,loading,reference,notes]){x.addEventListener('input',()=>update());x.addEventListener('change',()=>update())}for(const x of [subject,message])x.addEventListener('input',()=>{edited=true});paintRecipients();update()
 }
 let view='active';
@@ -262,7 +358,7 @@ function showSentCc(container,payload){
  container.append(note('CC: '+(addresses.join(', ')||t('Kimse eklenmedi','None'))));
 }
 function bekirCcOption(container,batch=false){return window.BKOutlook.copyOptions(container,batch)}
-async function batchView(id){
+async function batchView(id,opts=null){
  if(!alive()||busy||!batchKey(id))return;view='active';const token=++generation;
  const head=bar(t('Toplu fiyat talebi','Batch freight request'),[B(t('Talepler','Requests'),()=>void history()),B(t('Yenile','Refresh'),()=>void batchView(id))]);setBody(head,note(t('Yükleniyor…','Loading…')));
  try{
@@ -273,6 +369,7 @@ async function batchView(id){
   if(!alive(token))return;const qMap=new Map((quotes||[]).map(q=>[q.record_id,q.payload])),v=rows[0].payload,waiting=rows.filter(r=>!qMap.has(r.id)&&r.status==='prepared').length,sent=rows.filter(r=>!qMap.has(r.id)&&r.status==='sent').length,done=rows.filter(r=>qMap.has(r.id)).length;
   const overview=E('section',undefined,'bk-feedback-detail');overview.append(E('h3',v.origin+' → '+v.port+' · '+v.count+' × '+v.equipment),note(rows.length+' '+t('firma','companies')+' · '+waiting+' '+t('taslak','drafts')+' · '+sent+' '+t('cevap bekliyor','awaiting reply')+' · '+done+' '+t('teklif','quotes')));
   const cc=window.BKOutlook&&rows.some(r=>r.status==='prepared'&&!qMap.has(r.id)&&!window.BKOutlook.attemptInfo(r))?bekirCcOption(overview,true):null;
+  if(opts&&cc)cc.fill(opts);
 
   const cards=E('div',undefined,'bk-feedback-list'),msg=note('');
   for(const r of [...rows].sort((a,b)=>a.payload.company.localeCompare(b.payload.company,'tr'))){
@@ -281,7 +378,7 @@ async function batchView(id){
    showSentCc(card,p);lifecycle(card,r,token);
    if(q)card.append(note(money(Number(q.price))+' USD · '+t('tabloya aktarıldı','saved to table')));
    const actions=E('div',undefined,'bk-ops-buttons');
-   if(!q&&r.status==='prepared'&&window.BKOutlook){const attempt=window.BKOutlook.attemptInfo(r);if(attempt){actions.append(note(t('Gönderim teyidi gerekli; Posta sunucusu kayıtlarını kontrol edin; emin olmadan yeniden göndermeyin.','Send verification required; check mail-server logs; do not resend without verification.')),B(t('Gönderim işaretini kaldır','Clear send marker'),()=>clearAttempt(r.id,token,msg,()=>batchView(id))))}else actions.append(sendButton(t('Panelden gönder','Send from panel'),async()=>{if(!alive(token)||busy)return;const options=cc?.(rows.map(x=>x.payload.recipient));if(!options)return;busy=true;try{await window.BKOutlook.sendRequest(r.id,p,options);if(alive(token)){busy=false;toast(t('SMTP sunucusu gönderimi kabul etti.','SMTP server accepted the send.'));void batchView(id)}}catch(e){if(alive(token)){msg.textContent=s(e.message);toast(s(e.message));busy=false;void batchView(id)}}finally{if(alive(token))busy=false}},true))}
+   if(!q&&r.status==='prepared'&&window.BKOutlook){const attempt=window.BKOutlook.attemptInfo(r);if(attempt){actions.append(note(t('Gönderim teyidi gerekli; Posta sunucusu kayıtlarını kontrol edin; emin olmadan yeniden göndermeyin.','Send verification required; check mail-server logs; do not resend without verification.')),B(t('Gönderim işaretini kaldır','Clear send marker'),()=>clearAttempt(r.id,token,msg,()=>batchView(id))))}else actions.append(sendButton(t('Panelden gönder','Send from panel'),async()=>{if(!alive(token)||busy)return;const options=cc?.(rows.map(x=>x.payload.recipient));if(!options)return;busy=true;try{await window.BKOutlook.sendRequest(r.id,p,options);if(alive(token)){busy=false;toast(t('SMTP sunucusu gönderimi kabul etti.','SMTP server accepted the send.'));void batchView(id)}}catch(e){if(alive(token)){msg.textContent=s(e.message);msg.setAttribute('role','alert');msg.scrollIntoView({block:'nearest'});busy=false;if(e.definite===false)void batchView(id,options)}}finally{if(alive(token))busy=false}},true))}
    if(!q&&r.status==='prepared'){
     const url=outlookUrl(p),web=E('a',t('Outlook’ta hazırla','Compose in Outlook'),'btn');web.href=url;web.target='_blank';web.rel='noopener noreferrer';
     window.BKOutlook?.bindDraft(web,cc,rows.map(x=>x.payload.recipient));const other=window.BKOutlook.alternatives();actions.append(other.parentNode);if(!window.BKOutlook?.attemptInfo(r)){if(url.length<=7000)other.append(web);else other.append(B(t('E-posta ayrıntıları','Email details'),()=>void detail(r.id)))}
@@ -294,10 +391,11 @@ async function batchView(id){
    if(actions.childElementCount)card.append(actions);cards.append(card);
   }
   const prepared=rows.filter(r=>r.status==='prepared'&&!qMap.has(r.id)&&!window.BKOutlook?.attemptInfo(r));if(prepared.length>1&&window.BKOutlook){cards.classList.add('bk-batch-individual');overview.append(note(prepared.map(r=>r.payload.recipient).join(' · ')),sendButton(t(prepared.length+' firmaya ayrı gönder','Send '+prepared.length+' prepared requests'),async()=>{if(!alive(token)||busy)return;if(prepared.length>30){toast(t('Tek seferde en fazla 30 ileti gönderilebilir.','Send at most 30 messages at a time.'));return}try{if(!await window.BKOutlook.ensureReady()){msg.textContent=t('Önce Ayarlar → E-posta bağlantısı üzerinden SMTP ayarını tamamlayın.','Complete SMTP setup in Settings → Email connection.');return}}catch(e){msg.textContent=e.message;return}if(!alive(token)||busy)return;const ccOptions=cc?.(rows.map(x=>x.payload.recipient));if(!ccOptions)return;if(!alive(token)||busy)return;busy=true;let sent=0;try{for(const r of prepared){if(!alive(token))break;await window.BKOutlook.sendRequest(r.id,r.payload,ccOptions);sent++}if(alive(token))toast(sent+'/'+prepared.length+' '+t('gönderim SMTP sunucusu tarafından kabul edildi.','sends accepted by the SMTP server.'))}catch(e){if(alive(token))toast(sent+'/'+prepared.length+' · '+s(e.message))}finally{if(alive(token)){busy=false;void batchView(id)}}},true));}
+  if(cc&&prepared.length&&prepared.every(r=>r.payload.subject===prepared[0].payload.subject&&r.payload.body===prepared[0].payload.body))overview.append(deliveryTools(cc,()=>prepared.map(x=>x.payload.recipient),()=>prepared[0].payload,token,overview.querySelector('.bk-rfq-send')));
   setBody(head,overview,cards,msg);
  }catch(e){if(alive(token))setBody(head,note(t('Toplu talep yüklenemedi.','Could not load batch.')),B(t('Tekrar dene','Retry'),()=>void batchView(id)))}
 }
-async function detail(id){
+async function detail(id,opts=null){
  if(!alive()||busy)return;const token=++generation;const head=bar(t('Talep ayrıntısı','Request details'),[B(t('Talepler','Requests'),()=>void history(view))]);setBody(head,note(t('Yükleniyor…','Loading…')));
  try{const [rows,quotes]=await Promise.all([api(requestPath+'?id=eq.'+encodeURIComponent(id)+'&select=*'),api('panel_records?kind=eq.quotes&record_id=eq.'+encodeURIComponent(id)+'&select=record_id,payload')]);if(!alive(token))return;const r=rows?.[0];if(!r){setBody(head,note(t('Talep bulunamadı.','Request not found.')));return}
  const v=r.payload,existing=quotes?.[0]?.payload,box=E('section',undefined,'bk-feedback-detail'),actions=E('div',undefined,'bk-ops-buttons'),msg=note('');
@@ -311,10 +409,12 @@ async function detail(id){
  lifecycle(box,r,token);
  if(v.bkTrashedAt){setBody(bar(t('Çöp kutusu','Trash'),[B(t('Geri','Back'),()=>history('trash'))]),box);return}
  const cc=!existing&&r.status==='prepared'&&window.BKOutlook&&!window.BKOutlook.attemptInfo(r)?bekirCcOption(actions):null;
- if(!existing&&r.status==='prepared'&&window.BKOutlook){if(window.BKOutlook.attemptInfo(r)){actions.append(note(t('Önceki gönderim teyit bekliyor. Gönderilen Öğeler’i kontrol edin.','Previous send needs verification. Check Sent Items.')),B(t('Gönderim işaretini kaldır','Clear send marker'),()=>clearAttempt(id,token,msg,()=>detail(id))))}else actions.append(sendButton(t('Panelden gönder','Send from panel'),async()=>{if(!alive(token)||busy)return;const options=cc?.(v.recipient);if(!options)return;busy=true;try{await window.BKOutlook.sendRequest(id,v,options);if(alive(token)){busy=false;toast(t('SMTP sunucusu gönderimi kabul etti.','SMTP server accepted the send.'));void detail(id)}}catch(e){if(alive(token)){msg.textContent=s(e.message);toast(s(e.message));busy=false;void detail(id)}}finally{if(alive(token))busy=false}},true))}
+ if(opts&&cc)cc.fill(opts);
+ if(!existing&&r.status==='prepared'&&window.BKOutlook){if(window.BKOutlook.attemptInfo(r)){actions.append(note(t('Önceki gönderim teyit bekliyor. Gönderilen Öğeler’i kontrol edin.','Previous send needs verification. Check Sent Items.')),B(t('Gönderim işaretini kaldır','Clear send marker'),()=>clearAttempt(id,token,msg,()=>detail(id))))}else actions.append(sendButton(t('Panelden gönder','Send from panel'),async()=>{if(!alive(token)||busy)return;const options=cc?.(v.recipient);if(!options)return;busy=true;try{await window.BKOutlook.sendRequest(id,v,options);if(alive(token)){busy=false;toast(t('SMTP sunucusu gönderimi kabul etti.','SMTP server accepted the send.'));void detail(id)}}catch(e){if(alive(token)){msg.textContent=s(e.message);msg.setAttribute('role','alert');msg.scrollIntoView({block:'nearest'});if(e.definite===false){actions.querySelector('.bk-rfq-send')?.remove();actions.querySelector('.bk-delivery')?.remove();other.parentNode.remove()}busy=false}}finally{if(alive(token))busy=false}},true))}
+ if(cc)actions.append(deliveryTools(cc,()=>[v.recipient],()=>v,token,actions.querySelector('.bk-rfq-send')));
  window.BKOutlook?.bindDraft(web,cc,v.recipient);window.BKOutlook?.bindDraft(local,cc,v.recipient);
  const other=window.BKOutlook.alternatives();
- if(r.status!=='cancelled'&&!window.BKOutlook?.attemptInfo(r)){web.classList.remove('primary');if(url.length<=7000)other.append(web);if(local.href.length<=7000)other.append(local);other.append(copy)}
+ if(r.status!=='cancelled'&&!window.BKOutlook?.attemptInfo(r)){web.classList.remove('primary');if(url.length<=7000)other.append(web);if(!cc){if(local.href.length<=7000)other.append(local);other.append(copy)}}
  async function mark(status){if(!alive(token)||busy||!confirm(status==='sent'?t('E-postayı gerçekten gönderdiniz mi?','Did you actually send the email?'):t('Talebi iptal etmek istiyor musunuz?','Cancel this request?')))return;busy=true;try{const out=await api(requestPath+'?id=eq.'+id+'&status=eq.'+r.status+'&updated_at=eq.'+encodeURIComponent(r.updated_at)+'&select=*',{method:'PATCH',headers:{Prefer:'return=representation'},body:{status}});if(!out?.length)throw Error('Durum değişti; tekrar açın.');if(alive(token)){busy=false;if(status==='cancelled')void history();else void detail(id)}}catch(e){if(alive(token))msg.textContent=s(e.message)}finally{if(alive(token))busy=false}}
  if(!existing&&r.status!=='cancelled'){if(r.status==='prepared')other.append(B(t('Gönderildi olarak işaretle','Mark as sent'),()=>void mark('sent')));if(!window.BKOutlook?.attemptInfo(r))actions.append(B(t('Gelen teklifi işle','Import received quotation'),()=>reply(r),r.status==='sent'),B(t('Talebi iptal et','Cancel request'),()=>void mark('cancelled')))}
  if(existing)actions.append(B(t('Navlun tablosundaki teklif','Quotation in table'),()=>{if(!alive(token))return;close();window.BKEnhance?.goRecord('quotes',existing.id)},true));

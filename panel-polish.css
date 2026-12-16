@@ -255,3 +255,11 @@
 }
 :root body #bkFreightDialog .bk-batch-individual button.btn.bk-rfq-send::before{display:none}
 :root body #bkFreightDialog .bk-batch-individual button.btn.bk-rfq-send:hover{background:var(--hover)!important}
+
+#bkFreightDialog .bk-delivery{flex:1 0 100%;width:100%;min-width:0;display:grid;gap:7px}
+#bkFreightDialog .bk-delivery .bk-ops-buttons:empty,#bkFreightDialog .bk-delivery p:empty,#bkFreightDialog .bk-rfq-send[hidden]{display:none!important}
+#bkFreightDialog .bk-delivery [role=status]{font-size:13px;line-height:1.5;font-weight:600;color:var(--ink);margin:0;padding:9px;background:var(--bg);border-radius:8px;overflow-wrap:anywhere}
+#bkFreightDialog .bk-delivery .btn{min-width:0;overflow-wrap:anywhere;white-space:normal}
+#bkFreightDialog .bk-delivery .bk-ops-buttons{margin:0}
+#bkFreightDialog .bk-delivery p{margin:0}
+@media(max-width:540px){#bkFreightDialog .bk-delivery .btn:first-child{flex-basis:100%}}

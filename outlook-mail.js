@@ -47,7 +47,14 @@
   if(!response.ok||!v?.ok){const known=errors[v?.code],definite=action!=='send'||v?.definite===true;throw fail(!definite?unknown():known?tr(...known):tr('SMTP işlemi başarısız (','SMTP operation failed (')+(v?.code||response.status)+').',definite)}
   return v
  }
- async function check(){
+ let checking=null;
+ function check(){
+  const owner=uid();
+  if(checking?.owner===owner)return checking.pending;
+  const pending=loadConnection().finally(()=>{if(checking?.pending===pending)checking=null});
+  checking={owner,pending};return pending
+ }
+ async function loadConnection(){
   const owner=uid(),previous=current(),v=await call('status');if(!allowed()||uid()!==owner)throw fail(tr('Oturum değişti.','Session changed.'),true);
   if(email(v.email)!==email(session.user.email))throw fail(tr('Gönderen hesabı eşleşmedi.','Sender account mismatch.'),true);
   connection={owner,checkedAt:Date.now(),email:v.email,configured:v.configured===true,secretName:v.secretName,tested:!!previous?.tested&&v.configured===true};return connection
@@ -172,7 +179,7 @@
    E('small',tr('Adresleri virgülle ayırın. Rehberi Navlun Teklifleri → Forwarder rehberi bölümünden düzenleyebilirsiniz.','Separate addresses with commas. Manage contacts in Freight Quotations → Forwarder directory.')));
   if(batch)box.append(E('small',tr('Bu alıcılar her firmanın ayrı e-postasına eklenir.','Copies apply to each separate email.')));
   container.append(box);
-  return (to=[])=>{
+  const read=(to=[])=>{
    paint();
    const primary=[to].flat().map(email),addresses=parseCopies(cc.value),blind=parseCopies(bcc.value);
    for(const x of [cc,bcc]){
@@ -181,6 +188,8 @@
    }
    return {addresses,bcc:blind};
   };
+  read.fill=opts=>{cc.value=(opts?.addresses||[]).join(', ');bcc.value=(opts?.bcc||[]).join(', ');paint()};
+  return read;
  }
  function draftUrl(url,opts){
   if(!opts)return '';
