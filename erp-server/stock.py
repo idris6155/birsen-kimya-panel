@@ -101,3 +101,54 @@ def post(path, actor, request, kind, lot, **fields):
         db.execute('INSERT INTO events(request,actor,body,result) VALUES (?,?,?,?)',
                    (request, actor, body, json.dumps(result)))
         return result
+
+
+
+def produce(path, actor, request, output_lot, product, grams, expiry, inputs):
+    """Atomically consume released inputs and receive one quarantined output.
+
+    Server caller must validate the approved recipe and authenticated actor before
+    calling. This service enforces quantity, lot eligibility and idempotency;
+    it does not implement a recipe approval workflow.
+    """
+    if not all(isinstance(s, str) and 0 < len(s.strip()) <= 160
+               for s in (actor, request, output_lot, product)):
+        raise ValueError('Invalid identifiers')
+    if type(grams) is not int or not 0 < grams <= 10**12:
+        raise ValueError('Invalid output grams')
+    if not isinstance(inputs, dict) or not 1 <= len(inputs) <= 500:
+        raise ValueError('Specify input lot quantities')
+    if any(not isinstance(k, str) or not 0 < len(k.strip()) <= 160
+           or type(v) is not int or not 0 < v <= 10**12
+           for k, v in inputs.items()):
+        raise ValueError('Invalid input lot quantities')
+    if output_lot in inputs or grams > sum(inputs.values()):
+        raise ValueError('Output exceeds inputs or duplicates lot')
+    expiry = date.fromisoformat(expiry).isoformat()
+    body = json.dumps(['produce', output_lot, product, grams, expiry, inputs], sort_keys=True)
+    with closing(connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        member = db.execute('SELECT role FROM members WHERE actor=?', (actor,)).fetchone()
+        if not member or member['role'] not in {'production', 'admin'}:
+            raise PermissionError('Operation outside assigned role')
+        old = db.execute('SELECT actor,body,result FROM events WHERE request=?', (request,)).fetchone()
+        if old:
+            if old['actor'] != actor or old['body'] != body:
+                raise ValueError('Request ID already used')
+            return json.loads(old['result'])
+        today = date.today().isoformat()
+        if expiry < today or db.execute('SELECT 1 FROM lots WHERE lot=?', (output_lot,)).fetchone():
+            raise ValueError('Invalid expiry or existing output lot')
+        for lot, qty in sorted(inputs.items()):
+            changed = db.execute(
+                "UPDATE lots SET grams=grams-? WHERE lot=? AND status='released' AND expiry>=? AND grams>=?",
+                (qty, lot, today, qty))
+            if not changed.rowcount:
+                raise ValueError('Insufficient eligible input: '+lot)
+        db.execute("INSERT INTO lots VALUES (?,?,?,?,'quarantine')",
+                   (output_lot, product, grams, expiry))
+        result = {'output': dict(db.execute('SELECT * FROM lots WHERE lot=?', (output_lot,)).fetchone()),
+                  'inputs': dict(inputs), 'loss_grams': sum(inputs.values())-grams}
+        db.execute('INSERT INTO events(request,actor,body,result) VALUES (?,?,?,?)',
+                   (request, actor, body, json.dumps(result)))
+        return result
