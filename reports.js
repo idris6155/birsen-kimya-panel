@@ -222,7 +222,7 @@
   const body=el.querySelector('.bk-confirm-body');body.style.maxHeight='65vh';body.style.overflowY='auto';
   const scoped=canSales()&&['crm','documents'].includes(k);
   if(scoped){
-   const initial=salesSnapshot(),f={...initial.f};f.view='products';
+   const initial=salesSnapshot(),f={...initial.f,period:'all',from:'',to:'',orderFrom:'',orderTo:''};f.view='products';
    const all=[...initial.m.rows,...initial.m.unlinked,...initial.m.sourceChecks];
    const fields=document.createElement('div');fields.className='bk-crm-filters';body.prepend(fields);
    const choices=document.createElement('div');body.append(choices);
