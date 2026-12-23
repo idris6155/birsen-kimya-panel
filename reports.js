@@ -316,7 +316,7 @@
   // Preserve product unit prices and separately reconcile explicitly approved order-level deductions.
   if(a.deductions!==undefined){if(!Array.isArray(a.deductions)||a.deductions.some(x=>!clean(x?.label)||positive(x?.amount)===null))continue;for(const x of a.deductions)lines.push({product:'adjustment:'+key(x.label),name:clean(x.label),qty:null,price:null,amount:-positive(x.amount)});}
   if(Math.abs(lines.reduce((z,x)=>z+x.amount,0)-sale)>0.011)continue;
-  const row={id:'drive:'+clean(d.driveId),ref,orderNo:clean(a.orderNo),date,...who,currency,source:'DRIVE',sourceId:clean(d.driveId),evidence:(c.sourceDocuments||[]).filter(x=>x.driveId&&x.driveId!==d.driveId&&(refs({...who,ref:clean(x.reference)})===refs({...who,ref})||(refs({...who,ref:clean(x.relatedSaleReference)})===refs({...who,ref})&&clean(x.salesReview?.logisticsId)===clean(o.id)))).map(x=>({id:clean(x.driveId),type:clean(x.type),amount:nonneg(x.amount),currency:clean(x.currency)})),logisticsId:clean(o.id),status:'Tamamlandı',archived:true,archiveOnly:true,sourceNote:clean(a.note||d.note),sale,qty,lines,issues:[],blocked:false,duplicate:false};
+  const row={id:'drive:'+clean(d.driveId),ref,orderNo:clean(a.orderNo),date,...who,currency,source:'DRIVE',sourceType:clean(d.type),sourceId:clean(d.driveId),evidence:(c.sourceDocuments||[]).filter(x=>x.driveId&&x.driveId!==d.driveId&&(refs({...who,ref:clean(x.reference)})===refs({...who,ref})||(refs({...who,ref:clean(x.relatedSaleReference)})===refs({...who,ref})&&clean(x.salesReview?.logisticsId)===clean(o.id)))).map(x=>({id:clean(x.driveId),type:clean(x.type),amount:nonneg(x.amount),currency:clean(x.currency)})),logisticsId:clean(o.id),status:'Tamamlandı',archived:true,archiveOnly:true,sourceNote:clean(a.note||d.note),sale,qty,lines,issues:[],blocked:false,duplicate:false};
   // Saved commercial orders take priority. Never count their archive copy twice.
   if(rows.some(x=>x.logisticsId===row.logisticsId||refs(x)===refs(row)||x.id===o.sourceDocumentId||x.id===o.documentId||(x.orderNo&&x.orderNo===row.orderNo&&identity(x)===identity(row))))continue;
   archivedCandidates.push(row)
@@ -558,7 +558,8 @@
  // Compact product-only reports are independent of the interface language.
  function compactSalesReport(s,lang='tr',onlyPI=false){
   const en=lang==='en',tr=(a,b)=>en?b:a,fmt=v=>new Intl.NumberFormat(en?'en-GB':'tr-TR',{maximumFractionDigits:6}).format(v);
-  const eligible=s.included.filter(r=>!r.blocked&&(!onlyPI||r.source==='PI100'));
+  const isPI100=r=>r.source==='PI100'||r.source==='DRIVE'&&/proforma\s*invoice/i.test(r.sourceType||'')&&/(?:100\s*%|%\s*100)/.test(r.sourceType||'');
+  const eligible=s.included.filter(r=>!r.blocked&&(!onlyPI||isPI100(r)));
   const groups=productTonnage(eligible),known=groups.filter(g=>g.known);
   if(!known.length)throw Error(tr('Seçilen kapsamda doğrulanmış ürün miktarı yok. Kaynak ve tarih filtrelerini kontrol edin.','No verified product quantities in this scope. Check the source and date filters.'));
   const kg=known.reduce((n,g)=>n+g.kg,0),active=known.reduce((n,g)=>n+g.active,0)/1000;
@@ -572,7 +573,7 @@
   const period=annual?'':s.from||s.to?[s.from||tr('Başlangıç','Beginning'),s.to||tr('Bugüne kadar','To date')].join(' – '):tr('Tüm tarihler','All dates');
   const range=s.range?.active?[s.range.ordered.find(r=>r.id===s.f.orderFrom)?.ref||tr('Başlangıç','Beginning'),s.range.ordered.find(r=>r.id===s.f.orderTo)?.ref||tr('Son kayıt','Last record')].join(' – '):'';
   const scope=[company,country,period,range,s.f.currency].filter(Boolean).join(' · ');
-  const pi=eligible.filter(r=>r.source==='PI100').length,other=eligible.length-pi;
+  const pi=eligible.filter(isPI100).length,other=eligible.length-pi;
   const notes=[tr('Kaynak: ','Source: ')+[pi?pi+' '+tr('adet %100 proforma','100% proforma invoice(s)'):null,other?other+' '+tr('kayıtlı kesin sipariş / doğrulanmış arşiv kaydı','recorded confirmed order(s) / verified archive record(s)'):null].filter(Boolean).join(' + ')+'.'];
   if(active>0)notes.push(tr('Toplama tamamlanmamış '+fmt(active)+' tonluk kesin sipariş dahildir.','The total includes '+fmt(active)+' tonnes of confirmed but not yet completed orders.'));
   const omitted=s.included.length-eligible.length,partial=groups.some(g=>g.missing)||eligible.some(r=>!r.lines?.length||r.issues?.includes('quantity')||Math.abs((r.qty??0)-(r.lines||[]).filter(x=>x.product&&!/^other:|^adjustment:/.test(x.product)).reduce((n,x)=>n+(Number.isFinite(x.qty)?x.qty:0),0))>0.001);
