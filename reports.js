@@ -240,7 +240,7 @@
    };
    if(!/^year:|^all$|^custom$/.test(f.period)){const [a,b]=salesPeriod(localDate(),f.period);f.period='custom';f.from=a;f.to=b}repaint();
    fields.addEventListener('change',e=>{const key=e.target.dataset.reportScope;if(!key)return;f[key]=e.target.value;if(key==='country')f.customer='';if(!['orderFrom','orderTo'].includes(key))f.orderFrom=f.orderTo='';repaint()});
-   setupReportChoices(choices,salesExportOptions(),format=>exportSalesSnapshot(salesSnapshot(f),format,choices),el);
+   setupSalesReportChoices(choices,(format,options)=>exportSalesSnapshot(salesSnapshot(f),format,choices,options),el);
   }else{
    const r=build(k),choices=document.createElement('div');body.append(choices);
    const options=r.sections.map((x,i)=>[String(i),x.title,!!x.rows.length]).filter(x=>x[2]);
@@ -555,6 +555,47 @@
 
  function salesExportOptions(){return [
   ['overview',t('Genel özet','Overview'),true],['tonnage',t('Ürün bazında tonaj','Product tonnage'),true],['orders',t('Sipariş ayrıntıları','Order details'),true],['products',t('Ürün tutarları','Product amounts'),false],['months',t('Aylık dağılım','Monthly breakdown'),false],['companies',t('Firma dağılımı','Company breakdown'),false],['countries',t('Ülke dağılımı','Country breakdown'),false],['lines',t('Ürün satırları / fiyatlar','Product lines / prices'),false],['reconcile',t('Tutar mutabakatı','Amount reconciliation'),false],['review',t('Eksik ve teyit bekleyen kayıtlar','Missing and unverified records'),false],['chart',t('Satış grafiği (PDF)','Sales chart (PDF)'),false]]}
+ // Compact product-only reports are independent of the interface language.
+ function compactSalesReport(s,lang='tr',onlyPI=false){
+  const en=lang==='en',tr=(a,b)=>en?b:a,fmt=v=>new Intl.NumberFormat(en?'en-GB':'tr-TR',{maximumFractionDigits:6}).format(v);
+  const eligible=s.included.filter(r=>!r.blocked&&(!onlyPI||r.source==='PI100'));
+  const groups=productTonnage(eligible),known=groups.filter(g=>g.known);
+  if(!known.length)throw Error(tr('Seçilen kapsamda doğrulanmış ürün miktarı yok. Kaynak ve tarih filtrelerini kontrol edin.','No verified product quantities in this scope. Check the source and date filters.'));
+  const kg=known.reduce((n,g)=>n+g.kg,0),active=known.reduce((n,g)=>n+g.active,0)/1000;
+  const labels=[...s.m.rows,...s.m.unlinked,...s.m.sourceChecks],customers=new Set(eligible.map(saleKey));
+  const company=(s.f.customer?labels.find(r=>saleKey(r)===s.f.customer)?.customer:customers.size===1?eligible[0]?.customer:'')||tr('Tüm firmalar','All companies');
+  const rawCountry=(s.f.country?labels.find(r=>geoKey(r.country)===s.f.country)?.country:new Set(eligible.map(r=>geoKey(r.country))).size===1?eligible[0]?.country:'')||'';
+  const countries={nijerya:'Nigeria',gana:'Ghana',irak:'Iraq',misir:'Egypt',tanzanya:'Tanzania',polonya:'Poland',gine:'Guinea',turkiye:'Türkiye',banglades:'Bangladesh',hindistan:'India',endonezya:'Indonesia',hollanda:'Netherlands',etiyopya:'Ethiopia',lubnan:'Lebanon',suriye:'Syria',afganistan:'Afghanistan',malezya:'Malaysia',tayland:'Thailand',filipinler:'Philippines',zimbabve:'Zimbabwe',zambiya:'Zambia',madagaskar:'Madagascar',guneyafrika:'South Africa',birlesikarapemirlikleri:'United Arab Emirates',suudiarabistan:'Saudi Arabia'};
+  const country=rawCountry?(en?countries[geoKey(rawCountry)]||rawCountry:rawCountry):tr('Tüm ülkeler','All countries');
+  const year=s.from?.slice(0,4),annual=year&&s.from===year+'-01-01'&&s.to===year+'-12-31';
+  const title=(annual?year+' ':'')+tr('Satış Tonajı','Sales Volume');
+  const period=annual?'':s.from||s.to?[s.from||tr('Başlangıç','Beginning'),s.to||tr('Bugüne kadar','To date')].join(' – '):tr('Tüm tarihler','All dates');
+  const range=s.range?.active?[s.range.ordered.find(r=>r.id===s.f.orderFrom)?.ref||tr('Başlangıç','Beginning'),s.range.ordered.find(r=>r.id===s.f.orderTo)?.ref||tr('Son kayıt','Last record')].join(' – '):'';
+  const scope=[company,country,period,range,s.f.currency].filter(Boolean).join(' · ');
+  const pi=eligible.filter(r=>r.source==='PI100').length,other=eligible.length-pi;
+  const notes=[tr('Kaynak: ','Source: ')+[pi?pi+' '+tr('adet %100 proforma','100% proforma invoice(s)'):null,other?other+' '+tr('kayıtlı kesin sipariş / doğrulanmış arşiv kaydı','recorded confirmed order(s) / verified archive record(s)'):null].filter(Boolean).join(' + ')+'.'];
+  if(active>0)notes.push(tr('Toplama tamamlanmamış '+fmt(active)+' tonluk kesin sipariş dahildir.','The total includes '+fmt(active)+' tonnes of confirmed but not yet completed orders.'));
+  const omitted=s.included.length-eligible.length,partial=groups.some(g=>g.missing)||eligible.some(r=>!r.lines?.length||r.issues?.includes('quantity')||Math.abs((r.qty??0)-(r.lines||[]).filter(x=>x.product&&!/^other:|^adjustment:/.test(x.product)).reduce((n,x)=>n+(Number.isFinite(x.qty)?x.qty:0),0))>0.001);
+  if(omitted||partial||s.unknown?.length||s.dated?.some(r=>r.duplicate)||s.loadedMissing?.length||s.otherMissing?.length)notes.push(tr('Eksik, seçilen kaynak dışında kalan veya teyit bekleyen miktarlar toplama dahil edilmemiştir.','Missing, out-of-source or unverified quantities are not included.'));
+  const headers=[tr('Ürün','Product'),tr('Toplam (ton)','Total (tonnes)')],values=known.map(g=>[g.name,g.tonnes]);
+  return {kind:'sales',title,date:localDate(),lang:en?'en':'tr',scope,notes,headers,values,total:kg/1000,totalLabel:tr('GENEL TOPLAM','GRAND TOTAL')};
+ }
+ function compactSalesHTML(r){
+  const fmt=v=>new Intl.NumberFormat(r.lang==='en'?'en-GB':'tr-TR',{maximumFractionDigits:6}).format(v);
+  return '<!doctype html><html lang="'+esc(r.lang)+'"><head><meta charset="utf-8"><title>'+esc(r.title)+'</title><style>@page{size:A4 portrait;margin:15mm}*{box-sizing:border-box}body{margin:0;background:white;color:#202b39;font:11pt/1.35 Arial,sans-serif}main{max-width:180mm;margin:0 auto}.brand{font-size:10pt;font-weight:700;color:#243854;margin-bottom:3mm}h1{font-size:23pt;margin:0 0 1mm;line-height:1.2}.scope{font-size:11pt;margin:0 0 9mm;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table-header-group}th,td{padding:3.1mm 4mm;text-align:left;overflow-wrap:anywhere}th{background:#243854;color:white;font-weight:bold}th:last-child,td:last-child{text-align:right;width:28%;font-variant-numeric:tabular-nums}td:last-child{font-weight:700}tbody tr:nth-child(odd){background:#f5f7f9}tr{break-inside:avoid}.total{background:#e8edf3!important;color:#243854;border-top:1.5px solid #243854;font-weight:bold}.notes{font-size:9pt;color:#465466;margin-top:5mm;break-inside:avoid}.notes p{margin:0 0 1mm;overflow-wrap:anywhere}@media print{body,th,td,tr{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><main><div class="brand">BİRSEN KİMYA SAN. A.Ş.</div><h1>'+esc(r.title)+'</h1><p class="scope">'+esc(r.scope)+'</p><table><thead><tr>'+r.headers.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+r.values.map(([name,value])=>'<tr><td>'+esc(name)+'</td><td>'+esc(fmt(value))+'</td></tr>').join('')+'<tr class="total"><td>'+esc(r.totalLabel)+'</td><td>'+esc(fmt(r.total))+'</td></tr></tbody></table><div class="notes">'+r.notes.map(n=>'<p>'+esc(n)+'</p>').join('')+'</div></main></body></html>';
+ }
+ function compactSalesModels(r){
+  const tr=(a,b)=>r.lang==='en'?b:a;
+  return [{kind:'report',title:r.title,sheet:r.title,number:'RPT-'+r.date,date:r.date,dateLabel:tr('Tarih','Date'),seller:'BİRSEN KİMYA SAN. A.Ş.',sellerDetails:'',meta:[[tr('Kapsam','Scope'),r.scope]],sections:[section('',r.headers,[...r.values,[r.totalLabel,r.total]])],notes:r.notes.map(x=>[tr('Not','Note'),x]),signatureLabel:'',landscape:false,draft:false}];
+ }
+ function setupSalesReportChoices(target,go,dialog){
+  target.innerHTML='<div class="bk-crm-filters" style="margin:12px 0"><label class="bk-crm-filter"><span>'+esc(t('Rapor türü','Report type'))+'</span><select data-report-style><option value="detail">'+esc(t('Ayrıntılı rapor','Detailed report'))+'</option><option value="compact">'+esc(t('Sade rapor – ürün ve tonaj','Simple report – product and tonnage'))+'</option></select></label><label class="bk-crm-filter" data-compact-option hidden><span>'+esc(t('Rapor dili','Report language'))+'</span><select data-report-language><option value="tr">Türkçe</option><option value="en">English</option></select></label><label class="bk-crm-filter" data-compact-option hidden><span>'+esc(t('Belge kaynağı','Document source'))+'</span><select data-report-source><option value="all">'+esc(t('%100 proforma öncelikli','100% proforma preferred'))+'</option><option value="pi">'+esc(t('Yalnız %100 proforma','100% proforma only'))+'</option></select></label></div><div data-report-details></div>';
+  const mode=target.querySelector('[data-report-style]'),language=target.querySelector('[data-report-language]'),source=target.querySelector('[data-report-source]'),detail=target.querySelector('[data-report-details]');
+  language.value=window.BKI18n?.lang()==='en'?'en':'tr';
+  const repaint=()=>{const compact=mode.value==='compact';detail.hidden=compact;detail.style.display=compact?'none':'';target.querySelectorAll('[data-compact-option]').forEach(x=>{x.hidden=!compact;x.style.display=compact?'':'none'})};
+  mode.addEventListener('change',repaint);repaint();
+  setupReportChoices(detail,salesExportOptions(),format=>go(format,{compact:mode.value==='compact',lang:language.value,onlyPI:source.value==='pi'}),dialog);
+ }
  function selectedOptions(el){return new Set([...el.querySelectorAll('input[data-report-section]:checked')].map(x=>x.value))}
  function setupReportChoices(target,options,go,dialog){
   target.innerHTML='<h3>'+esc(t('Raporda yer alacak bölümler','Include in report'))+'</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin:8px 0">'+options.map(([id,label,on])=>'<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-report-section value="'+esc(id)+'"'+(on?' checked':'')+'>'+esc(label)+'</label>').join('')+'</div>';
@@ -566,8 +607,14 @@
   const art=artwork();if(format==='xlsx'){download(window.BK.makeDocBook(asModels(r,art)),r.title+' - '+r.date+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');close();toast(t('Rapor indirildi.','Report downloaded.'))}
   else{const html=printable(r,art);close();window.BK.openDocumentPrint(html,r.title+' - '+r.date+'.pdf',false,()=>session?.user?.id===owner&&allowedCheck())}
  }
- function exportSalesSnapshot(s,format,choices){
+ function exportSalesSnapshot(s,format,choices,options={}){
   if(!s?.valid||!canSales())throw Error(t('Tarih ve sipariş aralığını kontrol edin.','Check the date and order range.'));
+  if(options.compact){
+   const r=compactSalesReport(s,options.lang,options.onlyPI),owner=session.user.id,filename=r.title+' - '+r.date;
+   if(format==='xlsx'){download(window.BK.makeDocBook(compactSalesModels(r)),filename+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');close();toast(t('Rapor indirildi.','Report downloaded.'))}
+   else{const html=compactSalesHTML(r);close();window.BK.openDocumentPrint(html,filename+'.pdf',false,()=>session?.user?.id===owner&&canSales())}
+   return;
+  }
   const selected=selectedOptions(choices),x=salesSections(s),p=salesPlanSections(s),summary=salesExecutiveSections(s);
   const sections=[...(selected.has('overview')?[summary[0]]:[]),...(selected.has('tonnage')?[x.tonnage]:[]),...(selected.has('orders')?[x.orders]:[]),...(selected.has('products')?[x.products]:[]),...(selected.has('months')?[x.months]:[]),...(selected.has('companies')?[x.companies]:[]),...(selected.has('countries')?[x.countries]:[]),...(selected.has('lines')?[x.lines]:[]),...(selected.has('reconcile')?[x.productTotals]:[]),...(selected.has('review')?[p.loaded,p.fields,p.groups,p.other,p.boundary,p.informational]:[])].filter(y=>y.rows.length);
   const labels=[...s.m.rows,...s.m.unlinked,...s.m.sourceChecks];
@@ -581,7 +628,7 @@
   const el=document.createElement('dialog');el.id='bkReportDialog';el.className='bk-confirm-dialog';el.style.width='min(680px,calc(100vw - 28px))';
   el.innerHTML='<div class="bk-confirm-head"><h2>'+esc(t('Rapor içeriği','Report content'))+'</h2><button class="btn" data-close>×</button></div><div class="bk-confirm-body"></div><div class="bk-confirm-foot"><button class="btn" data-close>'+esc(t('Vazgeç','Cancel'))+'</button><button class="btn primary" data-format="'+format+'">'+esc(t('Rapor oluştur','Generate report'))+'</button></div>';
   el.querySelectorAll('[data-close]').forEach(x=>x.onclick=close);el.addEventListener('cancel',e=>{e.preventDefault();close()});
-  const owner=session.user.id,choices=el.querySelector('.bk-confirm-body');setupReportChoices(choices,salesExportOptions(),f=>{if(session?.user?.id!==owner)return;exportSalesSnapshot(salesSnapshot(),f,choices)},el);
+  const owner=session.user.id,choices=el.querySelector('.bk-confirm-body');setupSalesReportChoices(choices,(f,options)=>{if(session?.user?.id!==owner)return;exportSalesSnapshot(salesSnapshot(),f,choices,options)},el);
   document.body.append(el);el.showModal();
  }
  function salesPageHTML(){
@@ -606,5 +653,5 @@
  chooseSalesExport(a);
  },true);
 
- window.BKReports={productTonnage,salesRange,tonnageSection,salesPageHTML,salesModel,salesPeriod,salesOrderTable,salesDimensionHTML,salesExecutiveData,salesExecutiveSections,salesLineTotals,salesSourceGroups,allowed,open,close,build,financialRows,analyticsRows,summarizeAnalytics,groupedAnalytics,rankedProducts,openAnalytics,matchCustomer,asModels,printable,portraitSections};
+ window.BKReports={compactSalesReport,compactSalesHTML,compactSalesModels,productTonnage,salesRange,tonnageSection,salesPageHTML,salesModel,salesPeriod,salesOrderTable,salesDimensionHTML,salesExecutiveData,salesExecutiveSections,salesLineTotals,salesSourceGroups,allowed,open,close,build,financialRows,analyticsRows,summarizeAnalytics,groupedAnalytics,rankedProducts,openAnalytics,matchCustomer,asModels,printable,portraitSections};
 })();
