@@ -35,6 +35,13 @@
  const validNum=v=>Number.isFinite(v);
  const knownSum=(rows,field)=>{const a=rows.map(r=>r[field]).filter(validNum);return a.length?total(a):null};
  function quantitySignature(items){if(!Array.isArray(items)||!items.length)return null;const m=new Map();for(const x of items){const k=key(x.name),q=n(x.qty);if(!k||q===null||q<=0)return null;m.set(k,(m.get(k)||0)+q)}return JSON.stringify([...m].sort((a,b)=>a[0].localeCompare(b[0])).map(([k,q])=>[k,Math.round(q*1000)/1000]))}
+ // Reporting aliases: retain original document data and group only approved product identities.
+ function salesProductIdentity(id,name){
+  const aliases={'history-bsf-bretox-folic':'catalog-v33-bretox','history-bsf-salcatch-n':'catalog-v33-salcatch'};
+  const canonical=aliases[id]||id;
+  const display={'catalog-v33-bretox':'Bretox','catalog-v33-salcatch':'Salcatch'};
+  return {id:canonical,name:display[canonical]||name};
+ }
  function analyticsRows(docs,products=[]){
   const out=[],seen=new Set(),aliases=new Map(),byId=new Map(products.map(p=>[str(p.id),p]));
   for(const p of products)for(const name of [p.name,p.code,...(Array.isArray(p.aliases)?p.aliases:[])]){const k=key(name);if(!k)continue;const ids=aliases.get(k)||new Set();ids.add(str(p.id));aliases.set(k,ids)}
@@ -44,7 +51,7 @@
    const blocked=!source&&(!!d.commercialPriceReview||geoKey(d.country)==='nijerya'&&key(d.company)==='bsfnutritionslimited');
    let calc={};try{calc=window.BK.calcDoc(d)}catch{}
    const items=source?.items||d.items||[],currency=str(source?.currency||d.currency).toUpperCase(),date=isoDay(d.orderDate)||isoDay(source?.date)||isoDay(d.invoiceDate);
-   const lines=items.filter(x=>str(x.name)&&n(x.qty)>0).map(x=>{const ids=aliases.get(key(x.name)),id=str(x.productId)||(ids?.size===1?[...ids][0]:'');const p=byId.get(id),qty=n(x.qty),price=blocked||!currency||n(x.price)===null||n(x.price)<0?null:n(x.price),cost=!currency||n(x.cost)===null||n(x.cost)<0?null:n(x.cost);return {product:id?'id:'+id:'name:'+key(x.name),name:str(p?.name||x.name),qty,sales:price===null?null:qty*price,cost:cost===null?null:qty*cost}});
+   const lines=items.filter(x=>str(x.name)&&n(x.qty)>0).map(x=>{const ids=aliases.get(key(x.name)),id=str(x.productId)||(ids?.size===1?[...ids][0]:'');const p=byId.get(id),identity=salesProductIdentity(id,str(p?.name||x.name)),qty=n(x.qty),price=blocked||!currency||n(x.price)===null||n(x.price)<0?null:n(x.price),cost=!currency||n(x.cost)===null||n(x.cost)<0?null:n(x.cost);return {product:identity.id?'id:'+identity.id:'name:'+key(x.name),name:identity.name,qty,sales:price===null?null:qty*price,cost:cost===null?null:qty*cost}});
    const sale=blocked||!currency?null:source?n(source.total):validNum(calc.total)&&calc.rows?.length?calc.total:null;
    const matching=source?currency===str(d.currency).toUpperCase()&&quantitySignature(source.items)!==null&&quantitySignature(source.items)===quantitySignature(d.items):!!currency;
    const cost=matching&&calc.costComplete&&validNum(calc.totalCost)?calc.totalCost:null;
@@ -290,7 +297,7 @@
   const currency=clean(source?.currency||d.currency).toUpperCase(),validCurrency=/^[A-Z]{3}$/.test(currency);
   let calc={};try{calc=calculate(d)||{}}catch{}
   const items=(source?.items||d.items||[]).filter(x=>x&&[x.name,x.qty,x.price].some(v=>clean(v)!==''));
-  const lines=items.map(x=>{const ids=aliases.get(key(x.name)),id=clean(x.productId)||(ids?.size===1?[...ids][0]:'');const p=byProduct.get(id),qty=positive(x.qty),price=blocked||!validCurrency?null:nonneg(x.price);return {product:id?'id:'+id:key(x.name)?'name:'+key(x.name):'',name:clean(p?.name||x.name),qty,price,amount:qty!==null&&price!==null?qty*price:null}});
+  const lines=items.map(x=>{const ids=aliases.get(key(x.name)),id=clean(x.productId)||(ids?.size===1?[...ids][0]:'');const p=byProduct.get(id),identity=salesProductIdentity(id,clean(p?.name||x.name)),qty=positive(x.qty),price=blocked||!validCurrency?null:nonneg(x.price);return {product:identity.id?'id:'+identity.id:key(x.name)?'name:'+key(x.name):'',name:identity.name,qty,price,amount:qty!==null&&price!==null?qty*price:null}});
   const row={id:clean(d.id),ref:clean(d.reference||source?.reference),orderNo:clean(d.archiveOrderNo||source?.orderNo),date:day(source?.date)||day(d.orderDate)||day(d.invoiceDate),...who,currency:validCurrency?currency:'',source:source?'PI100':'ORDER',sourceId:clean(source?.driveId),logisticsId:clean(d.sourceOrderId),status:clean(d.status),archived:!!d.archivedAt||clean(d.status)==='Tamamlandı',sourceNote:clean(source?.note),sale:blocked||!validCurrency?null:source?nonneg(source.total):nonneg(calc.total),qty:positive(source?.netKg)??(lines.some(x=>x.qty!==null)?lines.reduce((a,x)=>a+(x.qty??0),0):null),lines,issues:[],blocked,duplicate:false};
   if(!row.date)row.issues.push('date');if(!row.customer)row.issues.push('customer');else if(!row.customerId)row.issues.push('customerLink');if(!row.country)row.issues.push('country');if(!row.ref&&!row.orderNo)row.issues.push('reference');
   if(!validCurrency)row.issues.push('currency');if(blocked)row.issues.push('review');if(row.sale===null)row.issues.push('amount');if(row.qty===null||!lines.length||lines.some(x=>x.qty===null||!x.name))row.issues.push('quantity');if(!lines.length||lines.some(x=>x.price===null))row.issues.push('price');
@@ -310,7 +317,7 @@
   const ref=clean(a.reference||d.reference).replace(/-(?:CI|PI|PL|C|P)$/i,''),date=day(a.orderDate),currency=clean(d.currency).toUpperCase(),sale=nonneg(d.amount),qty=a.productNetKg===undefined?positive(d.netKg):positive(a.productNetKg);
   if(a.productNetKg!==undefined&&(qty===null||positive(d.netKg)===null||qty>positive(d.netKg)))continue;
   if(!ref||!date||!who.customerId||!who.country||!(/^[A-Z]{3}$/.test(currency))||sale===null||qty===null||!Array.isArray(a.items)||!a.items.length)continue;
-  const lines=a.items.map(x=>{const ids=aliases.get(key(x.name)),id=clean(x.productId)||(ids?.size===1?[...ids][0]:'');const p=byProduct.get(id),q=positive(x.qty),price=nonneg(x.price),unit=clean(x.unit).toUpperCase()||'KG',unitQty=x.unitQty===undefined?(unit==='KG'?q:null):positive(x.unitQty);return {product:id?'id:'+id:key(x.name)?'name:'+key(x.name):'',name:clean(p?.name||x.name),qty:q,unit,unitQty,price,amount:unitQty!==null&&price!==null?unitQty*price:null}});
+  const lines=a.items.map(x=>{const ids=aliases.get(key(x.name)),id=clean(x.productId)||(ids?.size===1?[...ids][0]:'');const p=byProduct.get(id),identity=salesProductIdentity(id,clean(p?.name||x.name)),q=positive(x.qty),price=nonneg(x.price),unit=clean(x.unit).toUpperCase()||'KG',unitQty=x.unitQty===undefined?(unit==='KG'?q:null):positive(x.unitQty);return {product:identity.id?'id:'+identity.id:key(x.name)?'name:'+key(x.name):'',name:identity.name,qty:q,unit,unitQty,price,amount:unitQty!==null&&price!==null?unitQty*price:null}});
   if(lines.some(x=>!x.name||x.qty===null||x.price===null||x.unitQty===null||!['KG','LT','PC'].includes(x.unit))||Math.abs(lines.reduce((z,x)=>z+x.qty,0)-qty)>0.001)continue;
   const extra=nonneg(a.otherAmount)??0;if(extra>0)lines.push({product:'other:'+key(a.otherLabel||'Other charges'),name:clean(a.otherLabel)||'Other charges',qty:null,price:null,amount:extra});
   // Preserve product unit prices and separately reconcile explicitly approved order-level deductions.
