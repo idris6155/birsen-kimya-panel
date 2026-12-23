@@ -231,7 +231,7 @@
    const any=t('Tümü','All');
    const repaint=()=>{
     const snap=salesSnapshot(f),country=all.filter(r=>!f.country||geoKey(r.country)===f.country);
-    fields.innerHTML=makeSelect('period',t('Dönem','Period'),[...reportYears(initial.m),['all',t('Tüm zamanlar','All time')],['custom',t('Tarih aralığı','Date range')]])+
+    fields.innerHTML=makeSelect('period',t('Dönem','Period'),[['all',t('Tüm zamanlar','All time')],...reportYears(initial.m),['custom',t('Tarih aralığı','Date range')]])+
      (f.period==='custom'?['from','to'].map((k,i)=>'<label class="bk-crm-filter"><span>'+esc(i?t('Bitiş','End'):t('Başlangıç','Start'))+'</span><input type="date" data-report-scope="'+k+'" value="'+esc(f[k]||'')+'"></label>').join(''):'')+
      makeSelect('country',t('Ülke','Country'),[['',any],...opts(all,r=>geoKey(r.country),r=>r.country)])+
      makeSelect('customer',t('Firma','Company'),[['',any],...opts(country,r=>r.customer?saleKey(r):'',r=>r.customer)])+makeSelect('currency',t('Döviz','Currency'),[['',any],...opts(initial.m.rows,r=>r.currency,r=>r.currency)])+
@@ -239,7 +239,7 @@
      makeSelect('orderTo',t('Son sipariş','Last order'),[['',t('Son kayıt','Last record')],...snap.range.ordered.map(r=>[r.id,[r.date,r.orderNo?'#'+r.orderNo:'',r.ref||r.id,r.customer].filter(Boolean).join(' · ')])]);
    };
    if(!/^year:|^all$|^custom$/.test(f.period)){const [a,b]=salesPeriod(localDate(),f.period);f.period='custom';f.from=a;f.to=b}repaint();
-   fields.addEventListener('change',e=>{const key=e.target.dataset.reportScope;if(!key)return;f[key]=e.target.value;if(key==='country')f.customer='';if(!['orderFrom','orderTo'].includes(key))f.orderFrom=f.orderTo='';repaint()});
+   fields.addEventListener('change',e=>{const key=e.target.dataset.reportScope;if(!key)return;setSalesScope(f,key,e.target.value);repaint()});
    setupSalesReportChoices(choices,(format,options)=>exportSalesSnapshot(salesSnapshot(f),format,choices,options),el);
   }else{
    const r=build(k),choices=document.createElement('div');body.append(choices);
@@ -385,6 +385,14 @@
   return {ordered,active,valid,ids:new Set(valid?ordered.slice(start,end+1).map(r=>r.id):[])}
  }
  function reportYears(m){const y=new Set([localDate().slice(0,4)]);for(const r of [...m.rows,...m.unlinked,...m.sourceChecks])if(r.date)y.add(r.date.slice(0,4));return [...y].sort().reverse().map(x=>['year:'+x,x])}
+ // Order selectors always cover the complete customer history. Explicit order bounds take priority over the date preset.
+ function setSalesScope(f,k,value){
+  f[k]=value;
+  if(k==='country')f.customer='';
+  if(k==='orderFrom'||k==='orderTo'){
+   if(value){f.period='all';f.from='';f.to=''}
+  }else{f.orderFrom='';f.orderTo=''}
+ }
  function salesSnapshot(override=null){
   if(!session?.user?.id||!canSales())return null;
   const owner=session.user.id,today=localDate();
@@ -393,7 +401,7 @@
   const [from,to]=f.period==='custom'?[f.from,f.to]:salesPeriod(today,f.period),dateValid=!(from&&to&&from>to);
   const dimension=r=>(!f.country||geoKey(r.country)===f.country)&&(!f.customer||saleKey(r)===f.customer)&&(!f.currency||r.currency===f.currency);
   const dateMatch=r=>dateValid&&(!from||r.date>=from)&&(!to||r.date<=to);
-  const filtered=m.rows.filter(r=>!r.reportExcluded&&dimension(r)),dateRows=filtered.filter(r=>r.date&&dateMatch(r)),range=salesRange(dateRows,f),valid=dateValid&&range.valid;
+  const filtered=m.rows.filter(r=>!r.reportExcluded&&dimension(r)),dateRows=filtered.filter(r=>r.date&&dateMatch(r)),range=salesRange(filtered,f),valid=dateValid&&range.valid;
   const dated=range.active?dateRows.filter(r=>range.ids.has(r.id)):dateRows,unknown=range.active?[]:filtered.filter(r=>!r.date);
   const included=valid?dated.filter(r=>!r.duplicate):[],missing=[...dated.filter(r=>r.issues.length),...unknown];
   const logisticsScope=r=>!range.active&&(!f.country||geoKey(r.country)===f.country)&&(!f.customer||saleKey(r)===f.customer)&&(!r.date||dateMatch(r));
@@ -647,7 +655,7 @@
   const body=f.view==='companies'?salesDimensionHTML(s,'customer'):f.view==='countries'?salesDimensionHTML(s,'country'):f.view==='orders'?salesOrderTable(s.dated):f.view==='products'?tbl(sec.tonnage)+tbl(sec.products)+salesTotalsHTML(included)+tbl(sec.lines)+tbl(sec.productTotals):f.view==='missing'?salesPlanHTML(s):salesExecutiveHTML(s)+tbl(tonnageSection(included))+salesOrderTable(included,5,tr('Son siparişler','Recent orders'));
   return '<div id="bkCrmSalesReport" class="bk-crm-profile bk-sales-dashboard"><div class="card bk-sales-filter-card"><div class="toolbar bk-crm-filters" style="margin:0">'+select('period',tr('Dönem','Period'),[...reportYears(m),['1',tr('Son 1 ay','Last month')],['3',tr('Son 3 ay','Last 3 months')],['6',tr('Son 6 ay','Last 6 months')],['12',tr('Son 1 yıl','Last year')],['24',tr('Son 2 yıl','Last 2 years')],['all',tr('Tüm zamanlar','All time')],['custom',tr('Özel dönem','Custom period')]])+(f.period==='custom'?['from','to'].map((k,i)=>'<label class="bk-crm-filter"><span>'+esc(i?tr('Bitiş','End'):tr('Başlangıç','Start'))+'</span><input type="date" data-bk-sales-filter="'+k+'" value="'+esc(f[k])+'"></label>').join(''):'')+select('country',tr('Ülke','Country'),[['',any],...countries])+select('customer',tr('Firma','Company'),[['',any],...companies])+select('currency',tr('Döviz','Currency'),[['',any],...currencies])+select('orderFrom',tr('İlk sipariş','First order'),[['',tr('Başlangıç','Beginning')],...s.range.ordered.map(r=>[r.id,[r.date,r.orderNo?'#'+r.orderNo:'',r.ref||r.id,r.customer].filter(Boolean).join(' · ')])])+select('orderTo',tr('Son sipariş','Last order'),[['',tr('Son kayıt','Last record')],...s.range.ordered.map(r=>[r.id,[r.date,r.orderNo?'#'+r.orderNo:'',r.ref||r.id,r.customer].filter(Boolean).join(' · ')])])+'<div class="bk-crm-actions">'+btn('reset',tr('Temizle','Reset'))+btn('xlsx',tr('Excel raporu','Excel report'),true)+btn('pdf',tr('PDF raporu','PDF report'))+'</div></div><p class="bk-crm-stats-note">'+esc((s.from||tr('Başlangıç','Beginning'))+' – '+(s.to||tr('Tüm tarihler','All dates')))+'</p></div>'+(!s.valid?'<p class="bk-feed-warning">'+esc(tr('Tarih ve sipariş aralığını kontrol edin.','Check the date and order range.'))+'</p>':'')+'<div class="bk-sales-kpis">'+amounts+metric(tr('Net ton','Net tonnes'),saleFmt(knownSum(included,'qty')===null?null:knownSum(included,'qty')/1000))+metric(tr('Firma','Companies'),new Set(included.filter(r=>r.customer).map(saleKey)).size)+'<button type="button" class="bk-sales-kpi bk-sales-kpi-missing" data-bk-sales-action="view:missing"><small>'+esc(tr('Eksik sipariş','Missing orders'))+'</small><strong>'+esc(s.missing.length+s.loadedMissing.length)+'</strong></button></div><div class="tabs bk-sales-tabs">'+viewOptions.map(([k,label])=>btn('view:'+k,label,f.view===k)).join('')+'</div>'+body+'</div>'
  }
- document.addEventListener('change',e=>{const el=e.target.closest?.('#bkCrmSalesReport [data-bk-sales-filter]');if(!el||!session?.user?.id||!canSales()||salesFilters?.owner!==session.user.id)return;const k=el.dataset.bkSalesFilter;if(!['period','from','to','country','customer','currency','orderFrom','orderTo'].includes(k))return;e.stopImmediatePropagation();if(k==='period'&&el.value==='custom'){const p=salesPeriod(localDate(),salesFilters.period);salesFilters.from=p[0];salesFilters.to=p[1]}salesFilters[k]=el.value;if(k==='country')salesFilters.customer='';if(!['orderFrom','orderTo'].includes(k))salesFilters.orderFrom=salesFilters.orderTo='';render()},true);
+ document.addEventListener('change',e=>{const el=e.target.closest?.('#bkCrmSalesReport [data-bk-sales-filter]');if(!el||!session?.user?.id||!canSales()||salesFilters?.owner!==session.user.id)return;const k=el.dataset.bkSalesFilter;if(!['period','from','to','country','customer','currency','orderFrom','orderTo'].includes(k))return;e.stopImmediatePropagation();if(k==='period'&&el.value==='custom'){const p=salesPeriod(localDate(),salesFilters.period);salesFilters.from=p[0];salesFilters.to=p[1]}setSalesScope(salesFilters,k,el.value);render()},true);
  document.addEventListener('click',e=>{const drill=e.target.closest?.('#bkCrmSalesReport [data-bk-sales-company-orders],#bkCrmSalesReport [data-bk-sales-country]');if(drill&&session?.user?.id&&canSales()&&salesFilters?.owner===session.user.id){e.preventDefault();e.stopImmediatePropagation();if(drill.hasAttribute('data-bk-sales-country')){salesFilters.orderFrom=salesFilters.orderTo='';salesFilters.country=drill.dataset.bkSalesCountry;salesFilters.customer='';salesFilters.view='companies'}else{salesFilters.orderFrom=salesFilters.orderTo='';salesFilters.customer=drill.dataset.bkSalesCompanyOrders;salesFilters.view='orders'}render();return}const company=e.target.closest?.('#bkCrmSalesReport [data-bk-sales-company]');if(company&&session?.user?.id&&canSales()&&salesFilters?.owner===session.user.id){e.preventDefault();e.stopImmediatePropagation();salesFilters.orderFrom=salesFilters.orderTo='';salesFilters.customer=company.dataset.bkSalesCompany;salesFilters.view='orders';render();return}const el=e.target.closest?.('#bkCrmSalesReport [data-bk-sales-action]');if(!el||!session?.user?.id||!canSales()||salesFilters?.owner!==session.user.id)return;e.preventDefault();e.stopImmediatePropagation();const a=el.dataset.bkSalesAction;
  if(a==='reset'){salesFilters=null;render();return}if(a==='clear-country'){salesFilters.country='';salesFilters.customer='';salesFilters.orderFrom=salesFilters.orderTo='';render();return}if(a.startsWith('view:')){salesFilters.view=a.slice(5);render();return}
  if(!['xlsx','pdf'].includes(a))return;const s=salesSnapshot();if(!s?.valid){toast(t('Tarih aralığını kontrol edin.','Check the date range.'));return}
