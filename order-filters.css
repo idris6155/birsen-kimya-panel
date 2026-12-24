@@ -1,0 +1,17 @@
+/* Lojistik Kontrol filter visibility disclosure. Existing values and table layout are unaffected. */
+#content #orderTable + .table-note{min-width:0}
+#content[data-current-page="orders"] .toolbar .bk-order-filter-hidden{display:none!important}
+#content .bk-order-filter-picker{position:relative;flex:0 0 auto;min-width:0}
+#content .bk-order-filter-picker>summary{display:flex;align-items:center;gap:6px;min-height:38px;cursor:pointer;list-style:none;white-space:nowrap}
+#content .bk-order-filter-picker>summary::-webkit-details-marker{display:none}
+#content .bk-order-filter-picker>summary::after{content:"▾";font-size:12px}
+#content .bk-order-filter-picker[open]>summary::after{content:"▴"}
+#content .bk-order-filter-options{position:absolute;left:0;top:calc(100% + 6px);z-index:14;width:min(260px,calc(100vw - 32px));padding:12px;background:var(--paper,#fff);color:var(--ink,#243542);border:1px solid var(--line,#ddd);border-radius:9px;box-shadow:0 7px 24px #0003;display:grid;gap:8px;box-sizing:border-box}
+#content .bk-order-filter-choice{display:flex;align-items:center;gap:8px;padding:5px 0;min-height:30px}
+#content .bk-order-filter-choice input{width:18px;height:18px;flex:none;accent-color:var(--action,#f15a24)}
+#content .bk-order-filter-note{font-size:11px;color:var(--muted,#667);line-height:1.5}
+@media(max-width:780px){
+ #content .bk-order-filter-picker{flex:1 1 100%}
+ #content .bk-order-filter-options{position:static;width:100%;max-width:none;box-shadow:none;margin-top:6px}
+ #content .bk-order-filter-choice{min-height:40px}
+}
