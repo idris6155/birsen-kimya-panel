@@ -57,5 +57,5 @@ uid=null;headerSort(crm.g,crm.g.fields[0],e,crm.headers[0]);assert.ok(!e.handled
 assert.match(js,/th\.addEventListener\('click',e=>headerSort/);assert.match(js,/th\.addEventListener\('keydown',e=>headerSort/);assert.match(js,/\.bk-grid-resizer/);assert.match(js,/g\.t\.tHead/);assert.match(js,/t\.tFoot/);
 assert.match(css,/\.bk-order-grid-menu :is\(\.bk-grid-command,\.bk-grid-actions button\)\.btn\{[^}]*border:0!important[^}]*box-shadow:none!important/);
 assert.match(css,/\.bk-grid-command-group\{[^}]*border-top:1px solid/);assert.match(css,/aria-sort|bk-grid-sort-direction/);
-assert.match(css,/min-height:44px!important/);assert.match(html,/order-grid\.js\?v=5/);assert.match(html,/order-grid\.css\?v=5/);
+assert.match(css,/min-height:44px!important/);assert.match(html,/order-grid\.js\?v=6/);assert.match(html,/order-grid\.css\?v=5/);
 console.log('PASS: Turkish text, strict date/time and locale numeric parsing, logistics/CRM/label/CRM sales grouping, unknowns last, filtered row stability, reversible order, header click/keyboard/interactive guards, aria-sort, compact menu CSS.');

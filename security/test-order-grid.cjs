@@ -40,7 +40,7 @@ for(const x of [order,quote,crm,doc,catalog,sales]){
 const withoutOptional=fixture('crm-customers','!company,country,contact,!status,!actions');
 const prefs=normal({width:{followup:180},hidden:['followup']},withoutOptional.g.fields);assert.equal(prefs.width.followup,180);assert.equal(normal(prefs,crm.g.fields).hidden[0],'followup');
 assert.equal(describe({...order.t,dataset:{bkGridKey:'orders',bkGridColumns:'!company,company'}}),null);
-assert.match(html,/order-grid\.js\?v=5/);assert.match(html,/order-grid\.css\?v=5/);assert.match(css,/font-size:16px!important/);assert.doesNotMatch(html,/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:[,"]|$)/);
+assert.match(html,/order-grid\.js\?v=6/);assert.match(html,/order-grid\.css\?v=5/);assert.match(css,/font-size:16px!important/);assert.doesNotMatch(html,/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:[,"]|$)/);
 assert.match(css,/\.bk-grid-resizer::after\{[^}]*width:1px;height:12px/);assert.match(css,/\.bk-grid-resizer\{[^}]*width:14px;cursor:col-resize;touch-action:none/);
 for(const key of ['orders','freight-quotes','forwarder-contacts','label-stock','audit'])assert.ok(html.includes("gridTable('"+key+"'"),key);
 for(const key of ['crm-followups','crm-opportunities','crm-activities','crm-summary','documents-trash','product-history','crm-source-archive','crm-detail-orders','crm-detail-logistics','crm-detail-offers','crm-detail-activities','crm-detail-opportunities','archive-products','archive-commercial-items','archive-formula-costs'])assert.match(workspace,new RegExp("grid(?:Table|Card)\\('"+key+"'"));

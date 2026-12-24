@@ -194,11 +194,12 @@
   let open=null;
   if(record&&(['admin','editor'].includes(memberRole)||!['customers','opportunities','crm_activities','products'].includes(kind))&&['customers','opportunities','crm_activities','products','orders','quotes','contacts','labels'].includes(kind)&&row.matches('tr[data-row][data-id]'))open=()=>{if(liveRecord(kind,id)&&row.isConnected)row.click()};
   else{const target=row.querySelector('button[data-bk="crm-detail"],button[data-bk="doc-open"],button[data-bk="doc-open-source-history"],button[data-action="audit-detail"]');if(target)open=()=>{if(target.isConnected&&!target.disabled)target.click()}}
+  const orderDetails=record&&kind==='orders'&&g.key==='orders'&&['admin','editor'].includes(memberRole)&&typeof window.BK?.openOrderHistory==='function'?()=>{if(liveRecord(kind,id)&&row.isConnected&&['admin','editor'].includes(memberRole))void window.BK.openOrderHistory(id)}:null;
   const customer=liveRecord('customers',customerId);
   if(customer&&(g.key.startsWith('crm-')||g.key.startsWith('sales-'))&&window.BKReports?.allowed('crm'))return {open,report:{kind:'crm',context:{kind:'customer',customerId:customer.id},label:tr('Bu müşterinin satış raporu','Sales report for this customer')}};
-  if(record&&kind==='orders'&&g.key==='orders'&&window.BKReports?.allowed('orders'))return {open,report:{kind:'orders',context:{kind:'record',recordId:record.id},label:tr('Bu lojistik kaydının raporu','Report for this logistics record')}};
+  if(record&&kind==='orders'&&g.key==='orders'&&window.BKReports?.allowed('orders'))return {open,orderDetails,report:{kind:'orders',context:{kind:'record',recordId:record.id},label:tr('Bu lojistik kaydının raporu','Report for this logistics record')}};
   if(record?.country&&kind==='quotes'&&g.key==='freight-quotes'&&window.BKReports?.allowed('quotes'))return {open,report:{kind:'quotes',context:{kind:'country',country:record.country},label:tr('Bu ülkenin navlun raporu','Freight report for this country')}};
-  return {open};
+  return {open,orderDetails};
  }
  function reportForPage(){const page=content.dataset.currentPage,k=page==='quotes'&&content.querySelector('table[data-bk-grid-key="forwarder-contacts"]')?'contacts':page;return window.BKReports?.allowed(k)?k:null}
 
@@ -210,7 +211,7 @@
   box.setAttribute('aria-label',tr('Tablo işlemleri','Table actions'));box.append(make('strong','bk-order-grid-title',heading));
   const group=(title)=>{const section=make('div','bk-grid-command-group');section.append(make('small','bk-grid-command-label',title));box.append(section);return section};
   const command=(parent,label,fn)=>{const b=button(label,run(fn));b.classList.add('bk-grid-command');parent.append(b);return b};
-  if(ctx.open||ctx.report){const section=group(tr('Kayıt işlemleri','Record actions'));if(ctx.open)command(section,tr('Kaydı aç / ayrıntılar','Open record / details'),ctx.open);if(ctx.report)command(section,ctx.report.label,()=>window.BKReports.open(ctx.report.kind,ctx.report.context))}
+  if(ctx.open||ctx.orderDetails||ctx.report){const section=group(tr('Kayıt işlemleri','Record actions'));if(ctx.orderDetails)command(section,tr('Sipariş Bilgileri','Order details'),ctx.orderDetails);if(ctx.open)command(section,tr('Kaydı aç / ayrıntılar','Open record / details'),ctx.open);if(ctx.report)command(section,ctx.report.label,()=>window.BKReports.open(ctx.report.kind,ctx.report.context))}
   const pageReport=reportForPage();
   if(pageReport){const section=group(tr('Rapor','Report'));command(section,tr('Bölüm raporu / kapsam seç','Section report / select scope'),()=>window.BKReports.open(pageReport))}
   if(value||canSort(f,g)||g.quickFilter||g.sorted){const section=group(tr('Hücre ve tablo','Cell and table'));if(value){command(section,tr('Hücreyi kopyala','Copy cell'),()=>void copyCell(value));command(section,tr('Bu değeri göster (yalnız tablo)','Show this value (table only)'),()=>filterTable(g,f,value))}if(canSort(f,g)){command(section,sortCaption(f,g,1),()=>sortTable(g,f,1));command(section,sortCaption(f,g,-1),()=>sortTable(g,f,-1))}if(g.quickFilter)command(section,tr('Tablo filtresini kaldır','Clear table filter'),()=>clearTableFilter(g));if(g.sorted)command(section,tr('İlk sıralamaya dön','Restore original sort'),()=>resetSort(g))}
