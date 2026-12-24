@@ -1703,7 +1703,7 @@ function settingsPage(){
  add('appearance',t('Görünüm ve bildirimler','Appearance & notifications'),t('Panel görünümünü ve uyarılarınızı kişiselleştirin.','Personalize the panel and its alerts.'),
  group(t('Görünüm','Appearance'),
  row(t('Renk teması','Color theme'),'', '<select id="bkSettingsTheme" aria-label="'+esc(t('Renk teması','Color theme'))+'">'+themes+'</select>')+
- row(t('Sol menü','Sidebar'),'', '<select id="bkSidebarMode" aria-label="'+esc(t('Sol menü görünümü','Sidebar appearance'))+'">'+[['open',t('Geniş menü','Full menu')],['compact',t('Yalnız simgeler','Icons only')],['closed',t('Tamamen gizli','Hidden')]].map(([k,l])=>'<option value="'+k+'"'+((document.documentElement.dataset.bkSidebar||'open')===k?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select>')+
+ row(t('Sol menü','Sidebar'),'', '<select id="bkSidebarMode" aria-label="'+esc(t('Sol menü görünümü','Sidebar appearance'))+'">'+[['open',t('Geniş menü','Full menu')],['compact',t('Simgeler / üzerine gelince genişle','Icons / expand on hover')],['closed',t('Tamamen gizli','Hidden')]].map(([k,l])=>'<option value="'+k+'"'+((document.documentElement.dataset.bkSidebar||'compact')===k?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select>')+
  row(t('Kayıt paneli yoğunluğu','Record panel density'),t('Kompakt veya ferah form düzeni.','Compact or relaxed forms.'),'<select id="bkRecordDensity"><option value="compact"'+(document.documentElement.dataset.bkRecordDensity!=='relaxed'?' selected':'')+'>'+esc(t('Kompakt','Compact'))+'</option><option value="relaxed"'+(document.documentElement.dataset.bkRecordDensity==='relaxed'?' selected':'')+'>'+esc(t('Ferah','Relaxed'))+'</option></select>')+
  row(t('Kayıt açılış düzeni','Record layout'),t('Kayıtları sağ panelde veya tam ekranda açın.','Open records in a side panel or full screen.'),'<select id="bkRecordLayout"><option value="side"'+(document.documentElement.dataset.bkRecordLayout!=='full'?' selected':'')+'>'+esc(t('Sağ panel (varsayılan)','Side panel (default)'))+'</option><option value="full"'+(document.documentElement.dataset.bkRecordLayout==='full'?' selected':'')+'>'+esc(t('Tam ekran','Full screen'))+'</option></select>')+
  row(t('Arayüz dili','Interface language'),'', '<div class="bk-settings-lang">'+b('Türkçe','data-ui-lang="tr" aria-pressed="'+(language==='tr')+'"')+b('English','data-ui-lang="en" aria-pressed="'+(language==='en')+'"')+'</div>')+
@@ -1860,9 +1860,18 @@ document.addEventListener('visibilitychange',()=>{
 </script><script>
 (function(){
 const root=document.documentElement;
-try{root.dataset.bkRecordLayout=localStorage.getItem('bk-record-layout')==='full'?'full':'side';const saved=localStorage.getItem('bk-sidebar-mode-v2');root.dataset.bkSidebar=['open','compact','closed'].includes(saved)?saved:localStorage.getItem('bk-sidebar')==='closed'?'compact':'open'}catch{}
-function syncMenu(){const b=document.getElementById('bkDesktopMenu'),mode=root.dataset.bkSidebar||'open';if(b){const text=mode==='open'?'Sol menüyü daralt / Compact menu':'Sol menüyü genişlet / Expand menu';b.setAttribute('aria-expanded',String(mode==='open'));b.title=text;b.setAttribute('aria-label',text)}const select=document.getElementById('bkSidebarMode');if(select)select.value=mode}
-function setSidebar(mode){if(!['open','compact','closed'].includes(mode))return;root.dataset.bkSidebar=mode;try{localStorage.setItem('bk-sidebar-mode-v2',mode)}catch{}syncMenu()}
+root.dataset.bkSidebar='compact';
+try{root.dataset.bkRecordLayout=localStorage.getItem('bk-record-layout')==='full'?'full':'side';const saved=localStorage.getItem('bk-sidebar-mode-v3');root.dataset.bkSidebar=['open','compact','closed'].includes(saved)?saved:'compact'}catch{}
+const desktopSidebar=document.getElementById('bkPanelSidebar');
+if(desktopSidebar){
+ const clearHover=()=>delete desktopSidebar.dataset.bkSidebarHover;
+ desktopSidebar.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'||e.pointerType==='pen')desktopSidebar.dataset.bkSidebarHover='true'});
+ desktopSidebar.addEventListener('pointerleave',clearHover);
+ desktopSidebar.addEventListener('pointercancel',clearHover);
+ window.addEventListener('blur',clearHover);
+}
+function syncMenu(){const b=document.getElementById('bkDesktopMenu'),mode=root.dataset.bkSidebar||'compact';if(b){const text=mode==='open'?'Sol menüyü daralt / Compact menu':'Sol menüyü sabitle / Pin expanded menu';b.setAttribute('aria-expanded',String(mode==='open'));b.title=text;b.setAttribute('aria-label',text)}const select=document.getElementById('bkSidebarMode');if(select)select.value=mode}
+function setSidebar(mode){if(!['open','compact','closed'].includes(mode))return;root.dataset.bkSidebar=mode;try{localStorage.setItem('bk-sidebar-mode-v3',mode)}catch{}syncMenu()}
 syncMenu();
 document.addEventListener('change',e=>{if(e.target.id==='bkSidebarMode'){setSidebar(e.target.value);return}if(e.target.id==='bkRecordLayout'){root.dataset.bkRecordLayout=e.target.value==='full'?'full':'side';try{localStorage.setItem('bk-record-layout',root.dataset.bkRecordLayout)}catch{}}});
 document.addEventListener('click',e=>{const b=e.target.closest('#bkDesktopMenu,.bk-record-size');if(!b)return;e.preventDefault();if(b.id==='bkDesktopMenu'){setSidebar(root.dataset.bkSidebar==='open'?'compact':'open');return}const o=b.closest('.bk-record-page');if(!o)return;const full=root.dataset.bkRecordLayout==='full';const c=full?'bk-record-compact':'bk-record-expanded';o.classList.toggle(c);b.setAttribute('aria-pressed',String(full?!o.classList.contains(c):o.classList.contains(c)));},true);
@@ -2088,7 +2097,7 @@ html[data-bk-mobile-ready="true"] .top.bk-header .bk-global-actions .btn.bk-tool
 #bkPanelSidebar .nav button .bk-nav-text{min-width:0}
 @media(min-width:781px){
  html[data-bk-sidebar="compact"] .shell:not(.hidden){grid-template-columns:70px minmax(0,1fr)!important}
- html[data-bk-sidebar="compact"] #bkPanelSidebar{width:70px;min-width:0;padding:14px 8px!important;align-items:stretch;overflow-x:hidden}
+ html[data-bk-sidebar="compact"] #bkPanelSidebar{width:70px;min-width:0;padding:14px 8px!important;align-items:stretch;overflow-x:hidden;z-index:12;transition:width .18s ease,box-shadow .18s ease}
  html[data-bk-sidebar="compact"] #bkPanelSidebar .brand{display:flex!important;align-items:center!important;justify-content:center;flex-direction:column!important;padding:0 0 14px!important;gap:0}
  html[data-bk-sidebar="compact"] #bkPanelSidebar .bk-brand-logo{width:46px!important;height:46px!important;background:transparent!important;padding:0!important;border:0!important;box-shadow:none!important;display:grid;place-items:center}
  html[data-bk-sidebar="compact"] #bkPanelSidebar .bk-brand-logo img{display:none!important}
@@ -2098,9 +2107,14 @@ html[data-bk-mobile-ready="true"] .top.bk-header .bk-global-actions .btn.bk-tool
  html[data-bk-sidebar="compact"] #bkPanelSidebar .nav button{justify-content:center!important;width:100%;height:42px;min-height:42px;padding:0!important;gap:0!important;border-radius:9px}
  html[data-bk-sidebar="compact"] #bkPanelSidebar .nav button .icon{width:22px;height:22px}
  html[data-bk-sidebar="compact"] #bkPanelSidebar .nav button.active{box-shadow:inset 3px 0 var(--brand)}
+ /* The grid stays 70px wide: expanded navigation overlays the page rather than resizing tables. */
+ html[data-bk-sidebar="compact"] #bkPanelSidebar:is([data-bk-sidebar-hover="true"],:has(:focus-visible)){width:238px;box-shadow:6px 0 20px #101b3530}
+ html[data-bk-sidebar="compact"] #bkPanelSidebar:is([data-bk-sidebar-hover="true"],:has(:focus-visible)) .nav button{justify-content:flex-start!important;padding:0 14px!important;gap:11px!important}
+ html[data-bk-sidebar="compact"] #bkPanelSidebar:is([data-bk-sidebar-hover="true"],:has(:focus-visible)) .nav .bk-nav-text{display:inline!important;white-space:nowrap}
  html[data-bk-sidebar="closed"] .shell:not(.hidden){grid-template-columns:minmax(0,1fr)!important}
  html[data-bk-sidebar="closed"] .shell>#bkPanelSidebar{display:none!important}
 }
+@media(prefers-reduced-motion:reduce){html[data-bk-sidebar="compact"] #bkPanelSidebar{transition:none!important}}
 .bk-modern-chart{min-width:0;padding:10px 0 0;color:var(--ink)}
 .bk-chart-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 6px}
 .bk-chart-legend{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
