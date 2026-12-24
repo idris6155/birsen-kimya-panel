@@ -23,7 +23,7 @@ assert.deepEqual(data(salesButtonContext(target({bkSalesCompanyOrders:'id:n'})).
 assert.deepEqual(data(salesButtonContext(target({bkSalesCountry:'gana'})).context),{kind:'country',country:'gana'});
 assert.equal(salesButtonContext(target({bkSalesCompany:'name:bsf|nigeria'})),null);
 assert.equal(reportForPage(),'crm');allowed=false;assert.equal(reportForPage(),null);assert.equal(get('crm-customers','customers','n').report,undefined);allowed=true;logged=null;assert.deepEqual(data(get('orders','orders','one')),{});logged='alice';
-assert.ok(canSort({id:'company'}));assert.ok(!canSort({id:'amount'}));assert.ok(!canSort({id:'actions'}));
+assert.ok(canSort({id:'company'}));assert.ok(canSort({id:'amount'}));assert.ok(!canSort({id:'totals'}));assert.ok(!canSort({id:'actions'}));
 const body={rows:[],append(r){this.rows=this.rows.filter(x=>x!==r);this.rows.push(r);r.parentElement=this}};
 const makeRow=text=>({cells:[{textContent:text}],parentElement:body});
 body.rows=['Zulu','Alpha','Beta'].map(makeRow);
