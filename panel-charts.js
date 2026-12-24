@@ -57,7 +57,7 @@ function render(cfg){
   if(cfg.static&&series.length===1&&labels.length<=14){const ss=series[0];ss.values.forEach((v,i)=>{if(valid(v))out+='<text class="bk-chart-static-label" x="'+x(i)+'" y="'+Math.max(12,y(v)-9)+'" text-anchor="middle">'+esc(compact(v))+'</text>'})}
   return out+'</svg>'
  };
- if(cfg.static)return '<div class="bk-chart-static">'+svg('line')+'</div>';
+ if(cfg.static)return '<div class="bk-chart-static">'+svg(cfg.mode==='bar'?'bar':'line')+'</div>';
  const latest=labels.map((_,i)=>i).filter(i=>series.some(s=>valid(s.values[i]))).at(-1);
  return '<div class="bk-modern-chart" data-bk-chart-mode="'+(cfg.mode==='bar'?'bar':'line')+'"><div class="bk-chart-toolbar"><div class="bk-chart-legend">'+series.map(s=>'<span><i style="background:'+s.color+'"></i>'+esc(s.name)+'</span>').join('')+(unit?'<span class="bk-chart-unit">'+esc(unit)+'</span>':'')+'</div><div class="bk-chart-switch" role="group" aria-label="'+esc(label('Grafik tipi','Chart type'))+'"><button type="button" data-bk-chart-switch="line" aria-pressed="'+(cfg.mode!=='bar')+'">'+esc(label('Çizgi','Line'))+'</button><button type="button" data-bk-chart-switch="bar" aria-pressed="'+(cfg.mode==='bar')+'">'+esc(label('Sütun','Bar'))+'</button></div></div><div class="bk-chart-scroll"><div data-bk-chart-plot="line">'+svg('line')+'</div><div data-bk-chart-plot="bar">'+svg('bar')+'</div></div><div class="bk-chart-readout" role="status" aria-live="polite">'+esc(latest===undefined?label('Grafik için kayıt yok.','No chart data.'):tip(latest))+'</div></div>'
 }
