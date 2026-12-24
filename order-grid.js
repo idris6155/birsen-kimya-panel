@@ -32,12 +32,13 @@
  function table(){const t=content.querySelector('#orderTable table');return t&&t.tHead?.rows[0]?.cells.length===fields.length?t:null}
  function clearLayout(t){t.style.removeProperty('width');t.style.removeProperty('min-width');t.style.removeProperty('table-layout');delete t.dataset.bkGridDensity;t.querySelector('colgroup[data-bk-grid-cols]')?.remove();for(const row of t.rows){for(const cell of row.cells)delete cell.dataset.bkGridHidden;if(row.cells.length===1&&row.cells[0].classList.contains('empty'))row.cells[0].colSpan=fields.length}}
  function captureWidths(t,p){if(!Object.keys(p.width).length&&!p.hidden.length){fields.forEach(([id],i)=>{const width=t.tHead.rows[0].cells[i].getBoundingClientRect().width;if(width>0)p.width[id]=clampWidth(width)})}}
+ function syncHandles(t){for(const cell of t.tHead.rows[0].cells){const h=cell.querySelector?.('.bk-grid-resizer');if(h)h.setAttribute('aria-valuenow',clampWidth(cell.getBoundingClientRect().width))}}
  function apply(){
   const t=table();if(!t)return;
   if(mq.matches){clearLayout(t);return}
   const p=preferences(),custom=Object.keys(p.width).length>0||p.hidden.length>0;
   t.dataset.bkGridDensity=p.density;
-  if(!custom){clearLayout(t);t.dataset.bkGridDensity=p.density;return}
+  if(!custom){clearLayout(t);t.dataset.bkGridDensity=p.density;syncHandles(t);return}
   let cols=t.querySelector('colgroup[data-bk-grid-cols]');
   if(!cols){cols=make('colgroup');cols.dataset.bkGridCols='true';for(const ignored of fields)cols.append(make('col'));t.insertBefore(cols,t.tHead)}
   let total=0,visible=0;
@@ -45,7 +46,7 @@
    for(const row of t.rows){if(row.cells.length!==fields.length)continue;row.cells[i].dataset.bkGridHidden=hide?'true':'false'}
   });
   for(const row of t.rows)if(row.cells.length===1&&row.cells[0].classList.contains('empty'))row.cells[0].colSpan=visible;
-  t.style.width=total+'px';t.style.minWidth=total+'px';t.style.tableLayout='fixed';
+  t.style.width=total+'px';t.style.minWidth=total+'px';t.style.tableLayout='fixed';syncHandles(t);
  }
  function close(restore=true){if(!menu)return;menu.remove();menu=null;if(restore&&opener?.isConnected)opener.focus();opener=null}
  function show(target,index=-1,point=null){
@@ -69,16 +70,23 @@
   if(activeTable!==t){close(false);activeTable=t;
    const toolbar=t.closest('.card')?.querySelector('.toolbar');
    if(toolbar&&!toolbar.querySelector('.bk-order-grid-trigger')){const b=button(tr('Tablo görünümü','Table view'),()=>show(b));b.classList.add('bk-order-grid-trigger');b.setAttribute('aria-haspopup','dialog');toolbar.append(b)}
-   for(let i=0;i<fields.length;i++){const th=t.tHead.rows[0].cells[i],id=fields[i][0],h=make('span','bk-grid-resizer');th.tabIndex=0;h.setAttribute('aria-hidden','true');h.title=tr('Sütun genişliğini sürükle / sağ tık','Drag column width / right click');th.append(h);
-    h.addEventListener('pointerdown',e=>{if(mq.matches||e.button!==0)return;e.preventDefault();e.stopPropagation();const start=e.clientX,w=th.getBoundingClientRect().width,p=preferences();captureWidths(t,p);h.setPointerCapture(e.pointerId);
-     const move=ev=>{p.width[id]=clampWidth(w+ev.clientX-start);apply()};const end=()=>{h.removeEventListener('pointermove',move);h.removeEventListener('pointerup',end);h.removeEventListener('pointercancel',end);save(p)};h.addEventListener('pointermove',move);h.addEventListener('pointerup',end);h.addEventListener('pointercancel',end)
+   for(let i=0;i<fields.length;i++){const th=t.tHead.rows[0].cells[i],id=fields[i][0],h=make('span','bk-grid-resizer');th.tabIndex=0;h.tabIndex=0;h.setAttribute('role','separator');h.setAttribute('aria-orientation','vertical');h.setAttribute('aria-valuemin','72');h.setAttribute('aria-valuemax','700');h.setAttribute('aria-label',tr(fields[i][1]+' sütun genişliği',fields[i][2]+' column width'));h.title=tr('Sütun genişliği: sürükle veya ok tuşları','Column width: drag or use arrow keys');th.append(h);
+    h.addEventListener('keydown',e=>{if(mq.matches||!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();e.stopPropagation();const p=preferences(),w=th.getBoundingClientRect().width;captureWidths(t,p);p.width[id]=clampWidth(w+(e.key==='ArrowRight'?1:-1)*(e.shiftKey?20:5));save(p)});
+    h.addEventListener('pointerdown',e=>{if(mq.matches||e.button!==0)return;e.preventDefault();e.stopPropagation();const start=e.clientX,w=th.getBoundingClientRect().width,p=preferences();captureWidths(t,p);h.setPointerCapture(e.pointerId);h.dataset.dragging='true';
+     const move=ev=>{p.width[id]=clampWidth(w+ev.clientX-start);apply()};const end=()=>{delete h.dataset.dragging;h.removeEventListener('pointermove',move);h.removeEventListener('pointerup',end);h.removeEventListener('pointercancel',end);save(p)};h.addEventListener('pointermove',move);h.addEventListener('pointerup',end);h.addEventListener('pointercancel',end)
     })
    }
   }
   apply()
  }
  function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(mount)}}
- content.addEventListener('contextmenu',e=>{const th=e.target.closest('#orderTable thead th');if(th&&!mq.matches){e.preventDefault();show(th,th.cellIndex,{x:e.clientX,y:e.clientY})}});
+ function contextHeader(target,selection){
+  const cell=target.closest?.('#orderTable :is(thead th,tbody td)'),t=table();
+  if(!cell||!t||cell.closest('table')!==t||cell.parentElement.cells.length!==fields.length||target.closest('a,button,input,select,textarea,[contenteditable]:not([contenteditable="false"]),[role="button"],[role="link"]'))return null;
+  if(selection&&!selection.isCollapsed&&selection.anchorNode&&t.contains(selection.anchorNode))return null;
+  return t.tHead.rows[0].cells[cell.cellIndex]||null;
+ }
+ content.addEventListener('contextmenu',e=>{if(mq.matches)return;const th=contextHeader(e.target,window.getSelection());if(th){e.preventDefault();show(th,th.cellIndex,{x:e.clientX,y:e.clientY})}});
  document.addEventListener('keydown',e=>{if(menu&&e.key==='Escape'){e.preventDefault();close();return}const th=e.target.closest?.('#orderTable thead th');if(th&&!mq.matches&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){e.preventDefault();show(th,th.cellIndex)}});
  document.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target)&&!opener?.contains(e.target))close(false)});
  mq.addEventListener('change',()=>{close(false);schedule()});

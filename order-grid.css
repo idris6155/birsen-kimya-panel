@@ -4,9 +4,11 @@
  #orderTable table[data-bk-grid-density] :is(th,td){overflow-wrap:anywhere;white-space:normal}
  #orderTable table[data-bk-grid-density="compact"] :is(th,td){padding-block:5px!important}
  #orderTable table[data-bk-grid-density="relaxed"] :is(th,td){padding-block:15px!important}
- #orderTable thead th{position:relative;padding-right:13px}
- #orderTable .bk-grid-resizer{position:absolute;right:-3px;top:0;bottom:0;width:8px;cursor:col-resize;touch-action:none;z-index:4}
- #orderTable .bk-grid-resizer:hover{background:var(--action,#f15a24)}
+ #orderTable thead th{position:relative;padding-right:16px}
+ #orderTable .bk-grid-resizer{position:absolute;right:0;top:0;bottom:0;width:14px;cursor:col-resize;touch-action:none;z-index:4}
+ #orderTable .bk-grid-resizer::after{content:"";position:absolute;right:1px;top:50%;transform:translateY(-50%);width:1px;height:12px;background:var(--table-ink,#687b88);opacity:.6;pointer-events:none}
+ #orderTable .bk-grid-resizer:is(:hover,:focus-visible,[data-dragging])::after{background:var(--action,#f15a24);opacity:1}
+ #orderTable .bk-grid-resizer:focus-visible{outline:1px solid var(--action,#f15a24);outline-offset:-1px}
  .bk-order-grid-menu{position:fixed;z-index:10000;background:var(--paper,#fff);color:var(--ink,#243542);border:1px solid var(--line,#ddd);border-radius:9px;box-shadow:0 7px 24px #0003;padding:12px;width:min(340px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto}
  .bk-grid-options{display:grid;gap:5px;margin-block:10px}
  .bk-grid-option{display:grid;grid-template-columns:1fr 76px;align-items:center;gap:8px}
