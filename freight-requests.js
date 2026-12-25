@@ -21,10 +21,24 @@ function start(kind='new',seed={}){
  if(busy)return;view='active';if(!allowed()||window.BKFeatureCenter?.available('mail',true)===false)return;close(true);account=uid();const el=E('dialog',undefined,'bk-ops-dialog bk-rfq-dialog');el.id='bkFreightDialog';const h=E('header',undefined,'bk-feedback-head');const labels=E('div');labels.append(E('h2',t('Navlun fiyat talebi','Freight request')),E('small',t('Talep oluştur · Yanıtı işle · Karşılaştır','Request · Import reply · Compare')));h.append(labels,B('×',()=>close()));h.lastChild.setAttribute('aria-label',t('Kapat','Close'));body=E('div',undefined,'bk-feedback-body');el.append(h,body);d=el;document.body.append(el);el.addEventListener('cancel',e=>{e.preventDefault();close()});el.addEventListener('close',()=>{if(d===el)close(true)});el.showModal();if(kind==='history')void history();else compose(seed)
 }
 function bar(title,actions=[]){const a=E('div',undefined,'bk-feedback-bar');a.append(E('h3',title),...actions);return a}
+function greetingName(value){
+ const raw=s(value).replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').replace(/[, ]+$/,'').slice(0,120);
+ return raw.split(' ').map(w=>w===w.toLocaleUpperCase('tr-TR')&&/[A-ZÇĞİÖŞÜ]/u.test(w)?w.charAt(0).toLocaleUpperCase('tr-TR')+w.slice(1).toLocaleLowerCase('tr-TR'):w).join(' ');
+}
+function recipientGreeting(person,lang){
+ const name=greetingName(person);
+ if(!name)return lang==='en'?'Hello,':'Merhaba,';
+ if(lang==='en'){const enName=name.replace(/\s+(?:Bey|Hanım)$/iu,'');return 'Dear '+(enName||name)+',';}
+ return name+' merhaba,';
+}
+function personalizedBody(body,person,lang){
+ const value=String(body??'');const m=value.match(/^(Merhaba,|Hello,)(?=\r?\n|$)/i);
+ return m?recipientGreeting(person,lang)+value.slice(m[0].length):value;
+}
 function emailParts(v){
  const en=v.lang==='en',route=v.origin+' – '+v.port,shipment=v.count+' × '+v.equipment;
  const subject=(en?'Freight request':'Navlun fiyat talebi')+' | '+route+' | '+shipment;
- const lines=[v.person?(en?'Dear '+v.person+',':v.person.replace(/[, ]+$/,'')+' merhaba,'):(en?'Hello,':'Merhaba,'),en?'Could you please share your best freight rate for the shipment below?':'Aşağıdaki sevkiyat için güncel navlun teklifinizi paylaşabilir misiniz?',(en?'Loading location: ':'Yükleme yeri: ')+v.origin,(en?'Destination port: ':'Varış limanı: ')+v.port+' · '+v.country,shipment];
+ const lines=[recipientGreeting(v.person,v.lang),en?'Could you please share your best freight rate for the shipment below?':'Aşağıdaki sevkiyat için güncel navlun teklifinizi paylaşabilir misiniz?',(en?'Loading location: ':'Yükleme yeri: ')+v.origin,(en?'Destination port: ':'Varış limanı: ')+v.port+' · '+v.country,shipment];
  if(v.cargo)lines.push((en?'Cargo: ':'Yük: ')+v.cargo);
  if(v.weight)lines.push((en?'Total net weight: ':'Toplam net ağırlık: ')+v.weight);
  if(v.loading)lines.push((en?'Target loading: ':'Planlanan yükleme: ')+v.loading);
@@ -44,7 +58,7 @@ function makeBatchRows(shared,recipients,batchId,newId){
   if(!company||company.length>250||!validEmail(email)||emails.has(email.toLowerCase())||companies.has(k))throw Error(t('Her forwarder için farklı, geçerli bir e-posta adresi seçin.','Choose one distinct valid address per forwarder.'));
   emails.add(email.toLowerCase());companies.add(k);
   // Only this recipient's identity enters their request and Outlook compose URL.
-  const payload={...shared,company,recipient:email,person:s(c.person),batchId,batchSize:recipients.length};
+  const payload={...shared,company,recipient:email,person:s(c.person),body:personalizedBody(shared.body,c.person,shared.lang),batchId,batchSize:recipients.length};
   return {id:newId(),payload};
  });
 }
@@ -59,7 +73,7 @@ function recipientGroups(contacts){
  for(const c of contacts){const k=key(c.company);if(!m.has(k))m.set(k,{key:k,company:c.company,addresses:[]});const g=m.get(k);if(!g.addresses.some(a=>a.email.toLowerCase()===c.email.toLowerCase()))g.addresses.push(c)}
  return [...m.values()];
 }
-function deliveryTools(read,selected,draft,token,primary){
+function deliveryTools(read,selected,draft,token,primary,recipientDraft=null){
  const area=E('div',undefined,'bk-delivery'),line=note(''),tools=E('div',undefined,'bk-ops-buttons'),links=E('div',undefined,'bk-ops-buttons');
  const me=s(session?.user?.email);
  let ready=null;
@@ -76,7 +90,8 @@ function deliveryTools(read,selected,draft,token,primary){
   return v
  }
  function openMail(to,v,opts){
-  const url=makeUrl(to,v,opts);
+  const resolved=recipientDraft?recipientDraft(to,v):v;
+  const url=makeUrl(to,resolved,opts);
   if(!url){show(t('Taslak uzun. Metni kopyalayın.','Long draft. Copy the text.'));return}
   show(t('Gönderimi posta uygulamasında tamamlayın.','Finish sending in your mail app.'));
   location.href=url;
@@ -207,13 +222,13 @@ function compose(seed={}){
  const delivery=deliveryTools(readCopies,()=>[...chosen.values()].map(x=>x.email),()=>{
   if(!origin.value||!country.value||!port.value){info.textContent=t('Yükleme yeri, ülke ve limanı seçin.','Choose a loading location, country and port.');(!origin.value?origin:!country.value?country:port).focus();return null}
   if(changed){info.textContent=t('Seçimler değişti. Önce taslağı yeniden oluşturun.','Selections changed. Regenerate the draft first.');info.scrollIntoView({block:'center'});return null}
-  return {subject:subject.value,body:message.value,signatureMode:'rfq'}
- },token,send);
+  return {subject:subject.value,body:message.value,signatureMode:'rfq',lang:lang.value}
+ },token,send,(to,v)=>{const c=[...chosen.values()].find(x=>x.email===to);return c?{...v,body:personalizedBody(v.body,c.person,v.lang)}:v});
  const recipients=note('');recipients.classList.add('bk-recipient-summary');
  info.setAttribute('role','status');
  function displaySelection(){
   send.textContent=chosen.size>1?t(chosen.size+' firmaya ayrı gönder','Send separately to '+chosen.size+' companies'):t('Panelden gönder','Send from panel');
-  recipients.textContent=[...chosen.values()].map(x=>x.email).join(' · ');
+  recipients.replaceChildren(...[...chosen.values()].map(c=>E('div',c.email+' · '+recipientGreeting(c.person,lang.value))));
   send.disabled=!chosen.size||!readCopies;
  }
  async function submit(now){
@@ -274,7 +289,7 @@ function compose(seed={}){
  }
  const extra=E('details',undefined,'bk-feedback-detail');extra.append(E('summary',t('Ek bilgiler ve siparişten doldur','Optional details / use saved order')),field(t('Kayıtlı sipariş','Saved order'),order));const eg=E('div',undefined,'bk-feedback-grid');eg.append(field(t('Yük / ürün','Cargo'),cargo),field(t('Toplam net miktar','Total net weight'),weight),field(t('Yükleme tarihi','Loading date'),loading),field(t('Referans','Reference'),reference));extra.append(eg,field(t('Ek açıklama','Notes'),notes));
  grid.append(field(t('Yükleme yeri','Loading location'),origin),field(t('Ülke','Country'),country),field(t('Varış limanı','Destination port'),port),field(t('Konteyner tipi','Equipment'),equipment),field(t('Adet','Count'),count),field(t('Dil','Language'),lang));
- preview.append(E('h3',t('Hazır e-posta','Ready email')),field(t('Konu','Subject'),subject),field(t('Metin','Message'),message),B(t('Taslağı yeniden oluştur','Regenerate draft'),()=>update(true)),info);paintSignaturePreview(preview,token);
+ preview.append(E('h3',t('Hazır e-posta','Ready email')),field(t('Konu','Subject'),subject),field(t('Metin','Message'),message),note(t('Standart Merhaba / Hello satırı her alıcının rehberdeki ismine göre kişiselleştirilir. Özel yazdığınız bir hitap aynen korunur.','The standard Hello / Merhaba opening is personalized using each recipient’s directory name. A custom greeting is preserved.')),B(t('Taslağı yeniden oluştur','Regenerate draft'),()=>update(true)),info);paintSignaturePreview(preview,token);
  actions.append(send,save);
  setBody(bar(t('Hızlı fiyat iste','Quick rate request'),[B(t('Talepler','Requests'),()=>{if(!busy)void history()}),B(t('Diğer e-postalar','Other emails'),()=>{if(busy)return;close();window.BKOperations.open('mail',{kind:'product'})})]),contact,grid,extra,preview,copies,recipients,actions,delivery);
  country.addEventListener('change',()=>{portsForCountry();update()});order.addEventListener('change',applyOrder);for(const x of [origin,port,equipment,count,lang,cargo,weight,loading,reference,notes]){x.addEventListener('input',()=>update());x.addEventListener('change',()=>update())}for(const x of [subject,message])x.addEventListener('input',()=>{edited=true});paintRecipients();update()
