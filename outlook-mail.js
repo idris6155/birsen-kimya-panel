@@ -32,6 +32,8 @@
   BUSY:['Bu hesapla başka bir gönderim sürüyor.','Another send is in progress for this account.'],
   UNAUTHORIZED:['Panel oturumu sona erdi.','Panel session expired.'],
   FORBIDDEN:['E-posta gönderim yetkisi yok.','Mail sending is not authorized.'],
+  SIGNATURE_NOT_CONFIGURED:['E-posta imzası hazır değil. Yetkili kişiye bildirin.','Email signature is not configured. Contact the administrator.'],
+  SIGNATURE_UNAVAILABLE:['İmza sunucusu güncel değil.','The signature server is out of date.'],
   INVALID_MESSAGE:['Alıcı, konu veya e-posta metni geçersiz.','Invalid recipient, subject or message.']
  };
  function fail(text,definite=false){const e=Error(text);e.definite=definite;return e}
@@ -57,7 +59,7 @@
  async function loadConnection(){
   const owner=uid(),previous=current(),v=await call('status');if(!allowed()||uid()!==owner)throw fail(tr('Oturum değişti.','Session changed.'),true);
   if(email(v.email)!==email(session.user.email))throw fail(tr('Gönderen hesabı eşleşmedi.','Sender account mismatch.'),true);
-  connection={owner,checkedAt:Date.now(),email:v.email,configured:v.configured===true,secretName:v.secretName,tested:!!previous?.tested&&v.configured===true};return connection
+  connection={owner,checkedAt:Date.now(),email:v.email,configured:v.configured===true,signatureVersion:v.signatureVersion===1,rfqSignatureEnabled:v.rfqSignatureEnabled===true,secretName:v.secretName,tested:!!previous?.tested&&v.configured===true};return connection
  }
  async function ensureReady(){const c=await requireConnection();return c.configured}
  async function checkMembership(owner){
@@ -71,30 +73,30 @@
   if(!validEmail(recipient)||!sub||sub.length>250||/[\r\n]/.test(sub)||!text||text.length>30000)throw Error(tr('Alıcı, konu veya e-posta metni geçersiz.','Invalid recipient, subject or email body.'));
   return {message:{subject:sub,body:{contentType:'Text',content:text},toRecipients:[{emailAddress:{address:recipient}}]},saveToSentItems:true};
  }
- async function requireConnection(){const cached=current();const c=cached?.configured&&Date.now()-cached.checkedAt<300000?cached:await check();if(!c.configured)throw fail(tr(...errors.NOT_CONFIGURED),true);return c}
- async function smtpSend(c,payload,ccOptions=false){if(current()!==c)throw fail(tr('Bağlantı değişti.','Mail connection changed.'),true);
-  const m=payload.message,v=await call('send',{recipient:m.toRecipients[0].emailAddress.address,subject:m.subject,body:m.body.content,copyBekir:ccOptions===true||ccOptions?.copyBekir===true,cc:ccOptions?.addresses||[],bcc:ccOptions?.bcc||[]});
-  if(v.accepted!==true||email(v.mailbox)!==email(c.email))throw fail(unknown(),false);c.tested=true;return v
+ async function requireConnection(requireSignature=false){const cached=current();const c=cached?.configured&&Date.now()-cached.checkedAt<300000&&(!requireSignature||cached.signatureVersion)?cached:await check();if(!c.configured)throw fail(tr(...errors.NOT_CONFIGURED),true);if(requireSignature&&!c.signatureVersion)throw fail(tr(...errors.SIGNATURE_UNAVAILABLE),true);return c}
+ async function smtpSend(c,payload,ccOptions=false,signatureMode=''){if(current()!==c)throw fail(tr('Bağlantı değişti.','Mail connection changed.'),true);
+  const m=payload.message,v=await call('send',{recipient:m.toRecipients[0].emailAddress.address,subject:m.subject,body:m.body.content,...(signatureMode==='rfq'?{signature:'rfq'}:{}),copyBekir:ccOptions===true||ccOptions?.copyBekir===true,cc:ccOptions?.addresses||[],bcc:ccOptions?.bcc||[]});
+  if(v.accepted!==true||email(v.mailbox)!==email(c.email)||(signatureMode==='rfq'&&v.signatureApplied!==c.rfqSignatureEnabled))throw fail(unknown(),false);c.tested=true;return v
  }
- async function send(to,subject,body,options=false){
+ async function send(to,subject,body,options=false,signatureMode=''){
   if(sending)throw fail(tr('Başka bir gönderim sürüyor.','Another send is in progress.'),true);
-  const payload=message(to,subject,body);sending=true;try{const c=await requireConnection();return await smtpSend(c,payload,options)}finally{sending=false}
+  const payload=message(to,subject,body);sending=true;try{const c=await requireConnection(signatureMode==='rfq');return await smtpSend(c,payload,options,signatureMode)}finally{sending=false}
  }
  const requestPath='panel_freight_requests';
  const attemptInfo=r=>r?.payload?.bkGraphSendAttempt;
  async function sendRequest(id,expected,ccOptions=false){
   if(!guid(id)||sending)throw Error(tr('Geçersiz talep veya gönderim sürüyor.','Invalid request or send in progress.'));
   const owner=uid();sending=true;let claimed=null,accepted=false;
-  try{const c=await requireConnection();
+  try{const c=await requireConnection(expected.signatureMode==='rfq');
    await checkMembership(owner);if(current()!==c)throw Error(tr('Outlook bağlantısı değişti.','Outlook connection changed.'));
    const rows=await api(requestPath+'?id=eq.'+encodeURIComponent(id)+'&select=*'),r=rows?.[0];
    if(!r||r.payload?.bkTrashedAt||r.status!=='prepared'||attemptInfo(r)||!r.updated_at)throw Error(tr('Talep artık gönderime hazır değil veya önceki gönderim teyit bekliyor. Geçmişi yenileyin.','Request is no longer ready or a previous attempt needs review. Refresh history.'));
-   const p=r.payload;if(p.recipient!==expected.recipient||p.subject!==expected.subject||p.body!==expected.body)throw Error(tr('Talep değişti. Yeniden açın.','Request changed. Reopen it.'));
+   const p=r.payload;if(p.recipient!==expected.recipient||p.subject!==expected.subject||p.body!==expected.body||p.signatureMode!==expected.signatureMode)throw Error(tr('Talep değişti. Yeniden açın.','Request changed. Reopen it.'));
    const payload=message(p.recipient,p.subject,p.body),attempt={id:crypto.randomUUID(),at:new Date().toISOString(),owner};
    const path=requestPath+'?id=eq.'+encodeURIComponent(id)+'&status=eq.prepared&updated_at=eq.'+encodeURIComponent(r.updated_at)+'&select=*';
    const locked=await api(path,{method:'PATCH',headers:{Prefer:'return=representation'},body:{payload:{...p,bkGraphSendAttempt:attempt}}});
    claimed=locked?.[0];if(!claimed||attemptInfo(claimed)?.id!==attempt.id)throw Error(tr('Talep başka bir kullanıcı tarafından değiştirildi.','Request was changed by another user.'));
-   const result=await smtpSend(c,payload,ccOptions);accepted=true;
+   const result=await smtpSend(c,payload,ccOptions,p.signatureMode);accepted=true;
    if(!allowed()||uid()!==owner)throw Error(tr('SMTP sunucusu gönderimi kabul etti; panel oturumu değişti. Posta sunucusu kayıtlarını kontrol edin.','SMTP server accepted the email but panel session changed. Check mail-server logs.'));
    const out=await api(requestPath+'?id=eq.'+encodeURIComponent(id)+'&status=eq.prepared&updated_at=eq.'+encodeURIComponent(claimed.updated_at)+'&select=*',{method:'PATCH',headers:{Prefer:'return=representation'},body:{status:'sent',payload:{...claimed.payload,bkGraphSendAttempt:null,bkGraphAcceptedAt:result.acceptedAt,bkGraphSender:result.mailbox,bkSmtpCc:result.cc||[],bkSmtpBccCount:result.bccCount||0,bkSmtpMessageId:result.messageId,bkMailTransport:'smtp'}}});
    if(!out?.length)throw Error(tr('SMTP sunucusu gönderimi kabul etti ancak talep durumu kaydedilemedi. Tekrar göndermeyin.','SMTP server accepted the email but request status could not be saved. Do not resend.'));
@@ -221,5 +223,7 @@
   body.append(field(tr('Alıcı','To'),recipient),holder,field(tr('Konu','Subject'),subject),field(tr('Metin','Message'),text),msg,go,B(tr('E-posta bağlantısı','Email connection'),()=>{close();settings()}))
  }
  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-bk-outlook-settings],[data-bk-mail-recipient]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(!allowed())return;if(b.hasAttribute('data-bk-outlook-settings'))settings();else compose(b.dataset.bkMailRecipient)},true);
- window.BKOutlook={alternatives,copyOptions,draftUrl,bindDraft,status,settings,compose,connect,ensureReady,send,sendRequest,clearRequestAttempt,attemptInfo,clear,message};
+ async function signaturePreview(){const v=await call('signature-preview');return v.enabled===true?{lines:v.lines,logoBase64:v.logoBase64}:null}
+ window.BKOutlook={signaturePreview,alternatives,copyOptions,draftUrl,bindDraft,status,settings,compose,connect,ensureReady,send,sendRequest,clearRequestAttempt,attemptInfo,clear,message};
 })();
+
