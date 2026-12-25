@@ -1953,7 +1953,7 @@ document.addEventListener('click',e=>{const b=e.target.closest?.('[data-suite-op
 </script>
 <script src="source-preview.js?v=3.35.0.1"></script>
 <script src="record-controls.js?v=3.36.1.2"></script>
-<script src="outlook-mail.js?v=3.36.8"></script>
+<script src="outlook-mail.js?v=3.36.9"></script>
 <script src="panel-polish.js?v=3.35.0"></script>
 
 
@@ -2418,5 +2418,79 @@ html[data-bk-mobile-ready="true"] .top.bk-header .bk-global-actions .btn.bk-tool
  html[data-bk-mobile-ready="true"] .top.bk-header .bk-home-quick-actions>.btn{white-space:normal}
  /* A slightly wider phone/tablet can fit two compact, equally sized rows. */
  @media(min-width:560px){html[data-bk-mobile-ready="true"] .top.bk-header .bk-global-actions,html[data-bk-mobile-ready="true"] .top.bk-header .bk-global-actions[data-mobile-tool-count]{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+}
+</style><style id="bk-panel-lower-density">/* Compact lower command surfaces; scoped to verified list/tool renderers.
+   Append after all current styles; do not alter .top.bk-header or mobile labels. */
+/* Freight: flatten the duplicated top-level frame, not its controls or lifecycle action. */
+#content[data-current-page="quotes"] .bk-quote-topline{gap:5px 8px;margin-block-end:5px;padding-block:4px;padding-inline-start:0;border:0;border-radius:0;box-shadow:none;background:transparent}
+#content[data-current-page="quotes"] .bk-quote-topline .bk-quote-geography{gap:4px 8px}
+#content[data-current-page="quotes"] .bk-quote-topline .bk-quote-geography .field{gap:4px}
+#content[data-current-page="quotes"] .bk-quote-tools{gap:5px 8px;padding:6px 8px}
+#content[data-current-page="quotes"] .bk-quote-filter{gap:5px}
+#content[data-current-page="quotes"] .bk-quote-summary{gap:4px 8px;padding:2px 0}
+#content[data-current-page="quotes"] .bk-forwarder-tools{gap:5px 8px;padding:6px 8px}
+/* Other list toolbars: remove redundant nesting without touching form editors or card widgets. */
+#content[data-current-page="orders"]>.card>.toolbar,
+#content[data-current-page="products"] .bk-catalog-toolbar,
+#content[data-current-page="documents"] .bk-history-toolbar{gap:5px 7px;padding:6px 8px}
+#content[data-current-page="crm"] .bk-crm-navrow{gap:4px 6px}
+#content[data-current-page="crm"] .bk-crm-navrow .bk-crm-actions{gap:5px}
+#content[data-current-page="crm"] .bk-crm-header .toolbar.bk-crm-filters{gap:4px 6px!important}
+#content[data-current-page="documents"] .bk-doc-history-tabs{gap:5px;margin-block-end:6px}
+#content[data-current-page="quotes"] :is(.bk-quote-results,.bk-forwarder-directory),
+#content[data-current-page="products"] .bk-catalog-table,
+#content[data-current-page="orders"]>.card:has(>#orderTable){border-radius:6px;box-shadow:none}
+/* Ordinary toolbar buttons only: retain shape and color of primary, danger, quiet-delete,
+   active/pressed, disabled and destructive data attributes. No change to row actions. */
+#content :is(.bk-catalog-toolbar,.bk-history-toolbar,.bk-crm-actions,.bk-forwarder-tools,.bk-quote-filter)>button.btn:not(.primary,.danger,.bk-quiet-delete,.active):not([aria-pressed="true"],[aria-selected="true"],[data-bk-record-delete],:disabled){border-radius:4px;box-shadow:none;background:transparent;border-color:transparent}
+#content :is(.bk-catalog-toolbar,.bk-history-toolbar,.bk-crm-actions,.bk-forwarder-tools,.bk-quote-filter)>button.btn:not(.primary,.danger,.bk-quiet-delete,.active):not([aria-pressed="true"],[aria-selected="true"],[data-bk-record-delete],:disabled):hover{background:var(--hover,var(--soft));border-color:var(--line);color:var(--action)}
+#content :is(.bk-quote-tabs,.bk-doc-history-tabs)>.tab:not(.active):not([aria-selected="true"],:disabled){border-radius:4px;box-shadow:none;background:transparent;border-color:transparent}
+#content :is(.bk-quote-tabs,.bk-doc-history-tabs)>.tab:not(.active):not([aria-selected="true"],:disabled):hover{background:var(--hover,var(--soft));border-color:var(--line);color:var(--action)}
+#content :is(.bk-catalog-toolbar,.bk-history-toolbar,.bk-crm-actions,.bk-forwarder-tools,.bk-quote-filter,.bk-quote-tabs,.bk-doc-history-tabs) :is(button,select,input):focus-visible{outline:2px solid var(--action);outline-offset:2px}
+/* Price history uses a dedicated, data-independent dialog. Give the eight current controls
+   a compact grid instead of a long vertical stack. Keep chart scroll, tooltip, note and table. */
+#bkWorkflowDialog.bk-price-dialog{width:min(1080px,calc(100vw - 24px));max-width:calc(100vw - 24px);border-radius:8px}
+#bkWorkflowDialog.bk-price-dialog .bk-feedback-head{padding:9px 12px}
+#bkWorkflowDialog.bk-price-dialog .bk-feedback-body{padding:10px 12px 12px;gap:8px}
+#bkWorkflowDialog.bk-price-dialog .bk-price-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;gap:6px 8px;padding:0;margin:0;min-width:0}
+#bkWorkflowDialog.bk-price-dialog :is(.bk-price-filters,.bk-price-size-controls)>.bk-feedback-field{display:grid;gap:3px;min-width:0;margin:0;padding:0}
+#bkWorkflowDialog.bk-price-dialog :is(.bk-price-filters,.bk-price-size-controls)>.bk-feedback-field>span{font-size:11px;line-height:1.25}
+#bkWorkflowDialog.bk-price-dialog :is(.bk-price-filters,.bk-price-size-controls) select{min-width:0;max-width:100%;min-height:34px;padding:5px 8px;border-radius:5px;font-size:12px}
+#bkWorkflowDialog.bk-price-dialog .bk-price-size-controls{display:grid;grid-template-columns:minmax(0,190px) minmax(0,190px) auto;align-items:end;justify-content:start;gap:6px 8px;padding:5px 0 7px;border-bottom:1px solid var(--line)}
+#bkWorkflowDialog.bk-price-dialog :is(.bk-price-filters,.bk-price-size-controls)>.btn{min-height:34px;padding:5px 11px;border-radius:5px}
+#bkWorkflowDialog.bk-price-dialog .bk-price-results,#bkWorkflowDialog.bk-price-dialog .bk-price-charts{display:grid;gap:8px;min-width:0}
+#bkWorkflowDialog.bk-price-dialog .bk-price-chart-card{min-width:0;padding:8px 10px;border-radius:6px;box-shadow:none}
+#bkWorkflowDialog.bk-price-dialog :is(.bk-price-chart-title,.bk-price-list-title){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;margin:0 0 6px}
+#bkWorkflowDialog.bk-price-dialog .bk-price-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px 8px;margin:0 0 5px;padding:5px 0;border-block:1px solid var(--line)}
+#bkWorkflowDialog.bk-price-dialog .bk-price-metric{display:flex;flex-direction:column;gap:2px;min-width:0;padding:0 6px;border-inline-start:1px solid var(--line)}
+#bkWorkflowDialog.bk-price-dialog .bk-price-metric:first-child{border-inline-start:0;padding-inline-start:0}
+#bkWorkflowDialog.bk-price-dialog .bk-price-metric :is(small,span){font-size:11px;line-height:1.3;overflow-wrap:anywhere}
+#bkWorkflowDialog.bk-price-dialog .bk-price-metric strong{font-size:16px;line-height:1.3;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#bkWorkflowDialog.bk-price-dialog .bk-price-scroll{max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain}
+#bkWorkflowDialog.bk-price-dialog .bk-price-stage{position:relative;min-width:0}
+#bkWorkflowDialog.bk-price-dialog .bk-price-tooltip{position:absolute;max-width:min(270px,calc(100vw - 36px));padding:8px 10px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:6px;box-shadow:0 3px 12px #0002;pointer-events:none;z-index:2}
+#bkWorkflowDialog.bk-price-dialog .bk-price-tooltip[hidden]{display:none}
+#bkWorkflowDialog.bk-price-dialog .bk-price-tip-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12px}
+#bkWorkflowDialog.bk-price-dialog .bk-price-legend{flex-wrap:wrap;margin-inline-start:0;white-space:normal;gap:4px 10px}
+#bkWorkflowDialog.bk-price-dialog .bk-price-table{width:100%;min-width:620px}
+#bkWorkflowDialog.bk-price-dialog .bk-price-table :is(th,td){padding:6px 8px;vertical-align:top}
+#bkWorkflowDialog.bk-price-dialog .bk-price-table td>small{display:block}
+#bkWorkflowDialog.bk-price-dialog :is(button,select,summary):focus-visible{outline:2px solid var(--action);outline-offset:2px}
+@media(max-width:780px){
+ #content[data-current-page="quotes"] .bk-quote-topline{padding-inline:0;gap:6px}
+ #content[data-current-page="quotes"] .bk-quote-topline .bk-quote-geography .field{flex-wrap:wrap}
+ #content[data-current-page="quotes"] .bk-quote-topline .bk-quote-geography select{height:44px;min-height:44px;font-size:16px}
+ #content :is(.bk-catalog-toolbar,.bk-history-toolbar,.bk-forwarder-tools,.bk-quote-filter,.bk-quote-tabs,.bk-doc-history-tabs) :is(.btn,.tab,select,input){min-height:44px}
+ #content[data-current-page="crm"] .bk-crm-navrow .bk-crm-actions>.btn{min-height:44px!important;height:auto!important;max-height:none!important}
+ #content[data-current-page="orders"]>.card>.toolbar{padding:8px;gap:6px}
+ #bkWorkflowDialog.bk-price-dialog{width:calc(100vw - 16px);max-width:calc(100vw - 16px)}
+ #bkWorkflowDialog.bk-price-dialog .bk-feedback-body{padding:8px;gap:8px}
+ #bkWorkflowDialog.bk-price-dialog .bk-price-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #bkWorkflowDialog.bk-price-dialog .bk-price-filters>.bk-feedback-field:nth-child(3){grid-column:1/-1}
+ #bkWorkflowDialog.bk-price-dialog .bk-price-size-controls{grid-template-columns:repeat(2,minmax(0,1fr));justify-content:stretch}
+ #bkWorkflowDialog.bk-price-dialog :is(.bk-price-filters,.bk-price-size-controls) :is(select,.btn){min-height:44px;font-size:16px}
+ #bkWorkflowDialog.bk-price-dialog .bk-price-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #bkWorkflowDialog.bk-price-dialog .bk-price-metric:nth-child(odd){border-inline-start:0;padding-inline-start:0}
+ #bkWorkflowDialog.bk-price-dialog .bk-price-chart-card{padding:8px}
 }
 </style></body></html>

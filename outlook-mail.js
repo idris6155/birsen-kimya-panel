@@ -138,19 +138,145 @@
  function parseCopies(value){
   return [...new Set(value.toLowerCase().split(/[;,\s]+/).filter(Boolean))];
  }
- function copyOptions(container,batch=false){
-  const box=E('fieldset',undefined,'bk-rfq-cc'),bekir='bekir.ogul@birsenkimya.com';
-  box.style.cssText='width:100%;min-width:0;display:grid;gap:9px;grid-column:1/-1;flex-basis:100%';
-  box.append(E('legend',tr('Bilgi ve gizli alıcılar','Copy recipients')));
-  const names=new Map([[bekir,'Bekir Oğul']]);
+ const COPY_BOOK_ADMIN=()=>allowed()&&memberRole==='admin';
+ const COPY_BOOK_ID='mail-copy-addressbook-v1';
+ const COPY_BOOK_KIND='doc_settings';
+ const COPY_FIXED='bekir.ogul@birsenkimya.com';
+ const COPY_LIMIT=250;
+ const copyBookState=()=>state.doc_settings?.find(r=>r?.id===COPY_BOOK_ID)||null;
+ function copyBookRows(record){
+  if(!record)return [];
+  if(record.id!==COPY_BOOK_ID||record.version!==1||!Array.isArray(record.entries)||record.entries.length>COPY_LIMIT)throw Error(tr('Kopya rehberinin biçimi doğrulanamadı.','The copy directory format could not be verified.'));
+  const ids=new Set(),addresses=new Set(),sources=new Set();
+  return record.entries.map(r=>{
+   if(!r||!guid(r.id)||ids.has(r.id)||typeof r.name!=='string'||r.name.length>120||typeof r.email!=='string'||r.email!==email(r.email)||!validEmail(r.email)||r.email===COPY_FIXED||addresses.has(r.email)||typeof r.sourceAddress!=='string'||(r.sourceAddress&&(!validEmail(r.sourceAddress)||r.sourceAddress!==email(r.sourceAddress)||r.sourceAddress===COPY_FIXED||sources.has(r.sourceAddress))))throw Error(tr('Kopya rehberinin bir kaydı doğrulanamadı.','A copy directory record could not be verified.'));
+   ids.add(r.id);addresses.add(r.email);if(r.sourceAddress)sources.add(r.sourceAddress);return {...r};
+  });
+ }
+ function copyBookChoices(entries=[]){
+  const names=new Map([[COPY_FIXED,{addr:COPY_FIXED,name:'Bekir Oğul',kind:'fixed'}]]);
   for(const r of [...(state.contacts||[]),...(state.customers||[])]){
    if(r.deletedAt)continue;
-   for(const addr of contactEmails(r.email))if(!names.has(email(addr)))names.set(email(addr),[r.company,r.name].filter(Boolean).join(' · '));
+   for(const addr of contactEmails(r.email)){
+    const a=email(addr);if(validEmail(a)&&!names.has(a))names.set(a,{addr:a,name:[r.company,r.name].filter(Boolean).join(' · '),kind:'source'});
+   }
   }
+  const base=new Map(names);
+  for(const r of entries)if(r.sourceAddress)names.delete(r.sourceAddress);
+  // If a master entry later acquires an address already in the copy directory, prefer the saved label,
+  // still keep one selectable address and never write to or reroute the master record.
+  for(const r of entries)if(r.email!==COPY_FIXED)names.set(r.email,{addr:r.email,name:r.name,kind:'saved',entry:r});
+  return {choices:[...names.values()],base};
+ }
+ function copyBookEdit(entries,choice,name,address){
+  const n=String(name||'').trim(),a=email(address);
+  if(n.length>120||!validEmail(a)||a===COPY_FIXED)throw Error(tr('Geçerli bir e-posta girin; Bekir Oğul adresi korumalıdır.','Enter a valid email; the fixed Bekir Oğul entry is protected.'));
+  if(choice?.kind==='fixed')throw Error(tr('Bu sabit adres düzenlenemez.','This fixed address cannot be edited.'));
+  const prior=choice?.kind==='saved'?entries.find(r=>r.id===choice.entry.id):null;
+  if(choice?.kind==='saved'&&!prior)throw Error(tr('Kayıt değişti. Yeniden açın.','The record changed. Reopen it.'));
+  const source=prior?.sourceAddress||(choice?.kind==='source'?choice.addr:'');
+  const next={id:prior?.id||crypto.randomUUID(),name:n,email:a,sourceAddress:source};
+  if(entries.some(r=>r.id!==next.id&&(r.email===a||(source&&r.sourceAddress===source)||r.sourceAddress===a)))throw Error(tr('Bu adres kopya rehberinde zaten kayıtlı.','This address already exists in the copy directory.'));
+  const {base}=copyBookChoices([]);
+  if(base.has(a)&&a!==source&&a!==prior?.email)throw Error(tr('Bu adres mevcut rehberde zaten var. Listeden seçin.','This address already exists in the directory. Select it instead.'));
+  const result=prior?entries.map(r=>r.id===prior.id?next:r):[...entries,next];
+  if(result.length>COPY_LIMIT)throw Error(tr('Kopya rehberi sınırına ulaşıldı.','The copy directory limit was reached.'));
+  copyBookRows({id:COPY_BOOK_ID,version:1,entries:result});return {result,next};
+ }
+ async function refreshCopyBook(owner){
+  if(!COPY_BOOK_ADMIN()||uid()!==owner||saveBusy)throw Error(tr('Başka bir kayıt işlemi sürüyor veya yetki yok.','Another record operation is in progress or access is denied.'));
+  const r=await api('panel_records?select=kind,record_id,payload,revision&kind=eq.'+COPY_BOOK_KIND+'&record_id=eq.'+COPY_BOOK_ID);
+  if(!COPY_BOOK_ADMIN()||uid()!==owner||saveBusy)throw Error(tr('Oturum değişti veya başka bir kayıt işlemi başladı.','Session changed or another record operation started.'));
+  if(!Array.isArray(r)||r.length>1||(r[0]&&(r[0].record_id!==COPY_BOOK_ID||r[0].kind!==COPY_BOOK_KIND||!r[0].payload||r[0].revision==null)))throw Error(tr('Rehber kaydı teyit edilemedi.','The directory record could not be verified.'));
+  const row=r[0],entries=copyBookRows(row?.payload);
+  // Targeted in-memory refresh only; never redraw the mail draft or mutate any other setting.
+  invalidatePanelRead();state.doc_settings=state.doc_settings.filter(x=>x.id!==COPY_BOOK_ID);
+  if(row){state.doc_settings.push(row.payload);revisionMap.set(rk(COPY_BOOK_KIND,COPY_BOOK_ID),row.revision)}
+  else revisionMap.delete(rk(COPY_BOOK_KIND,COPY_BOOK_ID));
+  return {entries,revision:row?.revision??null,record:row?.payload||null};
+ }
+ function attachCopyManagement(box,picker,repaint,selected,readDraft){
+  const bar=E('div',undefined,'bk-ops-buttons'),editor=E('div',undefined,'bk-copy-directory-editor'),status=E('p',undefined,'bk-ops-note'),menu=E('div',undefined,'bk-copy-directory-menu'),note=E('small',tr('Yöneticiler tarafından kaydedilen kopya adresleri sonraki taleplerde kullanılabilir. Müşteri ve forwarder asıl kayıtları değişmez.','Saved copy addresses can be reused in later requests. Customer and forwarder master records are unchanged.'));
+  editor.hidden=true;menu.hidden=true;status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  editor.style.cssText='border:1px solid var(--line,#d3dbe2);padding:10px;display:grid;gap:8px;border-radius:7px';menu.style.cssText='border:1px solid var(--line,#d3dbe2);padding:6px;display:flex;gap:6px;flex-wrap:wrap;border-radius:6px';editor.style.display='none';menu.style.display='none';menu.setAttribute('role','menu');menu.setAttribute('aria-label',tr('Kopya adresi işlemleri','Copy address actions'));
+  let menuOpen=false,writing=false,generation=0;
+  const closeMenu=()=>{menuOpen=false;menu.hidden=true;menu.style.display='none'};
+  const cancelEdit=()=>{generation++;editor.replaceChildren();editor.hidden=true;editor.style.display='none';editing=false;updateState();picker.focus()};
+  let editing=false;
+  const newButton=B(tr('+ Yeni adres','+ New address'),()=>openEdit(false));
+  const editButton=B(tr('Seçili adresi düzenle','Edit selected address'),()=>openEdit(true));
+  const menuNew=B(tr('Yeni adres','New address'),()=>openEdit(false));
+  const menuEdit=B(tr('Düzenle / güncelle','Edit / update'),()=>openEdit(true));
+  for(const b of [menuNew,menuEdit])b.setAttribute('role','menuitem');
+  menu.append(menuNew,menuEdit);bar.append(newButton,editButton);
+  function updateState(){
+   const can=COPY_BOOK_ADMIN(),canEdit=can&&!!selected()&&selected().kind!=='fixed';
+   newButton.disabled=!can||writing||editing;editButton.disabled=!canEdit||writing||editing;
+   menuNew.disabled=newButton.disabled;menuEdit.disabled=editButton.disabled;
+   if(!can||editing)closeMenu();
+  }
+  function showMenu(e){
+   if(!COPY_BOOK_ADMIN()||writing||editing)return;
+   e.preventDefault();e.stopPropagation();updateState();menuOpen=true;menu.hidden=false;menu.style.display='flex';(menuNew.disabled?menuEdit:menuNew).focus();
+  }
+  picker.addEventListener('contextmenu',showMenu);
+  picker.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))showMenu(e)});
+  menu.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeMenu();picker.focus()}else if(['ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();const list=[menuNew,menuEdit].filter(b=>!b.disabled);list[(list.indexOf(document.activeElement)+1)%list.length]?.focus()}});
+  menu.addEventListener('focusout',e=>{if(menuOpen&&!menu.contains(e.relatedTarget))closeMenu()});
+  picker.addEventListener('change',updateState);
+  async function openEdit(edit){
+   if(!COPY_BOOK_ADMIN()||writing||editing)return;
+   const owner=uid(),wanted=edit?selected():null;if(edit&&(!wanted||wanted.kind==='fixed'))return;
+   closeMenu();editing=true;updateState();const token=++generation;
+   editor.hidden=false;editor.style.display='grid';editor.replaceChildren(E('p',tr('Kopya rehberi yükleniyor…','Loading copy directory…'),'bk-ops-note'),B(tr('Vazgeç','Cancel'),cancelEdit));
+   const live=()=>box.isConnected&&uid()===owner&&COPY_BOOK_ADMIN()&&token===generation;
+   let snapshot;
+   try{snapshot=await refreshCopyBook(owner);if(!live())return;repaint(picker.value)}catch(e){if(live())editor.replaceChildren(E('p',String(e.message||e),'bk-ops-note'),B(tr('Vazgeç','Cancel'),cancelEdit));return}
+   const options=copyBookChoices(snapshot.entries).choices;
+   const choice=wanted?(wanted.kind==='saved'?options.find(x=>x.kind==='saved'&&x.entry.id===wanted.entry.id):options.find(x=>x.addr===wanted.addr&&x.kind==='source')):null;
+   if(wanted&&!choice){editor.replaceChildren(E('p',tr('Seçilen adres değişti. Yeniden seçin.','The selected address changed. Select it again.'),'bk-ops-note'),B(tr('Vazgeç','Cancel'),cancelEdit));return}
+   const n=input(choice?.name||''),a=input(choice?.addr||'','email'),msg=E('p',undefined,'bk-ops-note');n.maxLength=120;a.maxLength=254;a.required=true;msg.setAttribute('role','status');msg.setAttribute('aria-live','polite');
+   const cancel=B(tr('Vazgeç','Cancel'),cancelEdit);
+   const save=B(tr('Adres kaydet','Save address'),async()=>{
+    if(writing||!live())return;
+    if(!a.reportValidity())return;
+    let next;
+    try{next=copyBookEdit(snapshot.entries,choice,n.value,a.value)}catch(e){msg.textContent=e.message;return}
+    if(saveBusy){msg.textContent=tr('Başka bir işlem sürüyor.','Another record operation is in progress.');return}
+    if((revisionMap.get(rk(COPY_BOOK_KIND,COPY_BOOK_ID))??null)!==snapshot.revision){msg.textContent=tr('Rehber değişti. Vazgeçip yeniden açın.','The directory changed. Cancel and reopen.');return}
+    writing=true;saveBusy=true;save.disabled=true;cancel.disabled=true;n.disabled=true;a.disabled=true;updateState();
+    try{
+     await saveRecord(COPY_BOOK_KIND,{...(snapshot.record||{}),id:COPY_BOOK_ID,version:1,entries:next.result},snapshot.revision===null,snapshot.revision);
+     if(!live())return;
+     const changed=choice&&choice.addr!==next.next.email&&readDraft().includes(choice.addr);
+     status.textContent=tr('Adres kopya rehberine kaydedildi. + CC veya + BCC ile ekleyebilirsiniz.','Address saved in the copy directory. Use + CC or + BCC to add it.')+(changed?' '+tr('Taslakta bulunan eski adres otomatik değiştirilmedi; isterseniz elle güncelleyin.','An old address in this draft was not automatically changed; update it manually if wanted.'):'');
+     repaint(next.next.email);cancelEdit();
+    }catch(e){if(live())msg.textContent=String(e.message||e)}
+    finally{writing=false;saveBusy=false;if(live()){save.disabled=false;cancel.disabled=false;n.disabled=false;a.disabled=false}updateState()}
+   },'btn primary');
+   editor.replaceChildren(E('strong',edit?tr('Kopya rehberindeki adresi düzenle','Edit the copy directory address'):tr('Yeni kopya adresi','New copy address')),field(tr('Ad / şirket (isteğe bağlı)','Name / company (optional)'),n),field(tr('E-posta adresi','Email address'),a),E('small',choice?.kind==='source'?tr('Bu değişiklik yalnızca CC/BCC rehberinde geçerli olur; kaynak müşteri/forwarder kaydı ve bu taslak değişmez.','This change applies only to the CC/BCC directory; the master contact and this draft remain unchanged.'):tr('Adres kaydedilir, hiçbir ileti gönderilmez ve taslağa otomatik eklenmez.','The address is saved. No message is sent and it is not automatically added to the draft.')),msg,save,cancel);
+   a.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();save.click()}});
+   n.focus();
+  }
+  box.append(bar,menu,editor,status,note);updateState();return updateState;
+ }
+ function copyOptions(container,batch=false){
+  const box=E('fieldset',undefined,'bk-rfq-cc');
+  box.style.cssText='width:100%;min-width:0;display:grid;gap:9px;grid-column:1/-1;flex-basis:100%';
+  box.append(E('legend',tr('Bilgi ve gizli alıcılar','Copy recipients')));
   const picker=E('select'),tools=E('div',undefined,'bk-ops-buttons');
   picker.setAttribute('aria-label',tr('E-posta rehberi','Email directory'));
   picker.style.cssText='min-width:0;max-width:100%;width:100%';
-  for(const [addr,name] of names)picker.append(new Option(name+' · '+addr,addr));
+  let currentChoices=[],onChoices=()=>{};
+  function repaint(preferred=''){
+   let entries=[];try{entries=copyBookRows(copyBookState())}catch{entries=[]}
+   currentChoices=copyBookChoices(entries).choices;
+   picker.replaceChildren();
+   for(const q of currentChoices)picker.append(new Option((q.name?q.name+' · ':'')+q.addr+(q.kind==='saved'?' · '+tr('Kopya rehberi','Copy directory'):''),q.addr));
+   if(currentChoices.some(q=>q.addr===preferred))picker.value=preferred;
+   onChoices();
+  }
+  repaint();
   const cc=input(),bcc=input(),preview=E('div',undefined,'bk-rfq-cc-preview');
   preview.setAttribute('aria-live','polite');
   function paint(){
@@ -177,8 +303,10 @@
     x.value=[...new Set([...parseCopies(x.value),picker.value])].join(', ');paint()
    }));
   }
-  box.append(picker,tools,field('CC',cc),field(tr('BCC · Gizli alıcı','BCC · Blind copy'),bcc),preview,
-   E('small',tr('Adresleri virgülle ayırın. Rehberi Navlun Teklifleri → Forwarder rehberi bölümünden düzenleyebilirsiniz.','Separate addresses with commas. Manage contacts in Freight Quotations → Forwarder directory.')));
+  box.append(picker);
+  onChoices=attachCopyManagement(box,picker,repaint,()=>currentChoices.find(q=>q.addr===picker.value),()=>[...parseCopies(cc.value),...parseCopies(bcc.value)]);
+  box.append(tools,field('CC',cc),field(tr('BCC · Gizli alıcı','BCC · Blind copy'),bcc),preview,
+   E('small',tr('Adresleri virgülle ayırın. Kaydedilen adresi seçip + CC veya + BCC ile ekleyin.','Separate addresses with commas. Select a saved address and use + CC or + BCC to add it.')));
   if(batch)box.append(E('small',tr('Bu alıcılar her firmanın ayrı e-postasına eklenir.','Copies apply to each separate email.')));
   container.append(box);
   const read=(to=[])=>{
