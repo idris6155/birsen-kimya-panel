@@ -203,7 +203,7 @@ function compose(seed={}){
  const actions=E('div',undefined,'bk-ops-buttons bk-mail-actions');
  const send=sendButton(t('Panelden gönder','Send from panel'),()=>submit(true));
  const save=B(t('Taslak olarak kaydet','Save draft'),()=>submit(false));
- const copies=E('div'),readCopies=window.BKOutlook?.copyOptions(copies);
+ const copies=E('div'),readCopies=window.BKOutlook?bekirCcOption(copies):null;
  const delivery=deliveryTools(readCopies,()=>[...chosen.values()].map(x=>x.email),()=>{
   if(!origin.value||!country.value||!port.value){info.textContent=t('Yükleme yeri, ülke ve limanı seçin.','Choose a loading location, country and port.');(!origin.value?origin:!country.value?country:port).focus();return null}
   if(changed){info.textContent=t('Seçimler değişti. Önce taslağı yeniden oluşturun.','Selections changed. Regenerate the draft first.');info.scrollIntoView({block:'center'});return null}
@@ -364,7 +364,15 @@ function showSentCc(container,payload){
  const addresses=Array.isArray(saved)?saved:[saved];
  container.append(note('CC: '+(addresses.join(', ')||t('Kimse eklenmedi','None'))));
 }
-function bekirCcOption(container,batch=false){return window.BKOutlook.copyOptions(container,batch)}
+function bekirCcOption(container,batch=false){
+ const read=window.BKOutlook.copyOptions(container,batch);
+ const own=s(session?.user?.email).toLowerCase();
+ if(allowed()&&own==='idris.danismaz@birsenkimya.com'){
+  read.fill({addresses:[],bcc:[own]});
+  container.append(note(t('Kendi adresiniz varsayılan gizli kopya olarak eklenir; isterseniz kaldırabilirsiniz.','Your own address is the default blind copy; you may remove it.')));
+ }
+ return read
+}
 async function batchView(id,opts=null){
  if(!alive()||busy||!batchKey(id))return;view='active';const token=++generation;
  const head=bar(t('Toplu fiyat talebi','Batch freight request'),[B(t('Talepler','Requests'),()=>void history()),B(t('Yenile','Refresh'),()=>void batchView(id))]);setBody(head,note(t('Yükleniyor…','Loading…')));
