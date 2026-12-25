@@ -223,7 +223,7 @@
   body.append(field(tr('Alıcı','To'),recipient),holder,field(tr('Konu','Subject'),subject),field(tr('Metin','Message'),text),msg,go,B(tr('E-posta bağlantısı','Email connection'),()=>{close();settings()}))
  }
  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-bk-outlook-settings],[data-bk-mail-recipient]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(!allowed())return;if(b.hasAttribute('data-bk-outlook-settings'))settings();else compose(b.dataset.bkMailRecipient)},true);
- async function signaturePreview(){const v=await call('signature-preview');return v.enabled===true?{lines:v.lines,logoBase64:v.logoBase64}:null}
+ async function signaturePreview(){const v=await call('signature-preview');return v.enabled===true?{lines:v.lines,logoBase64:v.logoBase64,fragmentHtml:v.fragmentHtml}:null}
  window.BKOutlook={signaturePreview,alternatives,copyOptions,draftUrl,bindDraft,status,settings,compose,connect,ensureReady,send,sendRequest,clearRequestAttempt,attemptInfo,clear,message};
 })();
 

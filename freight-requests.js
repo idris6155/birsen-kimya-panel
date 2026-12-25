@@ -23,7 +23,13 @@ function start(kind='new',seed={}){
 function bar(title,actions=[]){const a=E('div',undefined,'bk-feedback-bar');a.append(E('h3',title),...actions);return a}
 function greetingName(value){
  const raw=s(value).replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').replace(/[, ]+$/,'').slice(0,120);
- return raw.split(' ').map(w=>w===w.toLocaleUpperCase('tr-TR')&&/[A-ZÇĞİÖŞÜ]/u.test(w)?w.charAt(0).toLocaleUpperCase('tr-TR')+w.slice(1).toLocaleLowerCase('tr-TR'):w).join(' ');
+ return raw.split(' ').map(w=>{
+  if(w.toLocaleUpperCase('tr-TR')==='HANIM'||w.toLocaleUpperCase('tr-TR')==='HANİM')return 'Hanım';
+  if(w.toLocaleUpperCase('tr-TR')==='BEY')return 'Bey';
+  if(w!==w.toLocaleUpperCase('tr-TR')||!/[A-ZÇĞİÖŞÜ]/u.test(w))return w;
+  const locale=/[ÇĞİÖŞÜ]/u.test(w)?'tr-TR':'en-US';
+  return w.charAt(0).toLocaleUpperCase(locale)+w.slice(1).toLocaleLowerCase(locale);
+ }).join(' ');
 }
 function recipientGreeting(person,lang){
  const name=greetingName(person);
@@ -159,6 +165,13 @@ function paintSignaturePreview(preview,token){
  const section=E('section',undefined,'bk-rfq-signature'),title=E('h4',t('Gönderen imzası','Sender signature')),msg=note(t('İmza kontrol ediliyor…','Checking signature…'));section.append(title,msg);preview.append(section);
  if(!window.BKOutlook?.signaturePreview){msg.textContent=t('İmza önizleme yok.','Signature preview is unavailable.');return}
  window.BKOutlook.signaturePreview().then(sig=>{if(!alive(token)||!section.isConnected)return;if(!sig){msg.textContent=t('Bu gönderen için görsel imza tanımlı değil.','No image signature is configured for this sender.');return}if(!Array.isArray(sig.lines)||!sig.lines.every(x=>typeof x==='string')||typeof sig.logoBase64!=='string'||!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(sig.logoBase64))throw Error('Invalid signature');
+ if(typeof sig.fragmentHtml==='string'&&sig.fragmentHtml.length<=10000&&(sig.fragmentHtml.match(/cid:birsen-idris-logo/g)||[]).length===1){
+  const wrap=E('div');wrap.style.cssText='max-width:100%;overflow-x:auto;background:#fff;color:#263746;padding:0;';
+  const frame=E('iframe');frame.title=t('Gönderen imzası','Sender signature');frame.setAttribute('sandbox','');frame.referrerPolicy='no-referrer';frame.tabIndex=-1;frame.inert=true;frame.style.cssText='display:block;width:814px;min-width:814px;height:365px;border:0;pointer-events:none';
+  const signatureBody=sig.fragmentHtml.replace('cid:birsen-idris-logo','data:image/jpeg;base64,'+sig.logoBase64);
+  frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><style>body{margin:12px;background:#fff;color:#263746}</style>'+signatureBody;
+  wrap.append(frame);msg.replaceWith(wrap);return;
+ }
  const wrap=E('div');wrap.style.cssText='display:flex;flex-wrap:wrap;align-items:stretch;gap:18px;max-width:815px;background:#fff;color:#132a45;padding:12px';const img=E('img');img.src='data:image/jpeg;base64,'+sig.logoBase64;img.alt='Birsen Kimya';img.width=342;img.height=302;img.style.cssText='width:342px;max-width:100%;height:auto;object-fit:contain';const info=E('div');info.style.cssText='border-left:2px solid #1b4c79;padding-left:18px;line-height:1.4;min-width:0;overflow-wrap:anywhere';for(const [i,x] of sig.lines.entries()){const row=E(i===1?'strong':'div',x);if(i===0)row.style.fontStyle='italic';info.append(row)}wrap.append(img,info);msg.replaceWith(wrap);
  }).catch(()=>{if(alive(token)&&section.isConnected)msg.textContent=t('İmza önizlemesi alınamadı. Göndermeden önce kontrol edin.','Signature preview is unavailable. Check before sending.')});
 }

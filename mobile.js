@@ -17,12 +17,32 @@
  // Keep global controls in the shared toolbar on phones as well.
  const movable=[];
  const actionToggle=button('btn bk-mobile-actions-toggle');actionToggle.dataset.mobileActions='true';actionToggle.setAttribute('aria-controls','bkMobileActionPanel');actionToggle.innerHTML=svg('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12h8m-4-4v8"/>');const actionLabel=make('span','bk-mobile-tool-label');actionToggle.append(actionLabel);global.append(actionToggle);
- const shortLabels=[['.bk-global-search','Ara','Search'],['.bk-global-bell','Bildirim','Alerts'],['[data-action="refresh"]','Veri yenile','Refresh data'],['.bk-calc-button','Hesapla','Calculate']].map(([sel,tr,en])=>{
-  const el=global.querySelector(sel);if(!el)return null;const label=make('span','bk-mobile-tool-label');el.append(label);return{label,tr,en};
+ // A compact mobile-only label and purpose; keep original buttons and their event listeners.
+ const commandCopy=(el,label,key,tr,en,trDesc,enDesc)=>{
+  const copy=make('span','bk-mobile-command-copy'),desc=make('small','bk-mobile-command-description');desc.id='bkMobileCommandDesc-'+key;
+  copy.append(label,desc);el.append(copy);el.classList.add('bk-mobile-command');
+  return{el,label,desc,tr,en,trDesc,enDesc,originalDescription:el.getAttribute('aria-describedby')||''};
+ };
+ const commandLabels=[
+  ['.bk-global-search','search','Genel arama','Global search','Kayıtlarda ve panelde ara.','Find records and panel content.'],
+  ['.bk-global-bell','alerts','Bildirim merkezi','Notification centre','Uyarıları ve bildirimleri gör.','Review alerts and notifications.'],
+  ['.bk-calc-button','calculator','Hesap makinesi','Calculator','Hızlı hesaplama yap.','Make a quick calculation.'],
+  ['[data-action="refresh"]','refresh','Verileri yenile','Refresh records','Güncel sunucu kayıtlarını getir.','Reload current server records.'],
+  ['.bk-page-help','help','Kullanım kılavuzu','Page guide','Bu sayfanın kullanımını öğren.','Learn how this page works.'],
+  ['[data-action="logout"]','logout','Oturumu kapat','Sign out','Mevcut oturumu sonlandır.','End the current session.']
+ ].map(([sel,key,tr,en,trDesc,enDesc])=>{
+  const el=global.querySelector(sel);if(!el)return null;return commandCopy(el,make('span','bk-mobile-tool-label'),key,tr,en,trDesc,enDesc);
  }).filter(Boolean);
+ commandLabels.push(commandCopy(actionToggle,actionLabel,'actions','Sayfa işlemleri','Page actions','Bu bölüme ait işlemleri aç.','Open actions for this section.'));
  function refreshLabels(){
-  sidebarTitle.textContent=translate('Araçlar','Tools');actionLabel.textContent=translate('İşlemler','Actions');
-  for(const x of shortLabels)x.label.textContent=translate(x.tr,x.en);
+  sidebarTitle.textContent=translate('Araçlar','Tools');
+  for(const x of commandLabels){
+   x.label.textContent=translate(x.tr,x.en);x.desc.textContent=translate(x.trDesc,x.enDesc);
+   if(isMobile())x.el.setAttribute('aria-describedby',[x.originalDescription,x.desc.id].filter(Boolean).join(' '));
+   else if(x.originalDescription)x.el.setAttribute('aria-describedby',x.originalDescription);
+   else x.el.removeAttribute('aria-describedby');
+  }
+  actionToggle.setAttribute('aria-label',translate('Sayfa işlemleri','Page actions'));
  }
  function placeControls(){
   for(const {el,marker} of movable){if(isMobile()){if(el.parentNode!==tools)tools.append(el)}else if(marker.nextSibling!==el)marker.parentNode.insertBefore(el,marker.nextSibling)}
@@ -96,6 +116,6 @@
  const resized=()=>{close(false);setActions(false);if(!isMobile())activeSection='';render();afterRender()};
  if(mq.addEventListener)mq.addEventListener('change',resized);else if(mq.addListener)mq.addListener(resized);
  if(source)new MutationObserver(syncStatus).observe(source,{childList:true,characterData:true,subtree:true});
- root.dataset.bkMobileReady='true';setOpen(false);placeControls();setActions(false);
+ root.dataset.bkMobileReady='true';refreshLabels();setOpen(false);placeControls();setActions(false);
  window.BKMobile={render,afterRender,reset(){close(false);setActions(false);activeSection='';lastPage='';root.dataset.bkMobileDetail='closed';bar.replaceChildren();if(sync)sync.textContent='';lastFocus=null}};
 })();
