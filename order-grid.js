@@ -1,4 +1,4 @@
-/* Opt-in record-list display and contextual shortcuts. Never writes records or server state. */
+/* Opt-in spreadsheet controls. Explicit Enter saves validated fields through revision-checked record workflow. */
 (() => {
  'use strict';
  const tr=(a,b)=>typeof panelTr==='function'?panelTr(a,b):a;
@@ -6,13 +6,20 @@
  const validKey=k=>typeof k==='string'&&/^[a-z0-9-]{1,60}$/.test(k);
  const clampWidth=value=>Math.min(700,Math.max(72,Math.round(Number(value)||0)));
  const ordersDefaults=[240,185,130,125,120,120,110,145];
+ const writeRole=()=>!!owner()&&['admin','editor'].includes(memberRole);
+ const editKinds={'orders':'orders','freight-quotes':'quotes','forwarder-contacts':'contacts','label-stock':'labels','crm-customers':'customers','crm-prospects':'customers','crm-opportunities':'opportunities','crm-activities':'crm_activities','crm-detail-activities':'crm_activities','crm-detail-opportunities':'opportunities','products-all':'products'};
+ const actionGrids=new Set(['forwarder-contacts','crm-customers','crm-prospects','crm-opportunities','crm-followups','products-all','products-country']);
+ const actionCodes=new Set(['new-doc-customer','new-activity','new-opportunity','new-doc-opportunity','crm-edit','crm-edit-record','catalog-country']);
+ function knownButton(b){return b.matches('button')&&(actionCodes.has(b.dataset.bk)||b.hasAttribute('data-bk-record-edit')||b.hasAttribute('data-bk-record-delete')||b.hasAttribute('data-bk-mail-recipient'))}
+ function actionColumn(t,fields,key){if(!actionGrids.has(key))return;const f=fields.find(x=>['actions','settings'].includes(x.id));if(!f)return;const rows=Array.from(t.tBodies).flatMap(b=>Array.from(b.rows)).filter(r=>!emptyRow(r,fields.length));if(!rows.length)return;for(const r of rows){const c=r.cells[f.index],bs=Array.from(c.querySelectorAll('button'));if(c.querySelector('a,input,select,textarea,[role="button"],[role="link"]')||!bs.every(knownButton))return;if(String(c.textContent).replace(/\s+/g,'')!==bs.map(b=>String(b.textContent).replace(/\s+/g,'')).join(''))return;}f.contextOnly=true;}
+
  function describe(t){
   const key=t.dataset.bkGridKey,keys=(t.dataset.bkGridColumns||'').split(','),heads=t.tHead?.rows;
   if(!validKey(key)||heads?.length!==1||heads[0].cells.length!==keys.length||keys.length<2||t.tFoot||t.querySelector('colgroup:not([data-bk-grid-cols])'))return null;
-  const fields=keys.map((raw,i)=>({id:raw.replace(/^!/,''),required:raw.startsWith('!'),index:i,label:heads[0].cells[i].textContent.trim(),fallback:key==='orders'?ordersDefaults[i]:145}));
+  const fields=keys.map((raw,i)=>({id:raw.replace(/^!/,''),required:raw.startsWith('!'),index:i,label:heads[0].cells[i].textContent.trim(),fallback:raw.replace(/^!/,'')==='row-number'?45:key==='orders'?ordersDefaults[i]:145}));
   if(fields.some(f=>!validKey(f.id))||new Set(fields.map(f=>f.id)).size!==fields.length||!fields.some(f=>f.required)||Array.from(heads[0].cells).some(c=>c.colSpan!==1||c.rowSpan!==1))return null;
   if(Array.from(t.tBodies).some(body=>Array.from(body.rows).some(row=>!emptyRow(row,fields.length)&& (row.cells.length!==fields.length||Array.from(row.cells).some(c=>c.colSpan!==1||c.rowSpan!==1||c.matches('th'))))))return null;
-  return {key,fields};
+  actionColumn(t,fields,key);return {key,fields};
  }
  function emptyRow(row,n){return row.cells.length===1&&row.cells[0].colSpan>=1&&(row.cells[0].classList.contains('empty')||row.cells[0].colSpan===n||row.cells[0].dataset.bkGridEmpty==='true')}
  function normal(raw,fields){
@@ -36,13 +43,13 @@
  const mounted=new Map();let menu=null,opener=null,menuGrid=null,scheduled=false,press=null,suppressClickUntil=0;
  function clearLayout(g){const {t,fields}=g;for(const k of ['width','min-width','table-layout']){const [v,p]=g.original[k];if(v)t.style.setProperty(k,v,p);else t.style.removeProperty(k)}
   delete t.dataset.bkGridDensity;delete t.dataset.bkGridCustom;t.querySelector('colgroup[data-bk-grid-cols]')?.remove();
-  for(const row of t.rows)for(const cell of row.cells){delete cell.dataset.bkGridHidden;if(cell.dataset.bkGridEmpty==='true'){cell.colSpan=fields.length;delete cell.dataset.bkGridEmpty}}
+  for(const row of t.rows)for(const cell of row.cells){delete cell.dataset.bkGridHidden;if(cell.dataset.bkGridEmpty==='true'){cell.colSpan=fields.filter(f=>!f.contextOnly).length;delete cell.dataset.bkGridEmpty}}
  }
  function captureWidths(g,p){const {t,fields}=g;if(!fields.some(f=>p.width[f.id]||p.hidden.includes(f.id)))for(const f of fields){const w=t.tHead.rows[0].cells[f.index].getBoundingClientRect().width;if(w>0)p.width[f.id]=clampWidth(w)}}
  function syncHandles(g){for(const c of g.t.tHead.rows[0].cells){const h=c.querySelector('.bk-grid-resizer');if(h){h.setAttribute('aria-valuenow',clampWidth(c.getBoundingClientRect().width));h.setAttribute('aria-label',(c.textContent.trim()||tr('İşlem','Action'))+' '+tr('sütun genişliği','column width'))}}}
  function apply(g){
   const {t,fields}=g;if(mq.matches){clearLayout(g);return}
-  const p=preferences(g),custom=fields.some(f=>p.width[f.id]||p.hidden.includes(f.id)),hidden=f=>!f.required&&p.hidden.includes(f.id);
+  const p=preferences(g),custom=fields.some(f=>!f.contextOnly&&(p.width[f.id]||p.hidden.includes(f.id))),hidden=f=>f.contextOnly||(!f.required&&p.hidden.includes(f.id));
   t.dataset.bkGridDensity=p.density;
   if(!custom){clearLayout(g);t.dataset.bkGridDensity=p.density;syncHandles(g);return}
   let cols=t.querySelector('colgroup[data-bk-grid-cols]');if(!cols){cols=make('colgroup');cols.dataset.bkGridCols='true';for(const f of fields)cols.append(make('col'));t.insertBefore(cols,t.tHead)}
@@ -57,12 +64,12 @@
  const cleanText=x=>String(x??'').replace(/\s+/g,' ').trim();
  const rowsOf=g=>Array.from(g.t.tBodies).flatMap(b=>Array.from(b.rows)).filter(r=>!emptyRow(r,g.fields.length));
  const cellText=c=>cleanText(c?.innerText??c?.textContent);
- const usefulField=f=>f&&!['actions','detail','settings','source','review','next'].includes(f.id);
+ const usefulField=f=>f&&!f.contextOnly&&!['row-number','actions','detail','settings','source','review','next'].includes(f.id);
  // Explicit field semantics; compound multi-currency columns cannot be compared safely.
  function sortMode(f,g){
   if(!usefulField(f)||['totals','amounts','approved-price'].includes(f.id))return null;
   const id=f.id||'',key=g?.key||'';
-  if(/^(date|dates|loading|eta|etd|cutoff|free-until|followup|last-order|order-date)$/.test(id))return 'date';
+  if(/^(date|dates|loading|eta|etd|cutoff|free-until|valid-until|followup|last-order|order-date)$/.test(id))return 'date';
   if(key==='sales-product-totals'&&id==='product'||/^(price|amount|sale|sales|cost|source-cost|source-selling|extras|discounts|line-total|order-total|difference)$/.test(id))return 'money';
   if(/^(count|orders|weight|quantity|sales-quantity|tonnage|known-tonnes|completed|active|share|accounting|laboratory|total|reserved|available|minimum|pending|packages|documents|bags|tt|ft|priced|known)$/.test(id))return 'number';
   return 'text';
@@ -144,16 +151,17 @@
    th.setAttribute('aria-label',f.label+' · '+th.title);
   }
  }
- function clearTableFilter(g){for(const r of rowsOf(g))delete r.dataset.bkGridFiltered;g.quickFilter=null;g.filterNotice?.remove();g.filterNotice=null}
+ function renumber(g){const f=g.fields.find(x=>x.id==='row-number');if(!f)return;let i=0;for(const r of rowsOf(g))if(!r.hidden&&r.dataset.bkGridFiltered!=='true'){const n=r.cells[f.index]?.querySelector('[data-bk-row-number]');if(n)n.textContent=String(++i)}}
+ function clearTableFilter(g){for(const r of rowsOf(g))delete r.dataset.bkGridFiltered;g.quickFilter=null;g.filterNotice?.remove();g.filterNotice=null;renumber(g)}
  function filterTable(g,f,value){
   clearTableFilter(g);g.quickFilter={id:f.id,value};
-  const rows=rowsOf(g);let shown=0;for(const r of rows){const yes=cellText(r.cells[f.index])===value;r.dataset.bkGridFiltered=yes?'false':'true';if(yes)shown++}
+  const rows=rowsOf(g);let shown=0;for(const r of rows){const yes=cellText(r.cells[f.index])===value;r.dataset.bkGridFiltered=yes?'false':'true';if(yes)shown++}renumber(g);
   const notice=make('div','bk-grid-filter-notice');notice.setAttribute('role','status');notice.append(make('span','',tr('Yalnız tablo görünümü: ','Table view only: ')+shown+'/'+rows.length+' · '+f.label+' = '+value+' · '+tr('Rapor ve toplamlar değişmez.','Reports and totals unchanged.')),button(tr('Filtreyi kaldır','Clear filter'),()=>clearTableFilter(g)));g.t.parentElement.insertBefore(notice,g.t);g.filterNotice=notice;
  }
  function resetSort(g){
   if(!g.sorted)return;
   for(const [body,rows] of g.originalRows)for(const r of rows)if(r.parentElement===body)body.append(r);
-  g.sorted=false;g.sort=null;syncSortIndicators(g);
+  g.sorted=false;g.sort=null;syncSortIndicators(g);renumber(g);
  }
  function sortTable(g,f,dir){
   const mode=sortMode(f,g);if(!mode)return;
@@ -174,7 +182,7 @@
    });
    let i=0;for(const r of rows)body.append(visible(r)?sortable[i++].r:r);
   }
-  syncSortIndicators(g);
+  syncSortIndicators(g);renumber(g);
  }
  function headerSort(g,f,e,th){
   if(!canSort(f,g)||!owner()||!g.t.isConnected)return;
@@ -186,7 +194,87 @@
   sortTable(g,f,g.sort?.id===f.id&&g.sort.dir===1?-1:1);
  }
  async function copyCell(value){try{await navigator.clipboard.writeText(value);toast(tr('Hücre kopyalandı.','Cell copied.'))}catch{toast(tr('Panoya erişilemedi. Metni seçip kopyalayın.','Clipboard unavailable. Select the text to copy it.'))}}
- function liveRecord(type,id){try{return id&&Array.isArray(state[type])?state[type].find(o=>o.id===id&&!o.deletedAt&&!o.__example):null}catch{return null}}
+ function liveRecord(type,id){try{return id&&Array.isArray(state[type])?state[type].find(o=>o.id===id&&!o.deletedAt&&!o.documentDeletedAt&&!o.__example):null}catch{return null}}
+
+ const fieldRules={
+ 'freight-quotes':{line:['line','text'],price:['price','price'],tt:['tt','text'],ft:['ft','text'],cutoff:['cutoff','date'],'free-until':['freeUntil','date'],date:['date','date'],'valid-until':['validUntil','date']},
+ orders:{line:['line','text'],loading:['loading','date']},
+ 'forwarder-contacts':{contact:['name','text']},
+ 'crm-customers':{followup:['nextContact','date']},'crm-prospects':{followup:['nextContact','date']},
+ 'crm-activities':{subject:['subject','required'],note:['notes','note'],followup:['nextContact','date']},
+ 'crm-detail-activities':{subject:['subject','required'],note:['notes','note']},
+ 'crm-opportunities':{followup:['nextContact','date']},'crm-detail-opportunities':{followup:['nextContact','date']}
+ };
+ let edit=null,cellClipboard=null;
+ const rowKind=(g,r)=>editKinds[g.key]===r?.dataset.row?editKinds[g.key]:null;
+ const linkedQuote=r=>(state.orders||[]).some(o=>!o.deletedAt&&!o.documentDeletedAt&&o.quoteId===r.id);
+ function orderLocked(r){return !!(r?.booking||r?.sourceDocumentId||r?.documentId||window.BK?.linkedOrderDocument?.(r)||['Yükleniyor','Yükleme yapıldı'].includes(r?.loadingStatus)||r?.etd&&r.etd<=localDate())}
+ function eligible(g,row){
+  const k=rowKind(g,row),r=k&&liveRecord(k,row.dataset.id);if(!k||!r||!writeRole()||r.archivedAt||window.BK?.crmRecordEnabled?.(k)===false)return null;
+  if(k==='orders'&&orderLocked(r)||k==='quotes'&&linkedQuote(r))return null;
+  if(revisionMap.get(rk(k,r.id))==null)return null;return {k,r};
+ }
+ function inlineRule(g,row,f){
+  const ctx=eligible(g,row),rule=fieldRules[g.key]?.[f?.id];if(!ctx||!rule)return null;
+  const [key,type]=rule;
+  if(ctx.k==='orders'&&(ctx.r.quoteId||key==='loading'&&ctx.r.loadingStatus&&!['Planlandı','Belirtilmedi'].includes(ctx.r.loadingStatus)))return null;
+  if(type==='price'&&(ctx.r.priceBasis!=='total'||ctx.r.currency!=='USD'))return null;
+  const value=ctx.r[key];if(value!=null&&!['string','number'].includes(typeof value))return null;
+  return {...ctx,key,type};
+ }
+ function validateInline(rule,value,record){
+  const v=String(value??'').trim();
+  if(rule.type==='date'){
+   if(v&&(!/^\d{4}-\d{2}-\d{2}$/.test(v)||dateValue(v)===null))throw Error(tr('Geçerli tarih girin.','Enter a valid date.'));
+   if(rule.k==='quotes'){const from=rule.key==='date'?v:record.date,to=rule.key==='validUntil'?v:record.validUntil;if(from&&to&&from>to)throw Error(tr('Geçerlilik, teklif tarihinden önce olamaz.','Validity cannot precede the quotation date.'))}return v;
+  }
+  if(rule.type==='price'){const n=Number(v);if(!v||!Number.isFinite(n)||n<=0||n>Number.MAX_SAFE_INTEGER)throw Error(tr('Pozitif toplam USD tutarı girin.','Enter a positive total USD amount.'));return n}
+  if(rule.type==='required'&&!v)throw Error(tr('Bu alan zorunludur.','This field is required.'));
+  if(v.length>(rule.type==='note'?4000:240))throw Error(tr('Değer çok uzun.','Value is too long.'));return v;
+ }
+ function finishEdit(restore=true){const x=edit;if(!x)return;edit=null;if(x.cell.isConnected){delete x.cell.dataset.bkInlineEdit;if(restore)x.cell.replaceChildren(...x.nodes);}}
+ function clipboardFor(rule){return !!rule&&cellClipboard?.owner===owner()&&cellClipboard.role===memberRole&&cellClipboard.kind===rule.k&&cellClipboard.key===rule.key}
+ function copyRaw(g,row,f,cut=false){
+  const rule=inlineRule(g,row,f);if(!rule)return false;
+  const value=String(rule.r[rule.key]??'');if(cut&&(['required','price'].includes(rule.type)||!value))return false;
+  cellClipboard={owner:owner(),role:memberRole,kind:rule.k,key:rule.key,value};
+  if(cut){if(!startInline(g,row.cells[f.index],f,''))return false;void copyCell(value);toast(tr('Kesme taslağı açıldı. Enter ile boşalt, Esc ile vazgeç. Başka kayda atomik taşıma yapılmaz.','Cut draft: Enter clears, Esc cancels. No atomic cross-record move.'))}
+  else void copyCell(value);return true;
+ }
+ function pasteRaw(g,row,f){const rule=inlineRule(g,row,f);if(!clipboardFor(rule))return false;try{validateInline(rule,cellClipboard.value,rule.r)}catch(e){toast(e.message);return false}return startInline(g,row.cells[f.index],f,cellClipboard.value)}
+ function startInline(g,cell,f,initial){
+  const row=cell?.closest('tbody tr'),rule=inlineRule(g,row,f);
+  if(!rule||!cell.isConnected||saveBusy||drawer||document.querySelector('dialog[open]'))return false;
+  if(edit){if(edit.busy)return false;finishEdit()}
+  const input=make(rule.type==='note'?'textarea':'input','bk-grid-inline-input');
+  if(input.tagName==='INPUT')input.type=rule.type==='date'?'date':rule.type==='price'?'number':'text';
+  if(rule.type==='price'){input.min='0.01';input.step='any'}
+  input.maxLength=rule.type==='note'?4000:240;input.value=initial===undefined?String(rule.r[rule.key]??''):String(initial);
+  input.setAttribute('aria-label',f.label+' · '+tr('Enter kaydet, Esc iptal','Enter save, Esc cancel'));input.title=tr('Enter: kaydet · Esc: vazgeç','Enter: save · Esc: cancel');
+  const x={g,cell,row,f,rule,input,nodes:[...cell.childNodes],uid:owner(),role:memberRole,rev:revisionMap.get(rk(rule.k,rule.r.id)),raw:rule.r[rule.key],busy:false};edit=x;cell.dataset.bkInlineEdit='true';cell.replaceChildren(input);
+  async function commit(){
+   if(edit!==x||x.busy)return;
+   try{const now=inlineRule(g,row,f);if(!now||x.uid!==owner()||x.role!==memberRole||saveBusy||drawer||revisionMap.get(rk(rule.k,rule.r.id))!==x.rev||now.r[rule.key]!==x.raw)throw Error(tr('Kayıt değişti. Yenileyip tekrar düzenleyin.','Record changed. Refresh and edit again.'));
+    const value=validateInline(now,input.value,now.r);if(String(value)===String(x.raw??'')){finishEdit();cell.focus();return}
+    const payload={...now.r,[rule.key]:value};
+    x.busy=true;saveBusy=true;input.disabled=true;await saveRecord(rule.k,payload,false,x.rev);
+    if(edit===x){finishEdit(false);if(owner()===x.uid){render();toast(tr('Hücre kaydedildi.','Cell saved.'))}}
+   }catch(e){if(edit===x&&x.uid===owner()){input.disabled=false;input.focus();toast(String(e.message||e));}}
+   finally{if(x.busy){x.busy=false;saveBusy=false}}
+  }
+  input.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(!x.busy){finishEdit();cell.focus()}}else if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.stopImmediatePropagation();void commit()}});
+  input.addEventListener('blur',()=>{if(edit===x&&!x.busy){finishEdit();toast(tr('Enter kullanılmadı; değişiklik uygulanmadı.','Enter was not pressed; edit cancelled.'))}});
+  input.addEventListener('click',e=>e.stopPropagation());input.focus({preventScroll:true});if(input.tagName==='TEXTAREA'||input.type==='text')input.select?.();return true;
+ }
+ function openEditRecord(g,row){const x=eligible(g,row);if(!x||drawer||saveBusy)return;openDrawer(x.k,x.r)}
+ function openNewRecord(g,row){const x=eligible(g,row);if(!x||drawer||saveBusy)return;const values=x.k==='opportunities'||x.k==='crm_activities'?{customerId:x.r.customerId}:{};
+  if(Object.keys(values).length&&window.BK?.openSeeded)window.BK.openSeeded(x.k,values);else openDrawer(x.k);
+  toast(tr('Yeni kayıt taslağı. Kaydetmeden kayıt eklenmez; sıra mevcut tablo sıralamasına göre belirlenir.','New record draft; nothing saved yet. Position follows the active table sort.'));}
+ function duplicateRecord(g,row){const x=eligible(g,row);if(!x||!['orders','quotes'].includes(x.k)||drawer||saveBusy||typeof window.BKWorkbench?.cloneRecord!=='function')return;openDrawer(x.k,x.r);if(drawer?.type===x.k&&drawer.id===x.r.id)window.BKWorkbench.cloneRecord()}
+ function deleteRecord(g,row){const x=eligible(g,row);if(!x||memberRole!=='admin'||drawer||saveBusy)return;void window.BKRecordControls?.remove(x.k,x.r.id,revisionMap.get(rk(x.k,x.r.id)))}
+ function hiddenCommands(g,row){const f=g.fields.find(x=>x.contextOnly);return f&&row?Array.from(row.cells[f.index].querySelectorAll('button')).filter(knownButton):[]}
+ function buttonName(b){return cleanText(b.textContent)||b.getAttribute('title')||b.getAttribute('aria-label')||tr('İşlemi aç','Open action')}
+ function focusCell(g,cell){for(const r of rowsOf(g))for(const c of r.cells)if(c.dataset.bkGridCell==='true')c.tabIndex=-1;cell.tabIndex=0;cell.focus({preventScroll:true})}
  function rowContext(g,row){
   if(!row||!owner())return {};
   const kind=row.dataset.row,id=row.dataset.id,record=liveRecord(kind,id);
@@ -205,23 +293,35 @@
 
  function show(g,target,index=-1,point=null,cell=null){
   if(!g.t.isConnected||!owner())return;close(false);opener=target;menuGrid=g;const openingOwner=owner();
-  const valid=()=>owner()===openingOwner&&g.t.isConnected;const run=fn=>()=>{if(!valid()){close(false);return}suppressClickUntil=0;close();fn()};
+  const roleAtOpen=memberRole,valid=()=>owner()===openingOwner&&roleAtOpen===memberRole&&g.t.isConnected;const run=fn=>()=>{if(!valid()){close(false);return}suppressClickUntil=0;close();fn()};
   const p=preferences(g),box=make('div','bk-order-grid-menu');box.setAttribute('role','dialog');box.setAttribute('aria-label',tr('Tablo görünümü','Table view'));box.tabIndex=-1;
   const f=g.fields[index],row=cell?.closest('tbody tr'),ctx=rowContext(g,row),value=row&&usefulField(f)?cellText(cell):'',heading=f?cleanText(f.label)||tr('İşlem','Action'):tr('Tablo görünümü','Table view');
   box.setAttribute('aria-label',tr('Tablo işlemleri','Table actions'));box.append(make('strong','bk-order-grid-title',heading));
   const group=(title)=>{const section=make('div','bk-grid-command-group');section.append(make('small','bk-grid-command-label',title));box.append(section);return section};
   const command=(parent,label,fn)=>{const b=button(label,run(fn));b.classList.add('bk-grid-command');parent.append(b);return b};
+  const oper=cell&&eligible(g,row),rule=cell&&inlineRule(g,row,f),proxies=hiddenCommands(g,row);
+  if(oper||proxies.length){const section=group(tr('Düzenleme','Edit'));
+   if(oper){command(section,tr('Düzenle','Edit'),()=>{if(rule)startInline(g,cell,f);else openEditRecord(g,row)});
+    if(rule){if(!['required','price'].includes(rule.type)&&String(rule.r[rule.key]??''))command(section,tr('Kes (Enter ile onayla)','Cut (confirm with Enter)'),()=>copyRaw(g,row,f,true));command(section,tr('Kopyala','Copy'),()=>copyRaw(g,row,f));if(clipboardFor(rule))command(section,tr('Yapıştır (Enter ile onayla)','Paste (confirm with Enter)'),()=>pasteRaw(g,row,f))}
+    command(section,tr('Üstte yeni kayıt taslağı','New record draft above'),()=>openNewRecord(g,row));
+    command(section,tr('Altta yeni kayıt taslağı','New record draft below'),()=>openNewRecord(g,row));
+    if(['orders','quotes'].includes(oper.k)&&window.BKWorkbench?.cloneRecord)command(section,tr('Yeni taslak olarak çoğalt','Duplicate as new draft'),()=>duplicateRecord(g,row));
+    if(oper.k==='quotes'&&window.BKFlow?.show)command(section,tr('Teklifi lojistiğe aktar','Transfer to logistics'),()=>{if(eligible(g,row))window.BKFlow.show('freight',{id:oper.r.id})});
+    if(memberRole==='admin'&&window.BKRecordControls?.remove)command(section,tr('Satırı sil','Delete row'),()=>deleteRecord(g,row));
+   }
+   for(const b of proxies){if(oper&&(b.hasAttribute('data-bk-record-edit')||b.hasAttribute('data-bk-record-delete')))continue;if(!b.disabled)command(section,buttonName(b),()=>{if(b.isConnected&&!b.disabled)b.click()})}
+  }
   if(ctx.open||ctx.orderDetails||ctx.report){const section=group(tr('Kayıt işlemleri','Record actions'));if(ctx.orderDetails)command(section,tr('Sipariş Bilgileri','Order details'),ctx.orderDetails);if(ctx.open)command(section,tr('Kaydı aç / ayrıntılar','Open record / details'),ctx.open);if(ctx.report)command(section,ctx.report.label,()=>window.BKReports.open(ctx.report.kind,ctx.report.context))}
   const pageReport=reportForPage();
   if(pageReport){const section=group(tr('Rapor','Report'));command(section,tr('Bölüm raporu / kapsam seç','Section report / select scope'),()=>window.BKReports.open(pageReport))}
-  if(value||canSort(f,g)||g.quickFilter||g.sorted){const section=group(tr('Hücre ve tablo','Cell and table'));if(value){command(section,tr('Hücreyi kopyala','Copy cell'),()=>void copyCell(value));command(section,tr('Bu değeri göster (yalnız tablo)','Show this value (table only)'),()=>filterTable(g,f,value))}if(canSort(f,g)){command(section,sortCaption(f,g,1),()=>sortTable(g,f,1));command(section,sortCaption(f,g,-1),()=>sortTable(g,f,-1))}if(g.quickFilter)command(section,tr('Tablo filtresini kaldır','Clear table filter'),()=>clearTableFilter(g));if(g.sorted)command(section,tr('İlk sıralamaya dön','Restore original sort'),()=>resetSort(g))}
-  if(!mq.matches&&f){const section=group(tr('Sütun görünümü','Column view'));if(!f.required)command(section,tr('Bu sütunu gizle','Hide this column'),()=>{const q=preferences(g);captureWidths(g,q);q.hidden.push(f.id);save(g,q)});
+  if(value||canSort(f,g)||g.quickFilter||g.sorted){const section=group(tr('Hücre ve tablo','Cell and table'));if(value){if(!rule)command(section,tr('Hücreyi kopyala','Copy cell'),()=>void copyCell(value));command(section,tr('Bu değeri göster (yalnız tablo)','Show this value (table only)'),()=>filterTable(g,f,value))}if(canSort(f,g)){command(section,sortCaption(f,g,1),()=>sortTable(g,f,1));command(section,sortCaption(f,g,-1),()=>sortTable(g,f,-1))}if(g.quickFilter)command(section,tr('Tablo filtresini kaldır','Clear table filter'),()=>clearTableFilter(g));if(g.sorted)command(section,tr('İlk sıralamaya dön','Restore original sort'),()=>resetSort(g))}
+  if(!mq.matches&&f&&!f.contextOnly&&f.id!=='row-number'){const section=group(tr('Sütun görünümü','Column view'));if(!f.required)command(section,tr('Bu sütunu gizle','Hide this column'),()=>{const q=preferences(g);captureWidths(g,q);q.hidden.push(f.id);save(g,q)});
    const widthLabel=make('label','bk-grid-width-quick',tr('Bu sütunun genişliği (px)','This column width (px)')),w=make('input');w.type='number';w.min='72';w.max='700';w.value=p.width[f.id]||clampWidth(g.t.tHead.rows[0].cells[f.index].getBoundingClientRect().width);w.addEventListener('change',()=>{if(!valid()){close(false);return}const q=preferences(g);captureWidths(g,q);q.width[f.id]=clampWidth(w.value);w.value=q.width[f.id];save(g,q)});widthLabel.append(w);section.append(widthLabel);
    command(section,tr('Bu sütunun genişliğini sıfırla','Reset this column width'),()=>{const q=preferences(g);delete q.width[f.id];save(g,q)})}
   const settings=make('details','bk-grid-settings');settings.open=index<0;settings.append(make('summary','',tr('Tüm görünüm ayarları','All view settings')));if(!mq.matches)box.append(settings);
   const all=make('div','bk-grid-options');settings.append(all);
   for(const f of g.fields){
-   const {id,index,required}=f,labelText=g.t.tHead.rows[0].cells[index].textContent.trim()||tr('İşlem','Action');
+   if(f.contextOnly||f.id==='row-number')continue;const {id,index,required}=f,labelText=g.t.tHead.rows[0].cells[index].textContent.trim()||tr('İşlem','Action');
    const row=make('div','bk-grid-option'),label=make('label','bk-grid-check'),c=make('input');c.type='checkbox';c.checked=!p.hidden.includes(id);c.disabled=required;
    c.addEventListener('change',()=>{if(!valid()){close(false);return}const q=preferences(g);captureWidths(g,q);q.hidden=q.hidden.filter(x=>x!==id);if(!c.checked&&!required)q.hidden.push(id);save(g,q)});
    label.append(c,document.createTextNode(labelText));row.append(label);
@@ -239,7 +339,7 @@
    const toolbar=t.closest('.card')?.querySelector('.toolbar');
    if(toolbar&&!toolbar.querySelector('.bk-order-grid-trigger')){const b=button(tr('Tablo görünümü','Table view'),()=>{const live=[...mounted.values()].find(x=>x.key==='orders'&&x.t.isConnected);if(live)show(live,b)});b.classList.add('bk-order-grid-trigger');b.setAttribute('aria-haspopup','dialog');toolbar.append(b)}
   }
-  for(const f of g.fields){const th=t.tHead.rows[0].cells[f.index],h=make('span','bk-grid-resizer');if(!th.hasAttribute('tabindex'))th.tabIndex=0;
+  for(const f of g.fields){const th=t.tHead.rows[0].cells[f.index],h=make('span','bk-grid-resizer');if(f.contextOnly){th.dataset.bkGridContextOnly='true';for(const row of rowsOf(g))row.cells[f.index].dataset.bkGridContextOnly='true';continue}if(f.id==='row-number'){th.dataset.bkGridRowNumber='true';continue}if(!th.hasAttribute('tabindex'))th.tabIndex=0;
    if(canSort(f,g)&&!th.querySelector('a,button,input,select,textarea,[role="button"],[role="link"]')){
     th.dataset.bkGridSortable='true';const mark=make('span','bk-grid-sort-mark');mark.setAttribute('aria-hidden','true');th.append(mark);
     th.addEventListener('click',e=>headerSort(g,f,e,th));th.addEventListener('keydown',e=>headerSort(g,f,e,th));
@@ -253,13 +353,15 @@
   }
   syncSortIndicators(g);
   for(const row of rowsOf(g)){
+   for(const f of g.fields){if(f.contextOnly)continue;const c=row.cells[f.index];c.dataset.bkGridCell='true';c.tabIndex=-1;if(inlineRule(g,row,f))c.dataset.bkInlineEligible='true';if(f.id==='row-number')c.dataset.bkGridRowNumber='true';}
+   if(!row.title)row.title=tr('Sağ tık veya Shift+F10: satır işlemleri','Right-click or Shift+F10: row actions');
    const cell=row.cells[0],b=make('button','bk-grid-touch-action');b.type='button';b.setAttribute('aria-label',tr('Satır işlemleri','Row actions'));b.setAttribute('aria-haspopup','dialog');
    b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();suppressClickUntil=0;show(g,b,0,null,cell)});cell.append(b)
   }
-  return g;
+  renumber(g);return g;
  }
  function mount(){
-  scheduled=false;if(owner()!==currentOwner){close(false);for(const g of mounted.values()){if(g.quickFilter)clearTableFilter(g);resetSort(g)}memory.clear();currentOwner=owner()}for(const [t,g] of mounted)if(!t.isConnected||!content.contains(t)){g.filterNotice?.remove();mounted.delete(t);if(menuGrid===g)close(false)}
+  scheduled=false;if(edit&&!edit.cell.isConnected)finishEdit(false);if(owner()!==currentOwner){finishEdit();cellClipboard=null;close(false);for(const g of mounted.values()){if(g.quickFilter)clearTableFilter(g);resetSort(g)}memory.clear();currentOwner=owner()}for(const [t,g] of mounted)if(!t.isConnected||!content.contains(t)){g.filterNotice?.remove();mounted.delete(t);if(menuGrid===g)close(false)}
   for(const t of content.querySelectorAll(selector)){const g=mounted.get(t)||mountGrid(t);if(g)apply(g)}
  }
  function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(mount)}}
@@ -288,13 +390,28 @@
   const rect=b.getBoundingClientRect(),x=point?.x??rect.left,y=point?.y??rect.bottom;box.style.left=Math.max(8,Math.min(x,innerWidth-box.offsetWidth-8))+'px';box.style.top=Math.max(8,Math.min(y,innerHeight-box.offsetHeight-8))+'px';
   box.querySelector('.bk-grid-command').focus();
  }
+ content.addEventListener('click',e=>{
+  if(Date.now()<suppressClickUntil||e.button!==0||edit?.busy||e.target.closest('a,button,input,select,textarea,[contenteditable],.bk-grid-resizer'))return;
+  const hit=contextHeader(e.target,window.getSelection());if(!hit||hit.cell.tagName!=='TD')return;const row=hit.cell.closest('tbody tr'),f=hit.g.fields[hit.th.cellIndex];
+  if(inlineRule(hit.g,row,f)){e.preventDefault();e.stopImmediatePropagation();focusCell(hit.g,hit.cell);startInline(hit.g,hit.cell,f)}
+ },true);
+ content.addEventListener('keydown',e=>{
+  if(e.target.tagName!=='TD'||e.target.dataset.bkGridCell!=='true'||edit?.busy)return;
+  const hit=contextHeader(e.target,null);if(!hit)return;const g=hit.g,cell=hit.cell,row=cell.closest('tbody tr'),f=g.fields[hit.th.cellIndex];
+  if(e.key==='F2'||e.key==='Enter'){if(inlineRule(g,row,f)){e.preventDefault();e.stopImmediatePropagation();startInline(g,cell,f)}return}
+  if(e.ctrlKey||e.metaKey){const k=e.key.toLowerCase();if(k==='c'&&inlineRule(g,row,f)){e.preventDefault();copyRaw(g,row,f)}if(k==='x'&&inlineRule(g,row,f)){e.preventDefault();copyRaw(g,row,f,true)}if(k==='v'&&clipboardFor(inlineRule(g,row,f))){e.preventDefault();pasteRaw(g,row,f)}return}
+  if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
+  const list=rowsOf(g).filter(r=>!r.hidden&&r.dataset.bkGridFiltered!=='true'),fields=g.fields.filter(x=>!x.contextOnly&&row.cells[x.index].dataset.bkGridHidden!=='true');let i=list.indexOf(row),j=fields.findIndex(x=>x===f);
+  if(e.key==='ArrowUp')i--;if(e.key==='ArrowDown')i++;if(e.key==='ArrowLeft')j--;if(e.key==='ArrowRight')j++;if(list[i]&&fields[j]){e.preventDefault();e.stopImmediatePropagation();focusCell(g,list[i].cells[fields[j].index])}
+ },true);
  content.addEventListener('contextmenu',e=>{const sales=salesButtonContext(e.target);if(sales){e.preventDefault();showSalesButton(sales,{x:e.clientX,y:e.clientY});return}const hit=contextHeader(e.target,window.getSelection());if(hit){if(!owner())return;e.preventDefault();show(hit.g,hit.th,hit.th.cellIndex,{x:e.clientX,y:e.clientY},hit.cell)}});
  function cancelPress(){if(press){clearTimeout(press.timer);press=null}}
  content.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'||!e.isPrimary||!owner())return;const hit=contextHeader(e.target,window.getSelection());if(!hit)return;cancelPress();const x=e.clientX,y=e.clientY;press={id:e.pointerId,x,y,timer:setTimeout(()=>{press=null;if(!hit.g.t.isConnected||!window.getSelection()?.isCollapsed)return;suppressClickUntil=Date.now()+800;show(hit.g,hit.th,hit.th.cellIndex,{x,y},hit.cell)},550)}},{passive:true});
  content.addEventListener('pointermove',e=>{if(press&&e.pointerId===press.id&&(Math.abs(e.clientX-press.x)>10||Math.abs(e.clientY-press.y)>10))cancelPress()},{passive:true});
  for(const name of ['pointerup','pointercancel','pointerleave'])content.addEventListener(name,cancelPress,{passive:true});
  content.addEventListener('click',e=>{if(Date.now()<suppressClickUntil){suppressClickUntil=0;e.preventDefault();e.stopImmediatePropagation()}},true);document.addEventListener('scroll',cancelPress,true);
- document.addEventListener('keydown',e=>{if(menu&&e.key==='Escape'){e.preventDefault();close();return}if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){const sales=salesButtonContext(e.target);if(sales){e.preventDefault();showSalesButton(sales);return}const hit=contextHeader(e.target,null);if(hit){e.preventDefault();show(hit.g,e.target.matches?.('tr[data-row][tabindex]')?e.target:hit.th,hit.th.cellIndex,null,hit.cell)}}});
+ document.addEventListener('keydown',e=>{if(menu&&e.key==='Escape'){e.preventDefault();close();return}if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){const sales=salesButtonContext(e.target);if(sales){e.preventDefault();showSalesButton(sales);return}const hit=contextHeader(e.target,null);if(hit){e.preventDefault();show(hit.g,e.target.matches?.('tr[data-row][tabindex]')||e.target.tagName==='TD'?e.target:hit.th,hit.th.cellIndex,null,hit.cell)}}});
  document.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target)&&!opener?.contains(e.target))close(false)});
+ window.BKOrderGrid={hasEdit:()=>!!edit};
  mq.addEventListener('change',()=>{close(false);schedule()});new MutationObserver(schedule).observe(content,{subtree:true,childList:true});schedule();
 })();

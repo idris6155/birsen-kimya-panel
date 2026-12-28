@@ -314,7 +314,7 @@ function rowFilter(){
 async function history(next='active',offset=0){
  if(!alive()||busy)return;
  view=next;
- const token=++generation,head=bar(t('Fiyat talepleri','Freight requests'),[B(t('Yeni talep','New request'),()=>compose(),true)]);
+ const token=++generation,head=bar(t('Fiyat talepleri','Freight requests'),[B(t('Yeni Fiyat Talebi','New freight request'),()=>compose(),true)]);
  for(const [key,label] of [['active',t('Aktif','Active')],['cancelled',t('İptal edilenler','Cancelled')],['trash',t('Çöp kutusu','Trash')]]){
   const tab=B(label,()=>history(key),view===key);
   tab.setAttribute('aria-pressed',String(view===key));head.append(tab);
@@ -323,17 +323,13 @@ async function history(next='active',offset=0){
  try{
   const rows=await api(requestPath+'?'+rowFilter()+'&select=*&order=created_at.desc,id.desc&limit=201&offset='+offset);
   if(!alive(token))return;
-  const cards=E('div',undefined,'bk-feedback-list'),seen=new Set();
+  const cards=E('div',undefined,'bk-rfq-history-list'),seen=new Set();const labels=E('div',undefined,'bk-rfq-history-head');for(const label of [t('Forwarder / talep','Forwarder / request'),t('Rota / ekipman','Route / equipment'),t('Durum','Status'),t('Tarih','Date'),t('İşlem','Action')])labels.append(E('span',label));if(rows.length)cards.append(labels);
   if(!rows.length)cards.append(note(t('Bu listede talep yok.','No requests here.')));
   for(const r of rows.slice(0,200)){
    const v=r.payload,group=batchKey(v.batchId),batch=group&&Number(v.batchSize)>1&&view==='active';
    if(batch&&seen.has(group))continue;
    if(batch)seen.add(group);
-   const card=E('div',undefined,'bk-feedback-detail'),b=B('',()=>batch?batchView(group):detail(r.id));b.className='bk-feedback-item';
-   b.append(E('strong',batch?v.port+' · '+t('Toplu talep','Batch request'):v.company+' · '+v.port),
-    E('small',v.origin+' → '+v.port+' · '+v.count+' × '+v.equipment),
-    E('small',(batch?'':requestStatus(r,list('quotes').some(q=>q.id===r.id))+' · ')+new Date(r.created_at).toLocaleString('tr-TR')));
-   card.append(b);if(!batch)lifecycle(card,r,token);cards.append(card);
+   const card=E('div',undefined,'bk-rfq-history-row'),b=B(batch?v.port+' · '+t('Toplu talep','Batch request'):v.company+' · '+v.port,()=>batch?batchView(group):detail(r.id));b.className='bk-rfq-history-open';const route=E('div',undefined,'bk-rfq-history-route');route.append(E('span',v.origin+' → '+v.port),E('small',v.count+' × '+v.equipment));const status=E('span',batch?t('Toplu talep','Batch request'):requestStatus(r,list('quotes').some(q=>q.id===r.id)),'bk-rfq-history-status'),created=E('time',new Date(r.created_at).toLocaleString('tr-TR'),'bk-rfq-history-time'),actions=E('div',undefined,'bk-rfq-history-actions');card.append(b,route,status,created,actions);if(!batch)lifecycle(actions,r,token);cards.append(card);
   }
   if(offset)cards.append(B(t('Önceki','Previous'),()=>history(view,offset-200)));
   if(rows.length>200)cards.append(B(t('Sonraki','Next'),()=>history(view,offset+200)));

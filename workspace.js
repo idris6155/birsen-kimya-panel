@@ -183,7 +183,7 @@ function logisticsFormField(f,o){
    if(k==='line')return fieldWrap('Denizyolu hattı / taşıyıcı',combo(k,carriers(),o[k],'Hat seçiniz',true));
    if(k==='forwarder'||k==='company'&&kind==='quotes')return fieldWrap('Forwarder',combo(k,forwarders(),o[k],'Forwarder seçiniz',true,!!req));
    if(k==='size'&&kind==='quotes')return fieldWrap('Konteyner tipi',combo(k,distinct([...units,...state.quotes.map(q=>quoteParts(q).type)]),o[k],'Tip seçiniz',true));
-   if(k==='price'&&kind!=='ports')return fieldWrap('Navlun fiyatı (USD)',`<div class="bk-suffix"><input name="price" inputmode="decimal" value="${esc(o.price??'')}" placeholder="3500"><span>USD</span></div>`);
+   if(k==='price'&&kind!=='ports')return fieldWrap(kind==='quotes'?(o.priceBasis==='total'?ui('Teklif fiyatı (toplam USD)','Quotation price (total USD)'):ui('Teklif fiyatı (USD) · kapsam teyidi','Quotation price (USD) · verify basis')):'Navlun fiyatı (USD)',`<div class="bk-suffix"><input name="price" inputmode="decimal" value="${esc(o.price??'')}" placeholder="3500"><span>USD</span></div>`);
    if(k==='quoteId'&&kind==='orders')return fieldWrap('Mevcut navlun teklifinden doldur',customSelect(k,selectedQuotes(o.country,o.port).map(q=>[q.id,`${q.company||''} · ${q.line||''} · ${amt(numeric(q.price))}`]),o.quoteId,'Manuel giriş / teklif seç','data-order-quote'));
  }
  if(kind==='customers'||kind==='opportunities'||kind==='crm_activities'){

@@ -25,6 +25,7 @@
    const match=x=>same(x.port,r.port)||same(x.loadingPort,r.port)||same(x.packingPort,r.port);
    add([...orders,...docs,...list(data,'quotes'),...list(data,'customers')].filter(match).length,'bağlı kayıt','linked records');
   }
+  if(k==='quotes')add(orders.filter(o=>o.quoteId===r.id).length,'bağlı lojistik kaydı','linked logistics records');
   if(k==='orders'){
    add(docs.filter(d=>d.sourceOrderId===r.id||d.id===r.sourceDocumentId||d.id===r.documentId||d.id===r.documentDeletedById).length,'bağlı evrak','linked documents');
   }
@@ -39,7 +40,7 @@
  }
 
  async function deletionCheck(k,key,revision){
-  const related={customers:['documents','orders','opportunities','crm_activities'],products:['documents','customers'],ports:['documents','orders','quotes','customers'],orders:['documents'],labels:[]};
+  const related={customers:['documents','orders','opportunities','crm_activities'],products:['documents','customers'],ports:['documents','orders','quotes','customers'],orders:['documents'],quotes:['orders'],labels:[]};
   const kinds=[...new Set([k,...(related[k]||[])])];
   // Read the target record and every dependency kind, not unrelated records of the target kind.
   const safeKey=/^[A-Za-z0-9_-]{1,180}$/.test(key);

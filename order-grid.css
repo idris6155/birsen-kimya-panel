@@ -55,3 +55,24 @@
 #content table[data-bk-grid-active] th[data-bk-grid-sort-direction="desc"] .bk-grid-sort-mark::before{content:"▼"}
 #content table[data-bk-grid-active] th[data-bk-grid-sort-direction="asc"] .bk-grid-sort-mark,#content table[data-bk-grid-active] th[data-bk-grid-sort-direction="desc"] .bk-grid-sort-mark{opacity:1}
 @media(max-width:780px){#content table[data-bk-grid-active] thead th[data-bk-grid-sortable]{position:relative;padding-right:20px}#content table[data-bk-grid-active] .bk-grid-sort-mark{right:5px}}
+
+/* Verified operational action columns move into context menu; unknown actions are never hidden. */
+#content table[data-bk-grid-active] :is(th,td)[data-bk-grid-context-only="true"]{display:none!important}
+#content table[data-bk-grid-active] :is(th,td)[data-bk-grid-row-number="true"]{min-width:45px!important;width:45px!important;max-width:58px!important;text-align:center!important;color:var(--muted,#71808a);padding:5px!important}
+#content table[data-bk-grid-active] td[data-bk-grid-cell="true"]:focus-visible{outline:2px solid var(--green,#187759);outline-offset:-2px}
+#content table[data-bk-grid-active] td[data-bk-inline-eligible="true"]{cursor:text}
+#content table[data-bk-grid-active] td[data-bk-inline-edit="true"]{padding:0!important;position:relative;outline:2px solid var(--green,#187759);outline-offset:-2px;background:var(--paper,#fff)!important}
+#content table[data-bk-grid-active] .bk-grid-inline-input{box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:36px;margin:0;padding:7px 8px;color:inherit;background:var(--paper,#fff);border:0!important;outline:0;box-shadow:none!important;font:inherit}
+#content table[data-bk-grid-active] textarea.bk-grid-inline-input{resize:vertical}
+@media(max-width:780px){#content table[data-bk-grid-active] td[data-bk-grid-row-number="true"]{width:auto!important;max-width:none!important}}
+/* Freight Requests list only. Existing lifecycle, detail, batch, compose and send handlers are untouched. */
+.bk-rfq-history-list{display:grid;grid-template-columns:1fr;border:1px solid var(--line,#e4e9ed);border-radius:7px;overflow:hidden}
+.bk-rfq-history-head,.bk-rfq-history-row{display:grid;grid-template-columns:minmax(120px,1.35fr) minmax(110px,1.1fr) minmax(100px,.9fr) minmax(105px,.85fr) minmax(75px,auto);gap:12px;align-items:center;padding:10px 12px}
+.bk-rfq-history-head{color:var(--muted,#6b7d88);background:var(--bk-accent-soft,#f5f7f9);font-size:11px;font-weight:650}
+.bk-rfq-history-row{border-top:1px solid var(--line,#e4e9ed);font-size:12px}
+.bk-rfq-history-open{appearance:none;background:transparent!important;border:0!important;padding:0!important;text-align:left;color:inherit;font:inherit;font-weight:650;cursor:pointer;overflow-wrap:anywhere}
+.bk-rfq-history-open:hover{text-decoration:underline}
+.bk-rfq-history-route{display:grid;gap:2px;overflow-wrap:anywhere}.bk-rfq-history-route small,.bk-rfq-history-time{color:var(--muted,#6b7d88);font-size:11px}
+.bk-rfq-history-status{font-weight:550;overflow-wrap:anywhere}
+.bk-rfq-history-actions{min-width:0;display:grid;gap:3px;justify-items:end}.bk-rfq-history-actions .bk-ops-buttons{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;margin:0}.bk-rfq-history-actions .bk-ops-note:empty{display:none}.bk-rfq-history-actions .bk-ops-note{margin:0;overflow-wrap:anywhere}
+@media(max-width:780px){.bk-rfq-history-head{display:none}.bk-rfq-history-row{grid-template-columns:minmax(100px,1fr) minmax(80px,.8fr);gap:5px 10px;align-items:start}.bk-rfq-history-open{grid-column:1/-1}.bk-rfq-history-time{grid-column:1}.bk-rfq-history-actions{grid-column:2;grid-row:span 2;justify-items:end}}
