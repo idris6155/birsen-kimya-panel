@@ -1928,7 +1928,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('#bkDesktopMenu,.
 <script src="feed-tools.js?v=3.35.2"></script><script>
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-suite-open]');if(!b)return;e.preventDefault();e.stopPropagation();const k=b.dataset.suiteOpen;if(k==='system')window.BKSystem?.open();else if(k==='backup')window.BKSecureBackup?.open();else if(k==='documents')window.BKOpsSuite?.documentCheck({id:window.BK?.currentDocumentId?.()||''});else if(k==='coa')window.BKOpsSuite?.coa();},true);
 </script>
-<script src="tour-core.js?v=3.35.3"></script>
+<script src="tour-core.js?v=3.35.4"></script>
 <script src="tour-trade.js?v=3.35.2"></script>
 <script src="panel-erp.js?v=3.36.4"></script>
 <style>
