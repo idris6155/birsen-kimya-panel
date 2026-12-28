@@ -369,10 +369,55 @@ function originalSenderMatches(r){
  const original=s(r?.payload?.bkGraphSender).toLowerCase(),current=s(session?.user?.email).toLowerCase();
  return validEmail(current)&&(!original||original===current);
 }
+
+function inboxConnectionCard(token){
+ const card=E('section',undefined,'bk-feedback-detail'),state=E('strong',t('Posta bağlantısı henüz doğrulanmadı · Otomatik izleme kapalı','Inbox connection not verified · Automatic monitoring off')),message=note(t('Listede yalnızca panelde kayıtlı talepler var; gelen kutusundan ileti okunmaz. Yanıt metnini mevcut kontrol formuna yapıştırabilirsiniz.','Only saved panel requests are listed; inbox messages are not read. Paste a reply into the existing review form.'));
+ message.setAttribute('role','status');
+ card.append(state,message);
+ const chosen='idris.danismaz@birsenkimya.com',owner=uid(),accountEmail=s(session?.user?.email).toLowerCase();
+ if(accountEmail!==chosen){card.append(note(t('Bu hesap için gelen kutusu tanımlı değil.','No incoming mailbox is configured for this account.')));return card}
+ card.append(note(t('Test seçili posta kutusuna güvenli bağlantı ve gelen kutusunu salt okunur açmayı denetler. Hiçbir e-posta içeriği okunmaz, mesaj durumları değişmez.','The test checks secure access to the selected mailbox and read-only selection of the inbox. No message content is read and no message flags are changed.')));
+ const same=()=>alive(token)&&uid()===owner&&s(session?.user?.email).toLowerCase()===chosen;
+ const errors={
+  UNAUTHORIZED:t('Panel oturumunuzu yenileyin.','Refresh your panel session.'),
+  FORBIDDEN:t('Seçili posta kutusu için yetkiniz doğrulanmadı.','Permission for the selected mailbox was not verified.'),
+  AUTH_UNAVAILABLE:t('Panel yetkisi şu anda kontrol edilemedi.','Panel authorization could not be checked.'),
+  NOT_CONFIGURED:t('Posta bağlantısı için kayıtlı güvenli bilgi bulunamadı.','The secure mail credential is not configured.'),
+  IMAP_TLS:t('Posta sunucusuna güvenli IMAP bağlantısı kurulamadı.','Could not establish a secure IMAP connection to the mail server.'),
+  IMAP_TIMEOUT:t('Posta sunucusu zamanında yanıt vermedi.','The mail server did not respond in time.'),
+  IMAP_AUTH:t('Posta sunucusu gelen kutusu kimlik doğrulamasını kabul etmedi. IMAP erişimini posta sağlayıcınızla teyit edin.','The mail server did not accept inbox authentication. Confirm IMAP access with your mail provider.'),
+  IMAP_AUTH_METHOD:t('Posta sunucusunun IMAP kimlik doğrulama yöntemi desteklenmiyor.','The mail server IMAP authentication method is not supported.'),
+  IMAP_READ_ONLY:t('Gelen kutusunun salt okunur açıldığı doğrulanmadı.','The inbox could not be verified as read-only.'),
+  IMAP_GREETING:t('Posta sunucusundan geçerli bir IMAP karşılama yanıtı alınamadı.','A valid IMAP greeting was not received from the mail server.'),
+  IMAP_PROTOCOL:t('Posta sunucusu IMAP protokol testi tamamlanmadı.','The mail server IMAP protocol test did not complete.'),
+  IMAP_CONNECTION:t('Posta sunucusu bağlantısı test sırasında kesildi.','The mail-server connection was interrupted during testing.'),
+  RATE_LIMIT:t('Yeniden test etmeden önce bir dakika bekleyin.','Wait one minute between tests.'),
+  BUSY:t('Başka bir bağlantı testi devam ediyor.','Another connection test is in progress.')
+ };
+ const button=B(t('Bağlantıyı test et','Test connection'),async()=>{
+  if(!same()||button.disabled)return;
+  button.disabled=true;button.setAttribute('aria-busy','true');state.textContent=t('Posta bağlantısı test ediliyor… · Otomatik izleme kapalı','Testing inbox connection… · Automatic monitoring off');
+  message.textContent=t('Salt okunur bağlantı kontrol ediliyor; ileti içeriği okunmuyor.','Checking read-only access; no message content is read.');
+  try{
+   let jwt;try{jwt=await refreshSession()}catch{throw Error('UNAUTHORIZED')}
+   if(!same())return;
+   const response=await fetch(API_URL+'/functions/v1/freight-inbox-status',{method:'POST',headers:{apikey:API_KEY,Authorization:'Bearer '+jwt,'Content-Type':'application/json'},body:JSON.stringify({action:'test'}),cache:'no-store',signal:AbortSignal.timeout(45000)});
+   const v=await response.json().catch(()=>null);if(!same())return;
+   if(!response.ok||!v?.ok)throw Error(typeof v?.code==='string'&&Object.prototype.hasOwnProperty.call(errors,v.code)?v.code:response.status===401?'UNAUTHORIZED':response.status===403?'FORBIDDEN':'UNAVAILABLE');
+   if(s(v.email).toLowerCase()!==chosen||v.authenticated!==true||v.readOnly!==true||v.messageAccess!==false||v.automaticMonitoring!==false)throw Error('UNAVAILABLE');
+   state.textContent=t('Bağlantı testi başarılı · Salt okunur erişim','Connection test successful · Read-only access');
+   message.textContent=t('Posta hesabının salt okunur bağlantısı doğrulandı. Hiçbir ileti okunmadı; otomatik izleme hâlâ kapalı.','Read-only mailbox access verified. No messages were read; automatic monitoring remains off.');
+  }catch(e){if(same()){
+   state.textContent=t('Posta bağlantısı doğrulanmadı · Otomatik izleme kapalı','Inbox connection not verified · Automatic monitoring off');
+   const code=s(e?.message);message.textContent=Object.prototype.hasOwnProperty.call(errors,code)?errors[code]:t('Bağlantı testi hizmeti yanıt vermedi veya sonuç doğrulanamadı.','The connection test service was unavailable or its result could not be verified.');
+  }}finally{if(same()){button.disabled=false;button.removeAttribute('aria-busy')}}
+ },true);card.append(button);return card;
+}
+
 async function incoming(offset=0){
  if(!alive()||busy)return;
  view='active';const token=++generation,head=bar(t('Gelen Teklifler','Incoming quotations'),[B(t('Fiyat talepleri','Freight requests'),()=>void history('active')),B(t('Yenile','Refresh'),()=>void incoming(offset))]);
- const connection=E('section',undefined,'bk-feedback-detail');connection.append(E('strong',t('Gelen kutusu bağlı değil · Otomatik izleme kapalı','Inbox not connected · Automatic monitoring off')),note(t('SMTP yalnızca e-posta gönderir. Buradaki liste panelde kayıtlı taleplerdir, posta kutusundan gelen iletiler değildir. Yanıt metnini mevcut kontrol formuna yapıştırabilirsiniz.','SMTP only sends email. This list contains saved panel requests, not messages from an inbox. Paste a reply into the existing review form.')));
+ const connection=inboxConnectionCard(token);
  setBody(head,connection,note(t('Talepler yükleniyor…','Loading requests…')));
  try{
   const rows=await api(requestPath+'?payload->>bkTrashedAt=is.null&status=eq.sent&select=*&order=created_at.desc,id.desc&limit=101&offset='+Math.max(0,offset));
