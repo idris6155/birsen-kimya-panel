@@ -2539,4 +2539,27 @@ html[data-bk-mobile-ready="true"] .top.bk-header .bk-global-actions .btn.bk-tool
  #bkWorkflowDialog.bk-price-dialog .bk-price-metric:nth-child(odd){border-inline-start:0;padding-inline-start:0}
  #bkWorkflowDialog.bk-price-dialog .bk-price-chart-card{padding:8px}
 }
-</style></body></html>
+</style>
+<style id="bkFlatHelpControls">
+/* Help and examples are plain informational affordances, not warning/status boxes. */
+button.bkh-info{appearance:none!important;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;color:var(--muted,#526b7a)!important;font-weight:750!important;font-size:13px!important;line-height:1!important;width:18px;height:18px;min-width:18px;padding:0!important}
+button.bkh-info:is(:hover,[aria-expanded="true"]){background:transparent!important;color:var(--action,#b65026)!important;text-decoration:underline;text-underline-offset:2px}
+button.bkh-info:focus-visible{outline:2px solid var(--action,#f15a24)!important;outline-offset:2px}
+.bkh-table-label button.bkh-info{width:16px;height:16px;min-width:16px;font-size:12px!important}
+#bkhInfoBox{border:0!important;border-radius:6px;background:var(--paper,#fff);box-shadow:0 8px 24px #132b3d28}
+#bkhInfoBox .bkh-close{appearance:none!important;background:transparent!important;border:0!important;box-shadow:none!important;color:var(--muted,#526b7a)!important}
+#bkhInfoBox .bkh-close:hover{color:var(--action,#b65026)!important}
+#bkhInfoBox .bkh-example{border:0!important;background:transparent!important;border-radius:0!important;padding:2px 0!important;color:var(--ink,#304f61)!important}
+#bkhInfoBox .bkh-example b{color:var(--muted,#58778a)}
+#bkhInfoBox .bkh-pop-footer{border:0!important;padding:2px 0 0;color:var(--muted,#718794)}
+details.bk-example-guide{border:0!important;background:transparent!important;border-radius:0!important;box-shadow:none!important;padding:0!important}
+details.bk-example-guide>summary{background:transparent!important;border:0!important;box-shadow:none!important;padding:3px 0!important;color:var(--ink,#283f54)!important}
+details.bk-example-guide>summary:is(:hover,:focus-visible){color:var(--action,#b65026)!important}
+@media(pointer:coarse){button.bkh-info,.bkh-table-label button.bkh-info{width:24px;height:24px;min-width:24px}}
+/* Document language select: themed shorthand previously reset the repeat/size before the dark SVG was reapplied. */
+select.bk-doc-lang:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;background-color:var(--paper,#fff)!important;color:var(--ink,#244657)!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M2 2L6 6L10 2' fill='none' stroke='%23243542' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 10px center!important;background-size:11px 8px!important}
+:root:is([data-palette="dark"],[data-palette="aurora"],[data-palette="galaxy"],[data-palette="forest"]) select.bk-doc-lang:not([multiple]):not([size]){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M2 2L6 6L10 2' fill='none' stroke='%23eaf2fc' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important}
+select.bk-doc-lang:not([multiple]):not([size]):disabled{background-color:var(--soft,#f2f5f7)!important;color:var(--muted,#71808a)!important;cursor:not-allowed}
+select.bk-doc-lang:focus-visible{outline:2px solid var(--action,#f15a24);outline-offset:2px}
+</style>
+</body></html>
