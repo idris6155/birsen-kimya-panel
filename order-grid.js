@@ -126,8 +126,8 @@
    let currency=q.currency||currencyCode(sibling('currency'));
    if(!currency&&['orders','freight-quotes'].includes(g.key)&&f.id==='price')currency='USD';
    // Raw prices can represent different quote bases. Group rather than compare unlike bases.
-   const basis=g.key==='freight-quotes'&&f.id==='price'?String(liveRecord('quotes',row.dataset?.id)?.priceBasis||'unknown'):'';
-   return {group:(currency||'~')+(basis?'|'+basis:''),n:q.n};
+   if(g.key==='freight-quotes'&&f.id==='price'){const record=liveRecord('quotes',row.dataset?.id),group=record&&quoteGroup(record);return group?{group,n:q.n}:null}
+   return {group:currency||'~',n:q.n};
   }
   const unit=q.unit||(['quantity','sales-quantity'].includes(f.id)?sibling('unit'):'');
   return {group:unit,n:q.n};
@@ -165,7 +165,7 @@
  }
  function sortTable(g,f,dir){
   const mode=sortMode(f,g);if(!mode)return;
-  const compare=collator();g.sorted=true;g.sort={id:f.id,dir};
+  const compare=collator();manualIndicator(g,false);g.sorted=true;g.sort={id:f.id,dir};
   for(const body of g.t.tBodies){
    const rows=Array.from(body.rows),visible=r=>!r.hidden&&r.dataset?.bkGridFiltered!=='true'&&!emptyRow(r,g.fields.length);
    const originals=g.originalRows.find(([b])=>b===body)?.[1]||rows,order=new Map(originals.map((r,i)=>[r,i]));
@@ -292,49 +292,114 @@
  function reportForPage(){const page=content.dataset.currentPage,k=page==='quotes'&&content.querySelector('table[data-bk-grid-key="forwarder-contacts"]')?'contacts':page;return window.BKReports?.allowed(k)?k:null}
 
  function show(g,target,index=-1,point=null,cell=null){
-  if(!g.t.isConnected||!owner())return;close(false);opener=target;menuGrid=g;const openingOwner=owner();
-  const roleAtOpen=memberRole,valid=()=>owner()===openingOwner&&roleAtOpen===memberRole&&g.t.isConnected;const run=fn=>()=>{if(!valid()){close(false);return}suppressClickUntil=0;close();fn()};
-  const p=preferences(g),box=make('div','bk-order-grid-menu');box.setAttribute('role','dialog');box.setAttribute('aria-label',tr('Tablo görünümü','Table view'));box.tabIndex=-1;
-  const f=g.fields[index],row=cell?.closest('tbody tr'),ctx=rowContext(g,row),value=row&&usefulField(f)?cellText(cell):'',heading=f?cleanText(f.label)||tr('İşlem','Action'):tr('Tablo görünümü','Table view');
-  box.setAttribute('aria-label',tr('Tablo işlemleri','Table actions'));box.append(make('strong','bk-order-grid-title',heading));
-  const group=(title)=>{const section=make('div','bk-grid-command-group');section.append(make('small','bk-grid-command-label',title));box.append(section);return section};
-  const command=(parent,label,fn)=>{const b=button(label,run(fn));b.classList.add('bk-grid-command');parent.append(b);return b};
-  const oper=cell&&eligible(g,row),rule=cell&&inlineRule(g,row,f),proxies=hiddenCommands(g,row);
-  if(oper||proxies.length){const section=group(tr('Düzenleme','Edit'));
-   if(oper){command(section,tr('Düzenle','Edit'),()=>{if(rule)startInline(g,cell,f);else openEditRecord(g,row)});
-    if(rule){if(!['required','price'].includes(rule.type)&&String(rule.r[rule.key]??''))command(section,tr('Kes (Enter ile onayla)','Cut (confirm with Enter)'),()=>copyRaw(g,row,f,true));command(section,tr('Kopyala','Copy'),()=>copyRaw(g,row,f));if(clipboardFor(rule))command(section,tr('Yapıştır (Enter ile onayla)','Paste (confirm with Enter)'),()=>pasteRaw(g,row,f))}
-    command(section,tr('Üstte yeni kayıt taslağı','New record draft above'),()=>openNewRecord(g,row));
-    command(section,tr('Altta yeni kayıt taslağı','New record draft below'),()=>openNewRecord(g,row));
-    if(['orders','quotes'].includes(oper.k)&&window.BKWorkbench?.cloneRecord)command(section,tr('Yeni taslak olarak çoğalt','Duplicate as new draft'),()=>duplicateRecord(g,row));
-    if(oper.k==='quotes'&&window.BKFlow?.show)command(section,tr('Teklifi lojistiğe aktar','Transfer to logistics'),()=>{if(eligible(g,row))window.BKFlow.show('freight',{id:oper.r.id})});
-    if(memberRole==='admin'&&window.BKRecordControls?.remove)command(section,tr('Satırı sil','Delete row'),()=>deleteRecord(g,row));
-   }
-   for(const b of proxies){if(oper&&(b.hasAttribute('data-bk-record-edit')||b.hasAttribute('data-bk-record-delete')))continue;if(!b.disabled)command(section,buttonName(b),()=>{if(b.isConnected&&!b.disabled)b.click()})}
+  if(!g.t.isConnected||!owner())return;close(false);opener=target;menuGrid=g;const openingOwner=owner(),roleAtOpen=memberRole;
+  const valid=()=>owner()===openingOwner&&roleAtOpen===memberRole&&g.t.isConnected;
+  const run=fn=>()=>{if(!valid()){close(false);return}suppressClickUntil=0;close();fn()};
+  const box=make('div','bk-order-grid-menu bk-grid-compact');box.setAttribute('role','dialog');box.setAttribute('aria-label',tr('Tablo işlemleri','Table actions'));box.tabIndex=-1;
+  const f=g.fields[index],row=cell?.closest('tbody tr'),ctx=rowContext(g,row),value=row&&usefulField(f)?cellText(cell):'';
+  const group=()=>{const section=make('div','bk-grid-command-group');box.append(section);return section};
+  const command=(parent,label,fn,title='')=>{const b=button(label,run(fn));b.classList.add('bk-grid-command');if(title)b.title=title;parent.append(b);return b};
+  const oper=cell&&eligible(g,row),rule=cell&&inlineRule(g,row,f),proxies=hiddenCommands(g,row),pageReport=reportForPage();
+  const primary=group();
+  if(oper){
+   command(primary,tr('Düzenle','Edit'),()=>{if(rule)startInline(g,cell,f);else openEditRecord(g,row)});
+   if(rule){if(!['required','price'].includes(rule.type)&&String(rule.r[rule.key]??''))command(primary,tr('Kes','Cut'),()=>copyRaw(g,row,f,true),tr('Enter ile onayla','Confirm with Enter'));command(primary,tr('Kopyala','Copy'),()=>copyRaw(g,row,f));if(clipboardFor(rule))command(primary,tr('Yapıştır','Paste'),()=>pasteRaw(g,row,f),tr('Enter ile onayla','Confirm with Enter'))}
   }
-  if(ctx.open||ctx.orderDetails||ctx.report){const section=group(tr('Kayıt işlemleri','Record actions'));if(ctx.orderDetails)command(section,tr('Sipariş Bilgileri','Order details'),ctx.orderDetails);if(ctx.open)command(section,tr('Kaydı aç / ayrıntılar','Open record / details'),ctx.open);if(ctx.report)command(section,ctx.report.label,()=>window.BKReports.open(ctx.report.kind,ctx.report.context))}
-  const pageReport=reportForPage();
-  if(pageReport){const section=group(tr('Rapor','Report'));command(section,tr('Bölüm raporu / kapsam seç','Section report / select scope'),()=>window.BKReports.open(pageReport))}
-  if(value||canSort(f,g)||g.quickFilter||g.sorted){const section=group(tr('Hücre ve tablo','Cell and table'));if(value){if(!rule)command(section,tr('Hücreyi kopyala','Copy cell'),()=>void copyCell(value));command(section,tr('Bu değeri göster (yalnız tablo)','Show this value (table only)'),()=>filterTable(g,f,value))}if(canSort(f,g)){command(section,sortCaption(f,g,1),()=>sortTable(g,f,1));command(section,sortCaption(f,g,-1),()=>sortTable(g,f,-1))}if(g.quickFilter)command(section,tr('Tablo filtresini kaldır','Clear table filter'),()=>clearTableFilter(g));if(g.sorted)command(section,tr('İlk sıralamaya dön','Restore original sort'),()=>resetSort(g))}
-  if(!mq.matches&&f&&!f.contextOnly&&f.id!=='row-number'){const section=group(tr('Sütun görünümü','Column view'));if(!f.required)command(section,tr('Bu sütunu gizle','Hide this column'),()=>{const q=preferences(g);captureWidths(g,q);q.hidden.push(f.id);save(g,q)});
-   const widthLabel=make('label','bk-grid-width-quick',tr('Bu sütunun genişliği (px)','This column width (px)')),w=make('input');w.type='number';w.min='72';w.max='700';w.value=p.width[f.id]||clampWidth(g.t.tHead.rows[0].cells[f.index].getBoundingClientRect().width);w.addEventListener('change',()=>{if(!valid()){close(false);return}const q=preferences(g);captureWidths(g,q);q.width[f.id]=clampWidth(w.value);w.value=q.width[f.id];save(g,q)});widthLabel.append(w);section.append(widthLabel);
-   command(section,tr('Bu sütunun genişliğini sıfırla','Reset this column width'),()=>{const q=preferences(g);delete q.width[f.id];save(g,q)})}
-  const settings=make('details','bk-grid-settings');settings.open=index<0;settings.append(make('summary','',tr('Tüm görünüm ayarları','All view settings')));if(!mq.matches)box.append(settings);
-  const all=make('div','bk-grid-options');settings.append(all);
-  for(const f of g.fields){
-   if(f.contextOnly||f.id==='row-number')continue;const {id,index,required}=f,labelText=g.t.tHead.rows[0].cells[index].textContent.trim()||tr('İşlem','Action');
-   const row=make('div','bk-grid-option'),label=make('label','bk-grid-check'),c=make('input');c.type='checkbox';c.checked=!p.hidden.includes(id);c.disabled=required;
-   c.addEventListener('change',()=>{if(!valid()){close(false);return}const q=preferences(g);captureWidths(g,q);q.hidden=q.hidden.filter(x=>x!==id);if(!c.checked&&!required)q.hidden.push(id);save(g,q)});
-   label.append(c,document.createTextNode(labelText));row.append(label);
-   const w=make('input');w.type='number';w.min='72';w.max='700';w.value=p.width[id]||clampWidth(g.t.tHead.rows[0].cells[index].getBoundingClientRect().width)||f.fallback;w.setAttribute('aria-label',labelText+' '+tr('genişliği','width'));w.addEventListener('change',()=>{if(!valid()){close(false);return}const q=preferences(g);captureWidths(g,q);q.width[id]=clampWidth(w.value);w.value=q.width[id];save(g,q)});row.append(w);all.append(row);
+  if(value&&!rule)command(primary,tr('Kopyala','Copy'),()=>void copyCell(value));
+  const record=group();
+  if(oper&&['orders','quotes'].includes(oper.k)&&window.BKWorkbench?.cloneRecord)command(record,tr('Yeni taslak olarak çoğalt','Duplicate as new draft'),()=>duplicateRecord(g,row));
+  if(oper?.k==='quotes'&&window.BKFlow?.show)command(record,tr('Teklifi lojistiğe aktar','Transfer to logistics'),()=>{if(eligible(g,row))window.BKFlow.show('freight',{id:oper.r.id})});
+  if(ctx.orderDetails)command(record,tr('Sipariş Bilgileri','Order details'),ctx.orderDetails);
+  // CRM and product detail pages differ from the editable drawer; retain their distinct opening action.
+  if(ctx.open&&(!oper||['customers','products'].includes(oper.k)))command(record,tr('Kayıt ayrıntıları','Record details'),ctx.open);
+  for(const b of proxies){if(oper&&(b.hasAttribute('data-bk-record-edit')||b.hasAttribute('data-bk-record-delete')))continue;if(!b.disabled)command(record,buttonName(b),()=>{if(b.isConnected&&!b.disabled)b.click()})}
+  if(pageReport)command(record,tr('Bölüm raporu / kapsam seç','Section report / select scope'),()=>window.BKReports.open(pageReport));
+  else if(ctx.report)command(record,ctx.report.label,()=>window.BKReports.open(ctx.report.kind,ctx.report.context));
+  if(oper&&memberRole==='admin'&&window.BKRecordControls?.remove)command(record,tr('Satırı sil','Delete row'),()=>deleteRecord(g,row));
+  const view=group();
+  if(canSort(f,g)){
+   const toggle=button(tr('Sırala','Sort')+'  ›',()=>{sub.hidden=!sub.hidden;toggle.setAttribute('aria-expanded',String(!sub.hidden));if(!sub.hidden)sub.querySelector('button')?.focus()});
+   toggle.classList.add('bk-grid-command','bk-grid-sort-toggle');toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls','bkGridSortSub');
+   const sub=make('div','bk-grid-sort-sub');sub.id='bkGridSortSub';sub.hidden=true;command(sub,sortCaption(f,g,1),()=>sortTable(g,f,1));command(sub,sortCaption(f,g,-1),()=>sortTable(g,f,-1));view.append(toggle,sub);
+   toggle.addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&sub.hidden){e.preventDefault();toggle.click()}});sub.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();sub.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.focus()}});
   }
-  const d=make('label','bk-grid-density',tr('Satır aralığı','Row spacing')),sel=make('select');for(const [v,a,b] of [['normal','Normal','Normal'],['compact','Sık','Compact'],['relaxed','Geniş','Relaxed']]){const o=make('option','',tr(a,b));o.value=v;sel.append(o)}sel.value=p.density;sel.addEventListener('change',()=>{if(!valid()){close(false);return}const q=preferences(g);q.density=sel.value;save(g,q)});d.append(sel);settings.append(d);
-  const actions=make('div','bk-grid-actions');if(!mq.matches)actions.append(button(tr('Varsayılana dön','Reset'),run(()=>{clearTableFilter(g);resetSort(g);save(g,normal(null,g.fields))})));actions.append(button(tr('Kapat','Close'),()=>close()));box.append(actions);
-  document.body.append(box);menu=box;const r=target.getBoundingClientRect(),x=point?.x??r.left,y=point?.y??r.bottom;box.style.left=Math.max(8,Math.min(x,innerWidth-box.offsetWidth-8))+'px';box.style.top=Math.max(8,Math.min(y,innerHeight-box.offsetHeight-8))+'px';
+  if(!mq.matches&&f&&!f.contextOnly&&f.id!=='row-number'&&!f.required)command(view,tr('Sütunu gizle','Hide column'),()=>{const q=preferences(g);captureWidths(g,q);q.hidden.push(f.id);save(g,q)});
+  command(view,tr('Varsayılana dön','Reset to default'),()=>{clearTableFilter(g);resetSort(g);clearManualOrder(g);save(g,normal(null,g.fields));if(g.key==='freight-quotes'&&page==='quotes'&&['price','date'].includes(filters.sort)){filters.sort='alpha';const select=content.querySelector('[data-filter="sort"]');if(select)select.value='alpha';paintPanelFilter()}});
+  for(const section of [primary,record,view])if(!section.children.length)section.remove();
+  document.body.append(box);menu=box;const r=target.getBoundingClientRect(),x=point?.x??r.left,y=point?.y??r.bottom;function position(){box.style.left=Math.max(8,Math.min(x,innerWidth-box.offsetWidth-8))+'px';box.style.top=Math.max(8,Math.min(y,innerHeight-box.offsetHeight-8))+'px'}position();
+  box.addEventListener('click',()=>{if(box.isConnected)position()});
+  box.addEventListener('keydown',e=>{if(!['ArrowUp','ArrowDown'].includes(e.key))return;const items=Array.from(box.querySelectorAll('button')).filter(b=>!b.disabled&&!b.closest('[hidden]')),idx=items.indexOf(document.activeElement);if(items.length){e.preventDefault();items[(idx+(e.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus()}});
   (box.querySelector('.bk-grid-command')||box).focus();
+ }
+
+ // Manual order is a local, in-memory display preference keyed by the visible record set.
+ // It never writes record order, dates, IDs, server data or reports.
+ const manualOrders=new Map();let rowDrag=null;
+ const dragKeys=new Set([...Object.keys(editKinds),'products-country','crm-followups']);
+ const rowToken=r=>r?.dataset.row&&r.dataset.id?JSON.stringify([r.dataset.row,r.dataset.id]):'';
+ function visibleRows(g,b){return Array.from(b.rows).filter(r=>!r.hidden&&r.dataset.bkGridFiltered!=='true'&&!emptyRow(r,g.fields.length))}
+ function orderingScope(g,b){
+  const rows=visibleRows(g,b),tokens=rows.map(rowToken);
+  if(!owner()||!dragKeys.has(g.key)||rows.length<2||tokens.some(x=>!x)||new Set(tokens).size!==tokens.length)return null;
+  return {key:JSON.stringify([g.key,...tokens.slice().sort()]),rows,tokens};
+ }
+ function rememberManual(g,b){
+  const x=orderingScope(g,b);if(!x)return;
+  manualOrders.delete(x.key);manualOrders.set(x.key,{grid:g.key,tokens:x.tokens});
+  if(manualOrders.size>40)manualOrders.delete(manualOrders.keys().next().value);
+ }
+ function explicitSort(g){return g.sorted||g.key==='freight-quotes'&&page==='quotes'&&['price','date'].includes(filters.sort)}
+ function manualIndicator(g,active){let cap=g.t.querySelector('caption[data-bk-grid-manual-caption]');if(!active){cap?.remove();return}if(!cap&&!g.t.caption){cap=make('caption','bk-grid-manual-caption',tr('Özel sıra · yalnız bu görünüm','Manual order · this view only'));cap.dataset.bkGridManualCaption='true';g.t.insertBefore(cap,g.t.firstChild)}}
+ function applyManualOrder(g){
+  if(explicitSort(g))return;let applied=false;
+  for(const b of g.t.tBodies){const x=orderingScope(g,b),entry=x&&manualOrders.get(x.key);if(!entry)continue;applied=true;
+   const map=new Map(x.rows.map(r=>[rowToken(r),r])),ordered=entry.tokens.map(id=>map.get(id));if(ordered.some(r=>!r)||ordered.length!==x.rows.length||ordered.every((r,i)=>r===x.rows[i]))continue;
+   const set=new Set(x.rows);let i=0;for(const r of Array.from(b.rows))b.append(set.has(r)?ordered[i++]:r);
+  }manualIndicator(g,applied);renumber(g)
+ }
+ function clearManualOrder(g){
+  for(const [k,v] of manualOrders)if(v.grid===g.key)manualOrders.delete(k);
+  for(const [b,rows] of g.originalRows)for(const r of rows)if(r.parentElement===b)b.append(r);
+  g.sorted=false;g.sort=null;manualIndicator(g,false);syncSortIndicators(g);renumber(g)
+ }
+ function moveDisplayRow(g,source,dest,after=false){
+  if(!owner()||!g.t.isConnected||explicitSort(g)||saveBusy||edit||drawer||!source||!dest||source===dest||source.parentElement!==dest.parentElement)return false;
+  const b=source.parentElement,x=orderingScope(g,b);if(!x||!x.rows.includes(source)||!x.rows.includes(dest))return false;
+  if(after?dest.nextElementSibling===source:source.nextElementSibling===dest)return false;
+  b.insertBefore(source,after?dest.nextElementSibling:dest);rememberManual(g,b);manualIndicator(g,true);renumber(g);toast(tr('Satırın yeri yalnız bu tablo görünümünde değişti. Veritabanı değişmedi.','Row moved in this view only. Database unchanged.'));return true;
+ }
+ function clearRowDrag(){
+  if(!rowDrag)return;for(const r of rowsOf(rowDrag.g)){delete r.dataset.bkRowDrop;delete r.dataset.bkRowDragging}rowDrag=null;
+ }
+ function installDrag(g,row){
+  if(!dragKeys.has(g.key)||!rowToken(row))return;
+  const handle=make('button','bk-grid-drag-handle');handle.type='button';handle.draggable=true;
+  handle.setAttribute('aria-label',tr('Satırı görünümde taşı. Yukarı veya aşağı ok tuşu.','Move row in view. Up or Down arrow.'));
+  handle.title=tr('Sürükle veya ↑/↓ ile görünüm sırasını değiştir','Drag or ↑/↓ to change view order');
+  handle.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()});
+  handle.addEventListener('keydown',e=>{
+   if(!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation();
+   if(explicitSort(g)){toast(tr('Önce etkin fiyat/tarih veya sütun sıralamasını kaldırın.','Clear the active price/date or column sort before moving rows.'));return}
+   const rows=visibleRows(g,row.parentElement),i=rows.indexOf(row),down=e.key==='ArrowDown',dest=rows[i+(down?1:-1)];if(dest&&moveDisplayRow(g,row,dest,down))handle.focus({preventScroll:true})
+  });
+  handle.addEventListener('dragstart',e=>{
+   clearRowDrag();if(mq.matches||explicitSort(g)||saveBusy||edit||drawer||!orderingScope(g,row.parentElement)){e.preventDefault();if(explicitSort(g))toast(tr('Önce etkin fiyat/tarih veya sütun sıralamasını kaldırın.','Clear the active price/date or column sort before moving rows.'));return}
+   rowDrag={g,row,uid:owner()};row.dataset.bkRowDragging='true';if(e.dataTransfer){e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','birsen-view-row')}
+  });
+  handle.addEventListener('dragend',clearRowDrag);
+  row.addEventListener('dragover',e=>{
+   if(!rowDrag||rowDrag.g!==g||rowDrag.uid!==owner()||rowDrag.row===row||row.parentElement!==rowDrag.row.parentElement)return;
+   e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='move';for(const r of rowsOf(g))delete r.dataset.bkRowDrop;
+   const box=row.getBoundingClientRect();row.dataset.bkRowDrop=e.clientY>box.top+box.height/2?'after':'before';
+  });
+  row.addEventListener('drop',e=>{
+   if(!rowDrag||rowDrag.g!==g||rowDrag.uid!==owner())return;e.preventDefault();e.stopPropagation();const after=row.dataset.bkRowDrop==='after',source=rowDrag.row;clearRowDrag();moveDisplayRow(g,source,row,after)
+  });
+  row.cells[0].prepend(handle);
  }
  function mountGrid(t){
   const desc=describe(t);if(!desc)return null;
-  const g={...desc,t,quickFilter:null,filterNotice:null,sorted:false,sort:null,originalRows:Array.from(t.tBodies,b=>[b,Array.from(b.rows)]),original:Object.fromEntries(['width','min-width','table-layout'].map(k=>[k,[t.style.getPropertyValue(k),t.style.getPropertyPriority(k)]]))};mounted.set(t,g);t.dataset.bkGridActive='true';
+  const g={...desc,t,quickFilter:null,filterNotice:null,sorted:false,sort:null,originalRows:Array.from(t.tBodies,b=>[b,Array.from(b.rows)]),original:Object.fromEntries(['width','min-width','table-layout'].map(k=>[k,[t.style.getPropertyValue(k),t.style.getPropertyPriority(k)]]))};mounted.set(t,g);t.dataset.bkGridActive='true';if(t.parentElement?.classList.contains('tablewrap'))t.parentElement.dataset.bkGridScroll='true';
   if(g.key==='orders'){
    const toolbar=t.closest('.card')?.querySelector('.toolbar');
    if(toolbar&&!toolbar.querySelector('.bk-order-grid-trigger')){const b=button(tr('Tablo görünümü','Table view'),()=>{const live=[...mounted.values()].find(x=>x.key==='orders'&&x.t.isConnected);if(live)show(live,b)});b.classList.add('bk-order-grid-trigger');b.setAttribute('aria-haspopup','dialog');toolbar.append(b)}
@@ -356,12 +421,12 @@
    for(const f of g.fields){if(f.contextOnly)continue;const c=row.cells[f.index];c.dataset.bkGridCell='true';c.tabIndex=-1;if(inlineRule(g,row,f))c.dataset.bkInlineEligible='true';if(f.id==='row-number')c.dataset.bkGridRowNumber='true';}
    if(!row.title)row.title=tr('Sağ tık veya Shift+F10: satır işlemleri','Right-click or Shift+F10: row actions');
    const cell=row.cells[0],b=make('button','bk-grid-touch-action');b.type='button';b.setAttribute('aria-label',tr('Satır işlemleri','Row actions'));b.setAttribute('aria-haspopup','dialog');
-   b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();suppressClickUntil=0;show(g,b,0,null,cell)});cell.append(b)
+   b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();suppressClickUntil=0;show(g,b,0,null,cell)});cell.append(b);installDrag(g,row)
   }
-  renumber(g);return g;
+  applyManualOrder(g);renumber(g);return g;
  }
  function mount(){
-  scheduled=false;if(edit&&!edit.cell.isConnected)finishEdit(false);if(owner()!==currentOwner){finishEdit();cellClipboard=null;close(false);for(const g of mounted.values()){if(g.quickFilter)clearTableFilter(g);resetSort(g)}memory.clear();currentOwner=owner()}for(const [t,g] of mounted)if(!t.isConnected||!content.contains(t)){g.filterNotice?.remove();mounted.delete(t);if(menuGrid===g)close(false)}
+  scheduled=false;if(edit&&!edit.cell.isConnected)finishEdit(false);if(owner()!==currentOwner){finishEdit();cellClipboard=null;clearRowDrag();manualOrders.clear();close(false);for(const g of mounted.values()){if(g.quickFilter)clearTableFilter(g);resetSort(g)}memory.clear();currentOwner=owner()}for(const [t,g] of mounted)if(!t.isConnected||!content.contains(t)){g.filterNotice?.remove();mounted.delete(t);if(menuGrid===g)close(false)}
   for(const t of content.querySelectorAll(selector)){const g=mounted.get(t)||mountGrid(t);if(g)apply(g)}
  }
  function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(mount)}}
@@ -383,10 +448,10 @@
  function showSalesButton(hit,point=null){
   close(false);const {b,context,label}=hit,uid=owner();opener=b;
   const box=make('div','bk-order-grid-menu');box.setAttribute('role','dialog');box.setAttribute('aria-label',tr('Satış raporu işlemleri','Sales report actions'));box.tabIndex=-1;
-  box.append(make('strong','bk-order-grid-title',tr('Satış işlemleri','Sales actions')));
+  box.classList.add('bk-grid-compact');
   const run=fn=>()=>{if(uid!==owner()||!b.isConnected){close(false);return}suppressClickUntil=0;close();fn()};const group=make('div','bk-grid-command-group');
   for(const [title,fn] of [[label,()=>window.BKReports.open('crm',context)],[tr('Satış ayrıntılarını aç','Open sales details'),()=>b.click()]]){const item=button(title,run(fn));item.classList.add('bk-grid-command');group.append(item)}
-  const foot=make('div','bk-grid-actions');foot.append(button(tr('Kapat','Close'),()=>close()));box.append(group,foot);document.body.append(box);menu=box;
+  box.append(group);document.body.append(box);menu=box;
   const rect=b.getBoundingClientRect(),x=point?.x??rect.left,y=point?.y??rect.bottom;box.style.left=Math.max(8,Math.min(x,innerWidth-box.offsetWidth-8))+'px';box.style.top=Math.max(8,Math.min(y,innerHeight-box.offsetHeight-8))+'px';
   box.querySelector('.bk-grid-command').focus();
  }

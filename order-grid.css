@@ -76,3 +76,38 @@
 .bk-rfq-history-status{font-weight:550;overflow-wrap:anywhere}
 .bk-rfq-history-actions{min-width:0;display:grid;gap:3px;justify-items:end}.bk-rfq-history-actions .bk-ops-buttons{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;margin:0}.bk-rfq-history-actions .bk-ops-note:empty{display:none}.bk-rfq-history-actions .bk-ops-note{margin:0;overflow-wrap:anywhere}
 @media(max-width:780px){.bk-rfq-history-head{display:none}.bk-rfq-history-row{grid-template-columns:minmax(100px,1fr) minmax(80px,.8fr);gap:5px 10px;align-items:start}.bk-rfq-history-open{grid-column:1/-1}.bk-rfq-history-time{grid-column:1}.bk-rfq-history-actions{grid-column:2;grid-row:span 2;justify-items:end}}
+
+/* Compact context menu: no subgroup headings, only meaningful actions. */
+.bk-order-grid-menu.bk-grid-compact{width:min(235px,calc(100vw - 16px));padding:3px}
+.bk-grid-compact .bk-grid-command-group{padding:2px 0;border-top:1px solid var(--line,#ddd)}
+.bk-grid-compact .bk-grid-command-group:first-child{padding-top:0;border-top:0}
+.bk-grid-compact .bk-grid-command-group:last-child{padding-bottom:0}
+.bk-order-grid-menu.bk-grid-compact .bk-grid-command.btn{min-height:24px!important;padding:4px 8px!important;font-size:12px!important;line-height:1.2!important}
+.bk-grid-sort-sub{padding-inline-start:12px;border-inline-start:1px solid var(--line,#d9e3e7);margin:1px 3px 3px 8px}
+.bk-grid-sort-sub[hidden]{display:none!important}
+.bk-grid-sort-sub .bk-grid-command.btn{font-size:11px!important}
+@media(max-width:780px){.bk-order-grid-menu.bk-grid-compact .bk-grid-command.btn{min-height:40px!important;padding:7px 8px!important}}
+/* Table width may grow inside the scroll frame, never widen the surrounding panel/card. */
+@media(min-width:781px){
+ #content .tablewrap[data-bk-grid-scroll="true"]{box-sizing:border-box;width:100%;max-width:100%!important;min-width:0!important;contain:inline-size;overflow-x:auto!important;overscroll-behavior-x:contain}
+ #content .card:has(.tablewrap[data-bk-grid-scroll="true"]),#content :is(#orderTable,#quoteTable,#contactTable):has(.tablewrap[data-bk-grid-scroll="true"]){min-width:0!important;max-width:100%!important}
+}
+/* Drag handle appears in existing first cell, not as a redundant action column. */
+.bk-grid-drag-handle{appearance:none;display:inline-flex;align-items:center;justify-content:center;width:14px;height:22px;min-width:14px;border:0!important;background:transparent!important;color:var(--muted,#6b7d88);padding:0!important;margin-inline-end:5px;vertical-align:middle;cursor:grab;opacity:.35;touch-action:none}
+.bk-grid-drag-handle::before{content:"⠿";font-size:15px;line-height:1}
+tr:is(:hover,:focus-within) .bk-grid-drag-handle,.bk-grid-drag-handle:focus-visible{opacity:1}
+.bk-grid-drag-handle:focus-visible{outline:1px solid var(--action,#f15a24);outline-offset:1px}
+tr[data-bk-row-dragging="true"]{opacity:.55}
+tr[data-bk-row-drop="before"] td{box-shadow:inset 0 2px var(--action,#f15a24)!important}
+tr[data-bk-row-drop="after"] td{box-shadow:inset 0 -2px var(--action,#f15a24)!important}
+@media(max-width:780px){.bk-grid-drag-handle{display:none!important}}
+/* Freight price ranks follow the current light/dark palette; no white HSL fills. */
+#quoteTable td.bk-price-color{border-inline:0!important;text-align:center;font-variant-numeric:tabular-nums}
+#quoteTable td.bk-price-color[data-bk-price-rank="low"]{background:color-mix(in srgb,var(--status-good-bg,#e0f5e7) 78%,var(--paper,#fff))!important;color:var(--status-good-ink,#145832)!important;font-weight:650}
+#quoteTable td.bk-price-color[data-bk-price-rank="middle"]{background:color-mix(in srgb,var(--status-warn-bg,#fff0cf) 25%,var(--paper,#fff))!important;color:var(--ink,#243542)!important}
+#quoteTable td.bk-price-color[data-bk-price-rank="high"]{background:color-mix(in srgb,var(--status-bad-bg,#ffe3e5) 72%,var(--paper,#fff))!important;color:var(--status-bad-ink,#932939)!important;font-weight:600}
+#quoteTable td.bk-price-color[data-bk-price-rank] small{color:inherit!important;opacity:.75}
+.bk-price-legend i{background:var(--status-good-bg,#e0f5e7)!important;border:1px solid var(--status-good-ink,#145832)}
+.bk-price-legend em{background:var(--status-bad-bg,#ffe3e5)!important;border:1px solid var(--status-bad-ink,#932939);width:18px!important}
+
+#content table[data-bk-grid-active] .bk-grid-manual-caption{text-align:left;caption-side:top;font-size:10px;font-weight:500;padding:3px 7px;color:var(--muted,#6b7d88);background:var(--paper,#fff)}
