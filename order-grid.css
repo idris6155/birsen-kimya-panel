@@ -58,7 +58,10 @@
 
 /* Verified operational action columns move into context menu; unknown actions are never hidden. */
 #content table[data-bk-grid-active] :is(th,td)[data-bk-grid-context-only="true"]{display:none!important}
-#content table[data-bk-grid-active] :is(th,td)[data-bk-grid-row-number="true"]{min-width:45px!important;width:45px!important;max-width:58px!important;text-align:center!important;color:var(--muted,#71808a);padding:5px!important}
+#content table[data-bk-grid-active] :is(th,td)[data-bk-grid-row-number="true"]{text-align:center!important;color:var(--muted,#71808a);padding:2px!important;font-size:11px!important}#content table[data-bk-grid-active]:not([data-bk-grid-custom="true"]) :is(th,td)[data-bk-grid-row-number="true"]{min-width:38px!important;width:42px!important;max-width:48px!important}
+#content table[data-bk-grid-active] th[data-bk-grid-row-number="true"] .bk-grid-resizer{width:8px}
+#content table[data-bk-grid-active] td[data-bk-grid-row-number="true"] .bk-grid-drag-handle{width:11px;min-width:11px;height:19px;margin-inline-end:2px}
+#content table[data-bk-grid-active] td[data-bk-grid-row-number="true"] .bk-grid-drag-handle::before{font-size:12px}
 #content table[data-bk-grid-active] td[data-bk-grid-cell="true"]:focus-visible{outline:2px solid var(--green,#187759);outline-offset:-2px}
 #content table[data-bk-grid-active] td[data-bk-inline-eligible="true"]{cursor:text}
 #content table[data-bk-grid-active] td[data-bk-inline-edit="true"]{padding:0!important;position:relative;outline:2px solid var(--green,#187759);outline-offset:-2px;background:var(--paper,#fff)!important}
@@ -122,3 +125,18 @@ tr[data-bk-row-drop="after"] td{box-shadow:inset 0 -2px var(--action,#f15a24)!im
 .bk-grid-stock-pair label{display:grid;gap:1px;color:var(--muted,#687b88);text-align:left;font-size:10px;font-weight:550}
 #content td[data-bk-inline-edit="true"] .bk-grid-stock-pair .bk-grid-inline-input{min-height:28px;border:1px solid var(--line,#dbe3e8)!important;border-radius:3px;padding:3px 4px;text-align:right;font-variant-numeric:tabular-nums}
 .bk-grid-stock-pair>small{color:var(--muted,#6b7d88);font-size:9px;line-height:1.25;text-align:left}
+
+/* Personal spreadsheet view controls: compact, local-only. */
+#content .bk-grid-column-handle{appearance:none;display:inline-flex;align-items:center;justify-content:center;width:12px;min-width:12px;height:18px;border:0!important;background:transparent!important;color:var(--muted,#71808a);padding:0!important;margin-inline-end:3px;vertical-align:middle;cursor:grab;opacity:.3}
+#content .bk-grid-column-handle::before{content:"⠿";font-size:13px;line-height:1}
+#content th:is(:hover,:focus-within) .bk-grid-column-handle,#content .bk-grid-column-handle:focus-visible{opacity:1}
+#content .bk-grid-column-handle:focus-visible{outline:1px solid var(--action,#f15a24);outline-offset:1px}
+#content th[data-bk-column-drop="before"]{box-shadow:inset 2px 0 var(--action,#f15a24)}
+#content th[data-bk-column-drop="after"]{box-shadow:inset -2px 0 var(--action,#f15a24)}
+#content .bk-grid-local-search{display:flex;align-items:center;gap:6px;margin:6px 0;justify-content:flex-end;flex-wrap:wrap}
+#content .bk-grid-local-search input{width:min(100%,240px);min-width:100px;padding:6px 8px;font:inherit;border:1px solid var(--table-border,var(--line,#c9d2d8));border-radius:4px;background:var(--card,#fff);color:var(--text,#25313b)}
+#content .bk-grid-local-search .btn{padding:3px 8px;min-height:26px;height:auto}
+#content .bk-grid-local-search [role=status]{font-size:12px;color:var(--muted,#71808a);min-width:55px;text-align:center}
+#content table[data-bk-grid-active] td[data-bk-grid-search-hit="true"]{box-shadow:inset 0 0 0 1px #d49c38}
+#content table[data-bk-grid-active] td[data-bk-grid-search-current="true"]{box-shadow:inset 0 0 0 2px #e6a822;outline:1px solid #e6a822;outline-offset:-2px}
+@media(max-width:780px){#content .bk-grid-column-handle{display:none!important}#content table[data-bk-grid-active]:not([data-bk-grid-custom="true"]) td[data-bk-grid-row-number="true"]{width:auto!important;max-width:none!important}}

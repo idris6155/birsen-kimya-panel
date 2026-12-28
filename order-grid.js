@@ -5,6 +5,7 @@
  const selector='table[data-bk-grid-key][data-bk-grid-columns]';
  const validKey=k=>typeof k==='string'&&/^[a-z0-9-]{1,60}$/.test(k);
  const clampWidth=value=>Math.min(700,Math.max(72,Math.round(Number(value)||0)));
+ const columnWidth=(id,value)=>id==='row-number'?Math.min(180,Math.max(38,Math.round(Number(value)||0))):clampWidth(value);
  const ordersDefaults=[240,185,130,125,120,120,110,145];
  const writeRole=()=>!!owner()&&['admin','editor'].includes(memberRole);
  const editKinds={'orders':'orders','freight-quotes':'quotes','forwarder-contacts':'contacts','label-stock':'labels','crm-customers':'customers','crm-prospects':'customers','crm-opportunities':'opportunities','crm-activities':'crm_activities','crm-detail-activities':'crm_activities','crm-detail-opportunities':'opportunities','products-all':'products'};
@@ -16,17 +17,18 @@
  function describe(t){
   const key=t.dataset.bkGridKey,keys=(t.dataset.bkGridColumns||'').split(','),heads=t.tHead?.rows;
   if(!validKey(key)||heads?.length!==1||heads[0].cells.length!==keys.length||keys.length<2||t.tFoot||t.querySelector('colgroup:not([data-bk-grid-cols])'))return null;
-  const fields=keys.map((raw,i)=>({id:raw.replace(/^!/,''),required:raw.startsWith('!'),index:i,label:heads[0].cells[i].textContent.trim(),fallback:raw.replace(/^!/,'')==='row-number'?45:key==='orders'?ordersDefaults[i]:145}));
+  const fields=keys.map((raw,i)=>({id:raw.replace(/^!/,''),required:raw.startsWith('!'),index:i,label:heads[0].cells[i].textContent.trim(),fallback:raw.replace(/^!/,'')==='row-number'?42:key==='orders'?ordersDefaults[i]:145}));
   if(fields.some(f=>!validKey(f.id))||new Set(fields.map(f=>f.id)).size!==fields.length||!fields.some(f=>f.required)||Array.from(heads[0].cells).some(c=>c.colSpan!==1||c.rowSpan!==1))return null;
   if(Array.from(t.tBodies).some(body=>Array.from(body.rows).some(row=>!emptyRow(row,fields.length)&& (row.cells.length!==fields.length||Array.from(row.cells).some(c=>c.colSpan!==1||c.rowSpan!==1||c.matches('th'))))))return null;
   actionColumn(t,fields,key);return {key,fields};
  }
  function emptyRow(row,n){return row.cells.length===1&&row.cells[0].colSpan>=1&&(row.cells[0].classList.contains('empty')||row.cells[0].colSpan===n||row.cells[0].dataset.bkGridEmpty==='true')}
  function normal(raw,fields){
-  const width={},hidden=[],required=new Set(fields.filter(f=>f.required).map(f=>f.id));
-  for(const [id,v] of Object.entries(raw?.width||{}))if(validKey(id)&&Number.isFinite(v)&&v>0)width[id]=clampWidth(v);
-  for(const id of Array.isArray(raw?.hidden)?raw.hidden:[])if(typeof id==='string'&&validKey(id)&&!required.has(id)&&!hidden.includes(id))hidden.push(id);
-  return {width,hidden,density:raw?.density==='compact'?'compact':raw?.density==='relaxed'?'relaxed':'normal'};
+  const width={},hidden=[],order=[],known=new Map(fields.map(f=>[f.id,f])),required=new Set(fields.filter(f=>f.required).map(f=>f.id));
+  for(const [id,v] of Object.entries(raw?.width||{}))if(known.has(id)&&!known.get(id).contextOnly&&Number.isFinite(v)&&v>0&&(id!=='row-number'||Array.isArray(raw?.order)))width[id]=columnWidth(id,v);
+  for(const id of Array.isArray(raw?.hidden)?raw.hidden:[])if(typeof id==='string'&&known.has(id)&&!known.get(id).contextOnly&&!required.has(id)&&!hidden.includes(id))hidden.push(id);
+  for(const id of Array.isArray(raw?.order)?raw.order:[])if(known.has(id)&&id!=='row-number'&&!known.get(id).contextOnly&&!order.includes(id))order.push(id);
+  return {width,hidden,order,density:raw?.density==='compact'?'compact':raw?.density==='relaxed'?'relaxed':'normal'};
  }
  function prefKey(owner,key){return owner?(key==='orders'?'bk-order-grid-v1:'+owner:'bk-record-grid-v1:'+owner+':'+key):null}
  const owner=()=>{try{return session?.user?.id||null}catch{return null}};
@@ -45,11 +47,44 @@
   delete t.dataset.bkGridDensity;delete t.dataset.bkGridCustom;t.querySelector('colgroup[data-bk-grid-cols]')?.remove();
   for(const row of t.rows)for(const cell of row.cells){delete cell.dataset.bkGridHidden;if(cell.dataset.bkGridEmpty==='true'){cell.colSpan=fields.filter(f=>!f.contextOnly).length;delete cell.dataset.bkGridEmpty}}
  }
- function captureWidths(g,p){const {t,fields}=g;if(!fields.some(f=>p.width[f.id]||p.hidden.includes(f.id)))for(const f of fields){const w=t.tHead.rows[0].cells[f.index].getBoundingClientRect().width;if(w>0)p.width[f.id]=clampWidth(w)}}
- function syncHandles(g){for(const c of g.t.tHead.rows[0].cells){const h=c.querySelector('.bk-grid-resizer');if(h){h.setAttribute('aria-valuenow',clampWidth(c.getBoundingClientRect().width));h.setAttribute('aria-label',(c.textContent.trim()||tr('İşlem','Action'))+' '+tr('sütun genişliği','column width'))}}}
+ function captureWidths(g,p){const {t,fields}=g;if(!fields.some(f=>p.width[f.id]||p.hidden.includes(f.id)))for(const f of fields){const w=t.tHead.rows[0].cells[f.index].getBoundingClientRect().width;if(w>0)p.width[f.id]=columnWidth(f.id,w)}}
+ function syncHandles(g){for(const c of g.t.tHead.rows[0].cells){const h=c.querySelector('.bk-grid-resizer');if(h){h.setAttribute('aria-valuenow',columnWidth(g.fields[c.cellIndex]?.id,c.getBoundingClientRect().width));h.setAttribute('aria-label',(c.textContent.trim()||tr('İşlem','Action'))+' '+tr('sütun genişliği','column width'))}}}
+
+ const canColumnOrder=g=>dragKeys.has(g.key);
+ function columnSequence(g,p){
+  const base=g.baseFields||g.fields,regular=base.filter(f=>!f.contextOnly&&f.id!=='row-number'),map=new Map(regular.map(f=>[f.id,f])),selected=[];
+  if(canColumnOrder(g))for(const id of p.order||[])if(map.has(id)&&!selected.includes(map.get(id)))selected.push(map.get(id));
+  return [...base.filter(f=>f.id==='row-number'),...selected,...regular.filter(f=>!selected.includes(f)),...base.filter(f=>f.contextOnly)]
+ }
+ function applyColumnOrder(g,p){
+  const seq=columnSequence(g,p);if(seq.length!==g.fields.length||seq.every((f,i)=>f===g.fields[i]))return;
+  const indices=new Map(g.fields.map(f=>[f.id,f.index]));
+  for(const row of g.t.rows){if(row.cells.length!==seq.length||emptyRow(row,seq.length))continue;const cells=Array.from(row.cells);for(const f of seq)row.append(cells[indices.get(f.id)]);
+   if(row.parentElement?.tagName==='TBODY'){const first=row.cells[0],drag=row.querySelector('.bk-grid-drag-handle'),touch=row.querySelector('.bk-grid-touch-action');if(drag)first.prepend(drag);if(touch)first.append(touch)}
+  }
+  g.fields=seq;seq.forEach((f,i)=>{f.index=i});g.t.querySelector('colgroup[data-bk-grid-cols]')?.remove();renumber(g)
+ }
+ function moveDisplayColumn(g,source,dest,after=false){
+  if(!canColumnOrder(g)||mq.matches||!owner()||edit||saveBusy||!source||!dest||source===dest||source.contextOnly||dest.contextOnly||source.id==='row-number'||dest.id==='row-number')return false;
+  const p=preferences(g),ids=g.fields.filter(f=>!f.contextOnly&&f.id!=='row-number').map(f=>f.id).filter(id=>id!==source.id),i=ids.indexOf(dest.id);if(i<0)return false;
+  rememberView(g);ids.splice(i+(after?1:0),0,source.id);p.order=ids;save(g,p);toast(tr('Sütun sırası bu tarayıcıda kişisel görünümünüze kaydedildi.','Column order saved to your personal view on this browser.'));return true
+ }
+ let columnDrag=null;
+ function clearColumnDrag(){if(!columnDrag)return;for(const th of columnDrag.g.t.tHead.rows[0].cells){delete th.dataset.bkColumnDrop;delete th.dataset.bkColumnDragging}columnDrag=null}
+ function installColumnDrag(g,f,th){
+  if(!canColumnOrder(g)||f.contextOnly||f.id==='row-number')return;
+  const handle=make('button','bk-grid-column-handle');handle.type='button';handle.draggable=true;handle.setAttribute('aria-label',f.label+' · '+tr('Sütunu taşı. Sol veya sağ ok.','Move column. Left or Right arrow.'));handle.title=tr('Sürükle veya ←/→ ile sütunu taşı','Drag or ←/→ to move column');th.prepend(handle);
+  handle.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()});
+  handle.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation();const fields=g.fields.filter(x=>!x.contextOnly&&x.id!=='row-number'&&g.t.tHead.rows[0].cells[x.index].dataset.bkGridHidden!=='true'),i=fields.indexOf(f),right=e.key==='ArrowRight',dest=fields[i+(right?1:-1)];if(dest&&moveDisplayColumn(g,f,dest,right))handle.focus({preventScroll:true})});
+  handle.addEventListener('dragstart',e=>{clearColumnDrag();if(mq.matches||edit||saveBusy||!owner()){e.preventDefault();return}columnDrag={g,f,uid:owner()};th.dataset.bkColumnDragging='true';if(e.dataTransfer){e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','birsen-view-column')}});
+  handle.addEventListener('dragend',clearColumnDrag);
+  th.addEventListener('dragover',e=>{if(!columnDrag||columnDrag.g!==g||columnDrag.f===f||columnDrag.uid!==owner())return;e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='move';for(const h of g.t.tHead.rows[0].cells)delete h.dataset.bkColumnDrop;const b=th.getBoundingClientRect();th.dataset.bkColumnDrop=e.clientX>b.left+b.width/2?'after':'before'});
+  th.addEventListener('drop',e=>{if(!columnDrag||columnDrag.g!==g||columnDrag.uid!==owner())return;e.preventDefault();e.stopPropagation();const src=columnDrag.f,after=th.dataset.bkColumnDrop==='after';clearColumnDrag();moveDisplayColumn(g,src,f,after)})
+ }
+ function placeRowHandles(g,p){const first=g.fields.find(f=>!f.contextOnly&&(f.required||!(p.hidden||[]).includes(f.id)));if(!first)return;for(const row of rowsOf(g)){const c=row.cells[first.index],drag=row.querySelector('.bk-grid-drag-handle'),touch=row.querySelector('.bk-grid-touch-action');if(drag&&drag.parentElement!==c)c.prepend(drag);if(touch&&touch.parentElement!==c)c.append(touch)}}
  function apply(g){
-  const {t,fields}=g;if(mq.matches){clearLayout(g);return}
-  const p=preferences(g),custom=fields.some(f=>!f.contextOnly&&(p.width[f.id]||p.hidden.includes(f.id))),hidden=f=>f.contextOnly||(!f.required&&p.hidden.includes(f.id));
+  const {t}=g;if(mq.matches){applyColumnOrder(g,{order:[]});placeRowHandles(g,{hidden:[]});clearLayout(g);return}
+  const p=preferences(g);applyColumnOrder(g,p);placeRowHandles(g,p);const fields=g.fields,custom=fields.some(f=>!f.contextOnly&&(p.width[f.id]||p.hidden.includes(f.id))),hidden=f=>f.contextOnly||(!f.required&&p.hidden.includes(f.id));
   t.dataset.bkGridDensity=p.density;
   if(!custom){clearLayout(g);t.dataset.bkGridDensity=p.density;syncHandles(g);return}
   let cols=t.querySelector('colgroup[data-bk-grid-cols]');if(!cols){cols=make('colgroup');cols.dataset.bkGridCols='true';for(const f of fields)cols.append(make('col'));t.insertBefore(cols,t.tHead)}
@@ -60,6 +95,34 @@
   for(const row of t.rows)if(emptyRow(row,fields.length)){row.cells[0].dataset.bkGridEmpty='true';row.cells[0].colSpan=visible}
   t.dataset.bkGridCustom='true';t.style.setProperty('width',total+'px','important');t.style.setProperty('min-width',total+'px','important');t.style.setProperty('table-layout','fixed','important');syncHandles(g)
  }
+
+ let gridSearch=null;
+ function searchCells(g,query){
+  const q=String(query||'').trim().toLocaleLowerCase(locale());if(!q)return [];
+  return visibleCells(g).filter(cell=>usefulField(g.fields[cell.cellIndex])&&cellText(cell).toLocaleLowerCase(locale()).includes(q))
+ }
+ function clearSearchHits(g){for(const row of rowsOf(g))for(const c of row.cells){delete c.dataset.bkGridSearchHit;delete c.dataset.bkGridSearchCurrent}}
+ function closeGridSearch(restore=true){if(!gridSearch)return;const x=gridSearch;gridSearch=null;clearSearchHits(x.g);x.bar.remove();if(restore&&x.anchor?.isConnected)x.anchor.focus({preventScroll:true})}
+ function paintGridSearch(x,direction=0){
+  if(gridSearch!==x||!x.g.t.isConnected)return;const previous=x.current;clearSearchHits(x.g);const hits=searchCells(x.g,x.input.value);for(const c of hits)c.dataset.bkGridSearchHit='true';let i=hits.indexOf(previous);
+  if(!hits.length){x.current=null;x.label.textContent=tr('0 eşleşme','0 matches');return}
+  if(i<0)i=direction<0?hits.length-1:0;else if(direction)i=(i+direction+hits.length)%hits.length;
+  x.current=hits[i];x.current.dataset.bkGridSearchCurrent='true';x.label.textContent=(i+1)+' / '+hits.length;try{x.current.scrollIntoView({block:'nearest',inline:'nearest'})}catch{}
+ }
+ function openGridSearch(g,anchor){
+  if(!g?.t.isConnected||drawer||edit||saveBusy||document.querySelector('dialog[open]'))return false;
+  if(gridSearch?.g===g){gridSearch.input.focus();gridSearch.input.select();return true}
+  closeGridSearch(false);const bar=make('div','bk-grid-local-search'),input=make('input');input.type='search';input.placeholder=tr('Bu tabloda ara…','Find in this table…');input.setAttribute('aria-label',input.placeholder);const label=make('span','',tr('0 eşleşme','0 matches'));label.setAttribute('role','status');const x={g,bar,input,label,anchor,current:null};gridSearch=x;
+  const bprev=button('↑',()=>paintGridSearch(x,-1)),bnext=button('↓',()=>paintGridSearch(x,1)),bclose=button('×',()=>closeGridSearch());bprev.setAttribute('aria-label',tr('Önceki eşleşme','Previous match'));bnext.setAttribute('aria-label',tr('Sonraki eşleşme','Next match'));bclose.setAttribute('aria-label',tr('Aramayı kapat','Close find'));
+  bar.append(input,label,bprev,bnext,bclose);const frame=g.t.parentElement;frame.parentElement.insertBefore(bar,frame);input.addEventListener('input',()=>{x.current=null;paintGridSearch(x)});input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();paintGridSearch(x,e.shiftKey?-1:1)}if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();closeGridSearch()}});input.focus();return true
+ }
+ document.addEventListener('keydown',e=>{
+  if(!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='f'||drawer||edit||saveBusy)return;
+  if(gridSearch&&gridSearch.bar.contains(e.target)){e.preventDefault();gridSearch.input.focus();gridSearch.input.select();return}
+  if(e.target.closest?.('input,textarea,select,[contenteditable]'))return;
+  const table=e.target.closest?.(selector),candidates=[...mounted.values()].filter(g=>g.t.isConnected&&content.contains(g.t)),g=mounted.get(table)||(candidates.length===1&&(content.contains(e.target)||e.target===document.body)?candidates[0]:null);
+  if(g&&openGridSearch(g,e.target)){e.preventDefault();e.stopPropagation()}
+ });
  function close(restore=true){if(!menu)return;menu.remove();menu=null;menuGrid=null;if(restore&&opener?.isConnected)opener.focus();opener=null}
  const cleanText=x=>String(x??'').replace(/\s+/g,' ').trim();
  const rowsOf=g=>Array.from(g.t.tBodies).flatMap(b=>Array.from(b.rows)).filter(r=>!emptyRow(r,g.fields.length));
@@ -165,7 +228,7 @@
  }
  function sortTable(g,f,dir){
   const mode=sortMode(f,g);if(!mode)return;
-  const compare=collator();manualIndicator(g,false);g.sorted=true;g.sort={id:f.id,dir};
+  rememberView(g);const compare=collator();manualIndicator(g,false);g.sorted=true;g.sort={id:f.id,dir};
   for(const body of g.t.tBodies){
    const rows=Array.from(body.rows),visible=r=>!r.hidden&&r.dataset?.bkGridFiltered!=='true'&&!emptyRow(r,g.fields.length);
    const originals=g.originalRows.find(([b])=>b===body)?.[1]||rows,order=new Map(originals.map((r,i)=>[r,i]));
@@ -264,7 +327,7 @@
    }catch(e){if(edit===x&&x.uid===owner()){input.disabled=false;input.focus();toast(String(e.message||e));}}
    finally{if(x.busy){x.busy=false;saveBusy=false}}
   }
-  input.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(!x.busy){finishEdit();cell.focus()}}else if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.stopImmediatePropagation();void commit()}});
+  input.addEventListener('keydown',e=>{if(e.key==='Tab'&&!x.busy){finishEdit();if(focusStep(g,cell,e.shiftKey?-1:1)){e.preventDefault();e.stopImmediatePropagation()}else cell.focus();toast(tr('Enter kullanılmadı; değişiklik uygulanmadı.','Enter was not pressed; edit cancelled.'));return}if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(!x.busy){finishEdit();cell.focus()}}else if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.stopImmediatePropagation();void commit()}});
   input.addEventListener('blur',()=>{if(edit===x&&!x.busy){finishEdit();toast(tr('Enter kullanılmadı; değişiklik uygulanmadı.','Enter was not pressed; edit cancelled.'))}});
   input.addEventListener('click',e=>e.stopPropagation());input.focus({preventScroll:true});if(input.tagName==='TEXTAREA'||input.type==='text')input.select?.();return true;
  }
@@ -291,7 +354,7 @@
    }catch(e){if(edit===x&&x.uid===owner()){fields.forEach(i=>i.disabled=false);fields[0].focus();toast(String(e.message||e))}}
    finally{if(x.busy){x.busy=false;saveBusy=false}}
   }
-  wrap.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(!x.busy){finishEdit();cell.focus()}}else if(e.key==='Enter'){e.preventDefault();e.stopImmediatePropagation();void commit()}});
+  wrap.addEventListener('keydown',e=>{if(e.key==='Tab'&&!x.busy&&((e.shiftKey&&e.target===fields[0])||(!e.shiftKey&&e.target===fields[1]))){finishEdit();if(focusStep(g,cell,e.shiftKey?-1:1)){e.preventDefault();e.stopImmediatePropagation()}else cell.focus();toast(tr('Enter kullanılmadı; sayım değişmedi.','Enter was not pressed; stock count unchanged.'));return}if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(!x.busy){finishEdit();cell.focus()}}else if(e.key==='Enter'){e.preventDefault();e.stopImmediatePropagation();void commit()}});
   wrap.addEventListener('focusout',e=>{if(edit===x&&!x.busy&&!wrap.contains(e.relatedTarget)){finishEdit();toast(tr('Enter kullanılmadı; sayım değişmedi.','Enter was not pressed; stock count unchanged.'))}});
   wrap.addEventListener('click',e=>e.stopPropagation());fields[0].focus({preventScroll:true});return true
  }
@@ -305,6 +368,8 @@
  function hiddenCommands(g,row){const f=g.fields.find(x=>x.contextOnly);return f&&row?Array.from(row.cells[f.index].querySelectorAll('button')).filter(knownButton):[]}
  function buttonName(b){return cleanText(b.textContent)||b.getAttribute('title')||b.getAttribute('aria-label')||tr('İşlemi aç','Open action')}
  function focusCell(g,cell){for(const r of rowsOf(g))for(const c of r.cells)if(c.dataset.bkGridCell==='true')c.tabIndex=-1;cell.tabIndex=0;cell.focus({preventScroll:true})}
+ function visibleCells(g){return rowsOf(g).filter(r=>!r.hidden&&r.dataset.bkGridFiltered!=='true').flatMap(r=>g.fields.filter(f=>!f.contextOnly&&r.cells[f.index].dataset.bkGridHidden!=='true').map(f=>r.cells[f.index]))}
+ function focusStep(g,cell,dir){const list=visibleCells(g),i=list.indexOf(cell),next=i>=0?list[i+dir]:null;if(!next)return false;focusCell(g,next);return true}
  function rowContext(g,row){
   if(!row||!owner())return {};
   const kind=row.dataset.row,id=row.dataset.id,record=liveRecord(kind,id);
@@ -355,8 +420,8 @@
    toggle.addEventListener('pointerenter',e=>{if(!mq.matches&&e.pointerType!=='touch')showSort()});toggle.addEventListener('focus',()=>{if(!mq.matches&&!skipFocus)showSort()});
    toggle.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();showSort(true)}});sub.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();hideSort();skipFocus=true;toggle.focus();skipFocus=false}});
   }
-  if(!mq.matches&&f&&!f.contextOnly&&f.id!=='row-number'&&!f.required)command(view,tr('Sütunu gizle','Hide column'),()=>{const q=preferences(g);captureWidths(g,q);q.hidden.push(f.id);save(g,q)});
-  command(view,tr('Varsayılana dön','Reset to default'),()=>{clearTableFilter(g);resetSort(g);clearManualOrder(g);save(g,normal(null,g.fields));if(g.key==='freight-quotes'&&page==='quotes'&&['alpha','price','date'].includes(filters.sort)){delete filters.sort;const select=content.querySelector('[data-filter="sort"]');if(select)select.value='price';paintPanelFilter()}});
+  if(!mq.matches&&f&&!f.contextOnly&&f.id!=='row-number'&&!f.required)command(view,tr('Sütunu gizle','Hide column'),()=>{rememberView(g);const q=preferences(g);captureWidths(g,q);q.hidden.push(f.id);save(g,q)});
+  command(view,tr('Varsayılana dön','Reset to default'),()=>{rememberView(g);clearTableFilter(g);resetSort(g);clearManualOrder(g);save(g,normal(null,g.fields));if(g.key==='freight-quotes'&&page==='quotes'&&['alpha','price','date'].includes(filters.sort)){delete filters.sort;const select=content.querySelector('[data-filter="sort"]');if(select)select.value='price';paintPanelFilter()}});
   for(const section of [primary,record,view])if(!section.children.length)section.remove();
   document.body.append(box);menu=box;const r=target.getBoundingClientRect(),x=point?.x??r.left,y=point?.y??r.bottom;function position(){box.style.left=Math.max(8,Math.min(x,innerWidth-box.offsetWidth-8))+'px';box.style.top=Math.max(8,Math.min(y,innerHeight-box.offsetHeight-8))+'px'}position();
   box.addEventListener('click',()=>{if(box.isConnected)position()});
@@ -367,18 +432,21 @@
  // Manual order is a local, in-memory display preference keyed by the visible record set.
  // It never writes record order, dates, IDs, server data or reports.
  const manualOrders=new Map();let rowDrag=null;
+ const manualKey=uid=>uid?'bk-grid-manual-order-v1:'+uid:null;
+ function loadManualOrders(uid){manualOrders.clear();try{const key=manualKey(uid),raw=key&&JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(raw))return;for(const [k,v] of raw.slice(-20)){if(typeof k!=='string'||k.length>100000||!v||typeof v.grid!=='string'||!dragKeys.has(v.grid)||!Array.isArray(v.tokens)||v.tokens.length>500||v.tokens.length<2||v.tokens.some(t=>typeof t!=='string'||t.length>400)||new Set(v.tokens).size!==v.tokens.length)continue;if(k!==JSON.stringify([v.grid,...v.tokens.slice().sort()]))continue;manualOrders.set(k,{grid:v.grid,tokens:v.tokens.slice()})}}catch{}}
+ function persistManualOrders(){try{const key=manualKey(owner());if(key)localStorage.setItem(key,JSON.stringify([...manualOrders].slice(-20)))}catch{}}
  const dragKeys=new Set([...Object.keys(editKinds),'products-country','crm-followups']);
  const rowToken=r=>r?.dataset.row&&r.dataset.id?JSON.stringify([r.dataset.row,r.dataset.id]):'';
  function visibleRows(g,b){return Array.from(b.rows).filter(r=>!r.hidden&&r.dataset.bkGridFiltered!=='true'&&!emptyRow(r,g.fields.length))}
  function orderingScope(g,b){
   const rows=visibleRows(g,b),tokens=rows.map(rowToken);
-  if(!owner()||!dragKeys.has(g.key)||rows.length<2||tokens.some(x=>!x)||new Set(tokens).size!==tokens.length)return null;
+  if(!owner()||!dragKeys.has(g.key)||rows.length>500||rows.length<2||tokens.some(x=>!x)||new Set(tokens).size!==tokens.length)return null;
   return {key:JSON.stringify([g.key,...tokens.slice().sort()]),rows,tokens};
  }
  function rememberManual(g,b){
   const x=orderingScope(g,b);if(!x)return;
   manualOrders.delete(x.key);manualOrders.set(x.key,{grid:g.key,tokens:x.tokens});
-  if(manualOrders.size>40)manualOrders.delete(manualOrders.keys().next().value);
+  if(manualOrders.size>20)manualOrders.delete(manualOrders.keys().next().value);persistManualOrders();
  }
  function explicitSort(g){return g.sorted||g.key==='freight-quotes'&&page==='quotes'&&['price','date'].includes(filters.sort)}
  function manualIndicator(g,active){let cap=g.t.querySelector('caption[data-bk-grid-manual-caption]');if(!active){cap?.remove();return}if(!cap&&!g.t.caption){cap=make('caption','bk-grid-manual-caption',tr('Özel sıra · yalnız bu görünüm','Manual order · this view only'));cap.dataset.bkGridManualCaption='true';g.t.insertBefore(cap,g.t.firstChild)}}
@@ -390,7 +458,7 @@
   }manualIndicator(g,applied);renumber(g)
  }
  function clearManualOrder(g){
-  for(const [k,v] of manualOrders)if(v.grid===g.key)manualOrders.delete(k);
+  for(const [k,v] of manualOrders)if(v.grid===g.key)manualOrders.delete(k);persistManualOrders();
   for(const [b,rows] of g.originalRows)for(const r of rows)if(r.parentElement===b)b.append(r);
   g.sorted=false;g.sort=null;manualIndicator(g,false);syncSortIndicators(g);renumber(g)
  }
@@ -398,8 +466,33 @@
   if(!owner()||!g.t.isConnected||explicitSort(g)||saveBusy||edit||drawer||!source||!dest||source===dest||source.parentElement!==dest.parentElement)return false;
   const b=source.parentElement,x=orderingScope(g,b);if(!x||!x.rows.includes(source)||!x.rows.includes(dest))return false;
   if(after?dest.nextElementSibling===source:source.nextElementSibling===dest)return false;
-  b.insertBefore(source,after?dest.nextElementSibling:dest);rememberManual(g,b);manualIndicator(g,true);renumber(g);toast(tr('Satırın yeri yalnız bu tablo görünümünde değişti. Veritabanı değişmedi.','Row moved in this view only. Database unchanged.'));return true;
+  rememberView(g);b.insertBefore(source,after?dest.nextElementSibling:dest);rememberManual(g,b);manualIndicator(g,true);renumber(g);toast(tr('Satırın yeri yalnız bu tablo görünümünde değişti. Veritabanı değişmedi.','Row moved in this view only. Database unchanged.'));return true;
  }
+ const viewUndo=new Map();let restoringView=false;
+ function snapshotView(g){
+  return {uid:owner(),table:g.t,pref:JSON.parse(JSON.stringify(preferences(g))),sort:g.sort?{...g.sort}:null,quick:g.quickFilter?{...g.quickFilter}:null,scope:Array.from(g.t.tBodies,b=>orderingScope(g,b)?.key||null),manual:[...manualOrders].filter(([,v])=>v.grid===g.key).map(([k,v])=>[k,{grid:v.grid,tokens:[...v.tokens]}]),quote:g.key==='freight-quotes'&&page==='quotes'?filters.sort??null:null};
+ }
+ function rememberView(g,snapshot=null){if(restoringView||!owner())return;const item=snapshot||snapshotView(g);if(item.uid!==owner())return;const list=viewUndo.get(g.key)||[];list.push(item);while(list.length>20)list.shift();viewUndo.set(g.key,list)}
+ function undoView(g){
+  const list=viewUndo.get(g.key),x=list?.[list.length-1];if(!x||x.uid!==owner()||edit||saveBusy||drawer)return false;
+  list.pop();restoringView=true;
+  try{
+   save(g,x.pref);
+   for(const [key,v] of manualOrders)if(v.grid===g.key)manualOrders.delete(key);
+   for(const [key,v] of x.manual)manualOrders.set(key,v);
+   persistManualOrders();
+   const current=Array.from(g.t.tBodies,b=>orderingScope(g,b)?.key||null),same=x.table===g.t||x.scope.length>0&&x.scope.every(Boolean)&&JSON.stringify(x.scope)===JSON.stringify(current);
+   if(g.key==='freight-quotes'&&page==='quotes'&&x.quote!==(filters.sort??null)){
+    if(x.quote===null)delete filters.sort;else filters.sort=x.quote;const select=content.querySelector('[data-filter="sort"]');if(select)select.value=x.quote||'price';paintPanelFilter();
+   }else if(same){clearTableFilter(g);if(x.quick){const f=g.fields.find(y=>y.id===x.quick.id);if(f)filterTable(g,f,x.quick.value)}resetSort(g);for(const [b,rows] of g.originalRows)for(const r of rows)if(r.parentElement===b)b.append(r);manualIndicator(g,false);const f=x.sort&&g.fields.find(y=>y.id===x.sort.id);if(f)sortTable(g,f,x.sort.dir);else applyManualOrder(g)}
+   toast(tr('Görünüm değişikliği geri alındı. Veritabanı değişmedi.','View change undone. Database unchanged.'));return true;
+  }finally{restoringView=false}
+ }
+ document.addEventListener('keydown',e=>{
+  if(!(e.ctrlKey||e.metaKey)||e.shiftKey||e.key.toLowerCase()!=='z'||drawer||edit||saveBusy||e.target.closest?.('input,textarea,select,[contenteditable]'))return;
+  const table=e.target.closest?.(selector),candidates=[...mounted.values()].filter(g=>g.t.isConnected&&content.contains(g.t)),g=mounted.get(table)||(candidates.length===1&&(content.contains(e.target)||e.target===document.body)?candidates[0]:null);
+  if(g&&undoView(g)){e.preventDefault();e.stopPropagation()}
+ });
  function clearRowDrag(){
   if(!rowDrag)return;for(const r of rowsOf(rowDrag.g)){delete r.dataset.bkRowDrop;delete r.dataset.bkRowDragging}rowDrag=null;
  }
@@ -431,21 +524,21 @@
  }
  function mountGrid(t){
   const desc=describe(t);if(!desc)return null;
-  const g={...desc,t,quickFilter:null,filterNotice:null,sorted:false,sort:null,originalRows:Array.from(t.tBodies,b=>[b,Array.from(b.rows)]),original:Object.fromEntries(['width','min-width','table-layout'].map(k=>[k,[t.style.getPropertyValue(k),t.style.getPropertyPriority(k)]]))};mounted.set(t,g);t.dataset.bkGridActive='true';if(t.parentElement?.classList.contains('tablewrap'))t.parentElement.dataset.bkGridScroll='true';
+  const g={...desc,t,baseFields:[...desc.fields],quickFilter:null,filterNotice:null,sorted:false,sort:null,originalRows:Array.from(t.tBodies,b=>[b,Array.from(b.rows)]),original:Object.fromEntries(['width','min-width','table-layout'].map(k=>[k,[t.style.getPropertyValue(k),t.style.getPropertyPriority(k)]]))};mounted.set(t,g);t.dataset.bkGridActive='true';if(t.parentElement?.classList.contains('tablewrap'))t.parentElement.dataset.bkGridScroll='true';
   if(g.key==='orders'){
    const toolbar=t.closest('.card')?.querySelector('.toolbar');
    if(toolbar&&!toolbar.querySelector('.bk-order-grid-trigger')){const b=button(tr('Tablo görünümü','Table view'),()=>{const live=[...mounted.values()].find(x=>x.key==='orders'&&x.t.isConnected);if(live)show(live,b)});b.classList.add('bk-order-grid-trigger');b.setAttribute('aria-haspopup','dialog');toolbar.append(b)}
   }
-  for(const f of g.fields){const th=t.tHead.rows[0].cells[f.index],h=make('span','bk-grid-resizer');if(f.contextOnly){th.dataset.bkGridContextOnly='true';for(const row of rowsOf(g))row.cells[f.index].dataset.bkGridContextOnly='true';continue}if(f.id==='row-number'){th.dataset.bkGridRowNumber='true';continue}if(!th.hasAttribute('tabindex'))th.tabIndex=0;
+  for(const f of g.fields){const th=t.tHead.rows[0].cells[f.index],h=make('span','bk-grid-resizer');if(f.contextOnly){th.dataset.bkGridContextOnly='true';for(const row of rowsOf(g))row.cells[f.index].dataset.bkGridContextOnly='true';continue}if(f.id==='row-number')th.dataset.bkGridRowNumber='true';if(!th.hasAttribute('tabindex'))th.tabIndex=0;
    if(canSort(f,g)&&!th.querySelector('a,button,input,select,textarea,[role="button"],[role="link"]')){
     th.dataset.bkGridSortable='true';const mark=make('span','bk-grid-sort-mark');mark.setAttribute('aria-hidden','true');th.append(mark);
     th.addEventListener('click',e=>headerSort(g,f,e,th));th.addEventListener('keydown',e=>headerSort(g,f,e,th));
    }
-   h.tabIndex=0;h.setAttribute('role','separator');h.setAttribute('aria-orientation','vertical');h.setAttribute('aria-valuemin','72');h.setAttribute('aria-valuemax','700');h.title=tr('Sütun genişliği: sürükle veya ok tuşları','Column width: drag or use arrow keys');th.append(h);
+   h.tabIndex=0;h.setAttribute('role','separator');h.setAttribute('aria-orientation','vertical');h.setAttribute('aria-valuemin',f.id==='row-number'?'38':'72');h.setAttribute('aria-valuemax',f.id==='row-number'?'180':'700');h.title=tr('Sütun genişliği: sürükle veya ok tuşları','Column width: drag or use arrow keys');th.append(h);installColumnDrag(g,f,th);
    h.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()});
-   h.addEventListener('keydown',e=>{if(mq.matches||!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();e.stopPropagation();const p=preferences(g),w=th.getBoundingClientRect().width;captureWidths(g,p);p.width[f.id]=clampWidth(w+(e.key==='ArrowRight'?1:-1)*(e.shiftKey?20:5));save(g,p)});
-   h.addEventListener('pointerdown',e=>{if(mq.matches||e.button!==0)return;e.preventDefault();e.stopPropagation();const start=e.clientX,w=th.getBoundingClientRect().width,p=preferences(g),dragOwner=owner();captureWidths(g,p);h.setPointerCapture(e.pointerId);h.dataset.dragging='true';
-    const move=ev=>{if(owner()!==dragOwner)return;p.width[f.id]=clampWidth(w+ev.clientX-start);memory.set(g.key,normal(p,g.fields));apply(g)};const end=()=>{delete h.dataset.dragging;h.removeEventListener('pointermove',move);h.removeEventListener('pointerup',end);h.removeEventListener('pointercancel',end);if(owner()===dragOwner)save(g,p)};h.addEventListener('pointermove',move);h.addEventListener('pointerup',end);h.addEventListener('pointercancel',end)
+   h.addEventListener('keydown',e=>{if(mq.matches||!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();e.stopPropagation();rememberView(g);const p=preferences(g),w=th.getBoundingClientRect().width;captureWidths(g,p);p.width[f.id]=columnWidth(f.id,w+(e.key==='ArrowRight'?1:-1)*(e.shiftKey?20:5));save(g,p)});
+   h.addEventListener('pointerdown',e=>{if(mq.matches||e.button!==0)return;e.preventDefault();e.stopPropagation();const start=e.clientX,w=th.getBoundingClientRect().width,p=preferences(g),dragOwner=owner(),before=snapshotView(g);captureWidths(g,p);h.setPointerCapture(e.pointerId);h.dataset.dragging='true';
+    const move=ev=>{if(owner()!==dragOwner)return;p.width[f.id]=columnWidth(f.id,w+ev.clientX-start);memory.set(g.key,normal(p,g.fields));apply(g)};const end=()=>{delete h.dataset.dragging;h.removeEventListener('pointermove',move);h.removeEventListener('pointerup',end);h.removeEventListener('pointercancel',end);if(owner()===dragOwner){if(Math.abs((p.width[f.id]||w)-w)>=1)rememberView(g,before);save(g,p)}};h.addEventListener('pointermove',move);h.addEventListener('pointerup',end);h.addEventListener('pointercancel',end)
    });
   }
   syncSortIndicators(g);
@@ -453,12 +546,12 @@
    for(const f of g.fields){if(f.contextOnly)continue;const c=row.cells[f.index];c.dataset.bkGridCell='true';c.tabIndex=-1;if(inlineRule(g,row,f))c.dataset.bkInlineEligible='true';if(f.id==='row-number')c.dataset.bkGridRowNumber='true';}
    if(!row.title)row.title=tr('Sağ tık veya Shift+F10: satır işlemleri','Right-click or Shift+F10: row actions');
    const cell=row.cells[0],b=make('button','bk-grid-touch-action');b.type='button';b.setAttribute('aria-label',tr('Satır işlemleri','Row actions'));b.setAttribute('aria-haspopup','dialog');
-   b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();suppressClickUntil=0;show(g,b,0,null,cell)});cell.append(b);installDrag(g,row)
+   b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();suppressClickUntil=0;const liveCell=b.closest('td');show(g,b,liveCell.cellIndex,null,liveCell)});cell.append(b);installDrag(g,row)
   }
   applyManualOrder(g);renumber(g);return g;
  }
  function mount(){
-  scheduled=false;if(edit&&!edit.cell.isConnected)finishEdit(false);if(owner()!==currentOwner){finishEdit();cellClipboard=null;clearRowDrag();manualOrders.clear();close(false);for(const g of mounted.values()){if(g.quickFilter)clearTableFilter(g);resetSort(g)}memory.clear();currentOwner=owner()}for(const [t,g] of mounted)if(!t.isConnected||!content.contains(t)){g.filterNotice?.remove();mounted.delete(t);if(menuGrid===g)close(false)}
+  scheduled=false;if(gridSearch&&!gridSearch.g.t.isConnected)closeGridSearch(false);if(edit&&!edit.cell.isConnected)finishEdit(false);if(owner()!==currentOwner){closeGridSearch(false);finishEdit();cellClipboard=null;clearRowDrag();clearColumnDrag();loadManualOrders(owner());viewUndo.clear();close(false);for(const g of mounted.values()){if(g.quickFilter)clearTableFilter(g);resetSort(g)}memory.clear();currentOwner=owner()}for(const [t,g] of mounted)if(!t.isConnected||!content.contains(t)){g.filterNotice?.remove();mounted.delete(t);if(menuGrid===g)close(false)}
   for(const t of content.querySelectorAll(selector)){const g=mounted.get(t)||mountGrid(t);if(g)apply(g)}
  }
  function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(mount)}}
@@ -495,6 +588,7 @@
  content.addEventListener('keydown',e=>{
   if(e.target.tagName!=='TD'||e.target.dataset.bkGridCell!=='true'||edit?.busy)return;
   const hit=contextHeader(e.target,null);if(!hit)return;const g=hit.g,cell=hit.cell,row=cell.closest('tbody tr'),f=g.fields[hit.th.cellIndex];
+  if(e.key==='Tab'){if(focusStep(g,cell,e.shiftKey?-1:1)){e.preventDefault();e.stopImmediatePropagation()}return}
   if(e.key==='F2'||e.key==='Enter'){if(inlineRule(g,row,f)){e.preventDefault();e.stopImmediatePropagation();startInline(g,cell,f)}return}
   if(e.ctrlKey||e.metaKey){const k=e.key.toLowerCase();if(k==='c'&&inlineRule(g,row,f)){e.preventDefault();const rule=inlineRule(g,row,f);if(rule.type==='stockPair')void copyCell(primaryText(cell));else copyRaw(g,row,f)}if(k==='x'&&inlineRule(g,row,f)?.type!=='stockPair'&&inlineRule(g,row,f)){e.preventDefault();copyRaw(g,row,f,true)}if(k==='v'&&clipboardFor(inlineRule(g,row,f))){e.preventDefault();pasteRaw(g,row,f)}return}
   if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
