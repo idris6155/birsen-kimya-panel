@@ -199,7 +199,7 @@
  const fieldRules={
  'freight-quotes':{line:['line','text'],price:['price','price'],tt:['tt','text'],ft:['ft','text'],cutoff:['cutoff','date'],'free-until':['freeUntil','date'],date:['date','date'],'valid-until':['validUntil','date']},
  orders:{line:['line','text'],loading:['loading','date']},
- 'forwarder-contacts':{contact:['name','text']},
+ 'forwarder-contacts':{contact:['name','text']},'label-stock':{accounting:['accounting','stockPair'],laboratory:['laboratory','stockPair']},
  'crm-customers':{followup:['nextContact','date']},'crm-prospects':{followup:['nextContact','date']},
  'crm-activities':{subject:['subject','required'],note:['notes','note'],followup:['nextContact','date']},
  'crm-detail-activities':{subject:['subject','required'],note:['notes','note']},
@@ -217,6 +217,7 @@
  function inlineRule(g,row,f){
   const ctx=eligible(g,row),rule=fieldRules[g.key]?.[f?.id];if(!ctx||!rule)return null;
   const [key,type]=rule;
+  if(type==='stockPair'){const pack=Number(ctx.r.pack),keys=key==='accounting'?['lowerFull','lowerOpen']:['upperFull','upperOpen'];if(!Number.isSafeInteger(pack)||pack<1)return null;if(keys.some(k=>ctx.r[k]!=null&&!['string','number'].includes(typeof ctx.r[k])))return null;return {...ctx,key,type,keys,pack}}
   if(ctx.k==='orders'&&(ctx.r.quoteId||key==='loading'&&ctx.r.loadingStatus&&!['Planlandı','Belirtilmedi'].includes(ctx.r.loadingStatus)))return null;
   if(type==='price'&&(ctx.r.priceBasis!=='total'||ctx.r.currency!=='USD'))return null;
   const value=ctx.r[key];if(value!=null&&!['string','number'].includes(typeof value))return null;
@@ -233,9 +234,9 @@
   if(v.length>(rule.type==='note'?4000:240))throw Error(tr('Değer çok uzun.','Value is too long.'));return v;
  }
  function finishEdit(restore=true){const x=edit;if(!x)return;edit=null;if(x.cell.isConnected){delete x.cell.dataset.bkInlineEdit;if(restore)x.cell.replaceChildren(...x.nodes);}}
- function clipboardFor(rule){return !!rule&&cellClipboard?.owner===owner()&&cellClipboard.role===memberRole&&cellClipboard.kind===rule.k&&cellClipboard.key===rule.key}
+ function clipboardFor(rule){return !!rule&&rule.type!=='stockPair'&&cellClipboard?.owner===owner()&&cellClipboard.role===memberRole&&cellClipboard.kind===rule.k&&cellClipboard.key===rule.key}
  function copyRaw(g,row,f,cut=false){
-  const rule=inlineRule(g,row,f);if(!rule)return false;
+  const rule=inlineRule(g,row,f);if(!rule||rule.type==='stockPair')return false;
   const value=String(rule.r[rule.key]??'');if(cut&&(['required','price'].includes(rule.type)||!value))return false;
   cellClipboard={owner:owner(),role:memberRole,kind:rule.k,key:rule.key,value};
   if(cut){if(!startInline(g,row.cells[f.index],f,''))return false;void copyCell(value);toast(tr('Kesme taslağı açıldı. Enter ile boşalt, Esc ile vazgeç. Başka kayda atomik taşıma yapılmaz.','Cut draft: Enter clears, Esc cancels. No atomic cross-record move.'))}
@@ -245,6 +246,7 @@
  function startInline(g,cell,f,initial){
   const row=cell?.closest('tbody tr'),rule=inlineRule(g,row,f);
   if(!rule||!cell.isConnected||saveBusy||drawer||document.querySelector('dialog[open]'))return false;
+  if(rule.type==='stockPair')return startStockPair(g,cell,f,rule);
   if(edit){if(edit.busy)return false;finishEdit()}
   const input=make(rule.type==='note'?'textarea':'input','bk-grid-inline-input');
   if(input.tagName==='INPUT')input.type=rule.type==='date'?'date':rule.type==='price'?'number':'text';
@@ -265,6 +267,33 @@
   input.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(!x.busy){finishEdit();cell.focus()}}else if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.stopImmediatePropagation();void commit()}});
   input.addEventListener('blur',()=>{if(edit===x&&!x.busy){finishEdit();toast(tr('Enter kullanılmadı; değişiklik uygulanmadı.','Enter was not pressed; edit cancelled.'))}});
   input.addEventListener('click',e=>e.stopPropagation());input.focus({preventScroll:true});if(input.tagName==='TEXTAREA'||input.type==='text')input.select?.();return true;
+ }
+
+ // Stock totals are derived: edit the two actual source counts, never infer package/open split.
+ function validateStockPair(rule,values){
+  if(!rule||rule.type!=='stockPair'||!Number.isSafeInteger(rule.pack)||rule.pack<1||values.length!==2)throw Error(tr('Paket içi adedi doğrulayın.','Verify labels per full package.'));
+  const nums=values.map(raw=>{const s=String(raw??'').trim(),n=Number(s);if(!/^\d+$/.test(s)||!Number.isSafeInteger(n)||n<0)throw Error(tr('Tam paket ve açık adet için iki negatif olmayan tam sayı girin.','Enter two non-negative whole numbers for full packages and loose units.'));return n});
+  if(!Number.isSafeInteger(nums[0]*rule.pack+nums[1]))throw Error(tr('Stok adedi çok büyük.','Stock count is too large.'));
+  return {[rule.keys[0]]:nums[0],[rule.keys[1]]:nums[1]}
+ }
+ function startStockPair(g,cell,f,rule){
+  if(edit){if(edit.busy)return false;finishEdit()}
+  const row=cell.closest('tbody tr'),wrap=make('div','bk-grid-stock-pair'),fields=[],names=[tr('Tam paket','Full packages'),tr('Açık adet','Loose labels')];
+  for(let i=0;i<2;i++){const label=make('label'),span=make('span','',names[i]),input=make('input','bk-grid-inline-input');input.type='number';input.min='0';input.step='1';input.inputMode='numeric';input.value=String(rule.r[rule.keys[i]]??'');input.setAttribute('aria-label',f.label+' · '+names[i]);label.append(span,input);wrap.append(label);fields.push(input)}
+  const note=make('small','',tr('Paket: ','Pack: ')+rule.pack+' · '+tr('Enter kaydet, Esc iptal','Enter save, Esc cancel'));wrap.append(note);
+  const x={g,cell,row,f,rule,nodes:[...cell.childNodes],uid:owner(),role:memberRole,rev:revisionMap.get(rk(rule.k,rule.r.id)),raw:rule.keys.map(k=>rule.r[k]),busy:false};edit=x;cell.dataset.bkInlineEdit='true';cell.replaceChildren(wrap);
+  async function commit(){
+   if(edit!==x||x.busy)return;
+   try{const now=inlineRule(g,row,f);if(!now||now.type!=='stockPair'||x.uid!==owner()||x.role!==memberRole||saveBusy||drawer||revisionMap.get(rk(rule.k,rule.r.id))!==x.rev||now.pack!==rule.pack||now.keys.some((k,i)=>now.r[k]!==x.raw[i]))throw Error(tr('Kayıt değişti. Yenileyip tekrar düzenleyin.','Record changed. Refresh and edit again.'));
+    const patch=validateStockPair(now,fields.map(i=>i.value));if(now.keys.every(k=>String(patch[k])===String(now.r[k]??''))){finishEdit();cell.focus();return}
+    x.busy=true;saveBusy=true;fields.forEach(i=>i.disabled=true);await saveRecord(rule.k,{...now.r,...patch},false,x.rev);
+    if(edit===x){finishEdit(false);if(owner()===x.uid){render();toast(tr('Stok sayımı kaydedildi. Toplam ve kullanılabilir stok yeniden hesaplandı.','Stock count saved; totals and available stock recalculated.'))}}
+   }catch(e){if(edit===x&&x.uid===owner()){fields.forEach(i=>i.disabled=false);fields[0].focus();toast(String(e.message||e))}}
+   finally{if(x.busy){x.busy=false;saveBusy=false}}
+  }
+  wrap.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(!x.busy){finishEdit();cell.focus()}}else if(e.key==='Enter'){e.preventDefault();e.stopImmediatePropagation();void commit()}});
+  wrap.addEventListener('focusout',e=>{if(edit===x&&!x.busy&&!wrap.contains(e.relatedTarget)){finishEdit();toast(tr('Enter kullanılmadı; sayım değişmedi.','Enter was not pressed; stock count unchanged.'))}});
+  wrap.addEventListener('click',e=>e.stopPropagation());fields[0].focus({preventScroll:true});return true
  }
  function openEditRecord(g,row){const x=eligible(g,row);if(!x||drawer||saveBusy)return;openDrawer(x.k,x.r)}
  function newKind(g){const k=editKinds[g.key];return k&&writeRole()&&window.BK?.crmRecordEnabled?.(k)!==false?k:null}
@@ -304,9 +333,9 @@
   const primary=group();
   if(oper){
    command(primary,tr('Düzenle','Edit'),()=>{if(rule)startInline(g,cell,f);else openEditRecord(g,row)});
-   if(rule){if(!['required','price'].includes(rule.type)&&String(rule.r[rule.key]??''))command(primary,tr('Kes','Cut'),()=>copyRaw(g,row,f,true),tr('Enter ile onayla','Confirm with Enter'));command(primary,tr('Kopyala','Copy'),()=>copyRaw(g,row,f));if(clipboardFor(rule))command(primary,tr('Yapıştır','Paste'),()=>pasteRaw(g,row,f),tr('Enter ile onayla','Confirm with Enter'))}
+   if(rule&&rule.type!=='stockPair'){if(!['required','price'].includes(rule.type)&&String(rule.r[rule.key]??''))command(primary,tr('Kes','Cut'),()=>copyRaw(g,row,f,true),tr('Enter ile onayla','Confirm with Enter'));command(primary,tr('Kopyala','Copy'),()=>copyRaw(g,row,f));if(clipboardFor(rule))command(primary,tr('Yapıştır','Paste'),()=>pasteRaw(g,row,f),tr('Enter ile onayla','Confirm with Enter'))}
   }
-  if(value&&!rule)command(primary,tr('Kopyala','Copy'),()=>void copyCell(value));
+  if(value&&(!rule||rule.type==='stockPair'))command(primary,tr('Kopyala','Copy'),()=>void copyCell(value));
   const record=group();if(newKind(g))command(record,tr('Satır ekle','Add row'),()=>openNewRecord(g,row));
   if(oper&&['orders','quotes'].includes(oper.k)&&window.BKWorkbench?.cloneRecord)command(record,tr('Yeni taslak olarak çoğalt','Duplicate as new draft'),()=>duplicateRecord(g,row));
   if(oper?.k==='quotes'&&window.BKFlow?.show)command(record,tr('Teklifi lojistiğe aktar','Transfer to logistics'),()=>{if(eligible(g,row))window.BKFlow.show('freight',{id:oper.r.id})});
@@ -467,7 +496,7 @@
   if(e.target.tagName!=='TD'||e.target.dataset.bkGridCell!=='true'||edit?.busy)return;
   const hit=contextHeader(e.target,null);if(!hit)return;const g=hit.g,cell=hit.cell,row=cell.closest('tbody tr'),f=g.fields[hit.th.cellIndex];
   if(e.key==='F2'||e.key==='Enter'){if(inlineRule(g,row,f)){e.preventDefault();e.stopImmediatePropagation();startInline(g,cell,f)}return}
-  if(e.ctrlKey||e.metaKey){const k=e.key.toLowerCase();if(k==='c'&&inlineRule(g,row,f)){e.preventDefault();copyRaw(g,row,f)}if(k==='x'&&inlineRule(g,row,f)){e.preventDefault();copyRaw(g,row,f,true)}if(k==='v'&&clipboardFor(inlineRule(g,row,f))){e.preventDefault();pasteRaw(g,row,f)}return}
+  if(e.ctrlKey||e.metaKey){const k=e.key.toLowerCase();if(k==='c'&&inlineRule(g,row,f)){e.preventDefault();const rule=inlineRule(g,row,f);if(rule.type==='stockPair')void copyCell(primaryText(cell));else copyRaw(g,row,f)}if(k==='x'&&inlineRule(g,row,f)?.type!=='stockPair'&&inlineRule(g,row,f)){e.preventDefault();copyRaw(g,row,f,true)}if(k==='v'&&clipboardFor(inlineRule(g,row,f))){e.preventDefault();pasteRaw(g,row,f)}return}
   if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
   const list=rowsOf(g).filter(r=>!r.hidden&&r.dataset.bkGridFiltered!=='true'),fields=g.fields.filter(x=>!x.contextOnly&&row.cells[x.index].dataset.bkGridHidden!=='true');let i=list.indexOf(row),j=fields.findIndex(x=>x===f);
   if(e.key==='ArrowUp')i--;if(e.key==='ArrowDown')i++;if(e.key==='ArrowLeft')j--;if(e.key==='ArrowRight')j++;if(list[i]&&fields[j]){e.preventDefault();e.stopImmediatePropagation();focusCell(g,list[i].cells[fields[j].index])}

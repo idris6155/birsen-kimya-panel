@@ -117,3 +117,8 @@ tr[data-bk-row-drop="after"] td{box-shadow:inset 0 -2px var(--action,#f15a24)!im
 #quoteTable .bk-quote-validity-note{display:block;color:var(--muted,#6b7d88)!important;font-size:10px!important;font-weight:400;white-space:normal}
 
 #quoteTable .bk-quote-delta{display:block;color:var(--muted,#6b7d88)!important;font-size:10px!important;font-weight:500;opacity:1!important;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+#content td[data-bk-inline-edit="true"] .bk-grid-stock-pair{display:grid;gap:3px;padding:5px;min-width:0;white-space:normal;background:var(--paper,#fff)}
+.bk-grid-stock-pair label{display:grid;gap:1px;color:var(--muted,#687b88);text-align:left;font-size:10px;font-weight:550}
+#content td[data-bk-inline-edit="true"] .bk-grid-stock-pair .bk-grid-inline-input{min-height:28px;border:1px solid var(--line,#dbe3e8)!important;border-radius:3px;padding:3px 4px;text-align:right;font-variant-numeric:tabular-nums}
+.bk-grid-stock-pair>small{color:var(--muted,#6b7d88);font-size:9px;line-height:1.25;text-align:left}
