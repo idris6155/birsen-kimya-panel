@@ -56,7 +56,8 @@ const countryList=()=>distinct([...countryChoices,...state.ports.map(x=>x.countr
 const portsFor=(country,current='',onlyMaster=false)=>distinct([...state.ports.filter(x=>countryKey(x.country)===countryKey(country)).map(x=>x.port),...(!onlyMaster?state.orders.filter(x=>countryKey(x.country)===countryKey(country)).map(x=>x.port):[]),current]);
 const carriers=()=>distinct([...carrierChoices,...state.orders.map(x=>x.line),...state.quotes.map(x=>x.line)]);
 const forwarders=()=>distinct([...state.contacts.map(x=>x.company),...state.orders.map(x=>x.forwarder),...state.quotes.map(x=>x.company)]);
-const combo=(name,values,value,placeholder='Seçiniz',custom=true,required=false)=>{const list=distinct([...values,value]);return `<select name="${esc(name)}" data-combo="${esc(name)}"${required?' required':''}><option value="">${esc(placeholder)}</option>${list.map(x=>`<option value="${esc(x)}"${x===clean(value)?' selected':''}>${esc(x)}</option>`).join('')}${custom?'<option value="__custom__">+ Diğer / yeni değer</option>':''}</select>${custom?`<input class="combo-custom" name="${esc(name)}_custom" placeholder="Yeni değer yazın" hidden disabled>`:''}`};
+const routeOptionLabel=(name,value)=>name==='country'?countryDisplay(value):name==='port'?portDisplay(value):value;
+const combo=(name,values,value,placeholder='Seçiniz',custom=true,required=false)=>{const list=distinct([...values,value]);return `<select name="${esc(name)}" data-combo="${esc(name)}"${required?' required':''}><option value="">${esc(placeholder)}</option>${list.map(x=>`<option value="${esc(x)}"${x===clean(value)?' selected':''}>${esc(routeOptionLabel(name,x))}</option>`).join('')}${custom?'<option value="__custom__">+ Diğer / yeni değer</option>':''}</select>${custom?`<input class="combo-custom" name="${esc(name)}_custom" placeholder="Yeni değer yazın" hidden disabled>`:''}`};
 const customSelect=(name,pairs,value,placeholder='Seçiniz',attr='')=>`<select name="${esc(name)}" ${attr}><option value="">${esc(placeholder)}</option>${pairs.map(([v,l])=>`<option value="${esc(v)}"${String(value??'')===String(v)?' selected':''}>${esc(l)}</option>`).join('')}</select>`;
 const fieldWrap=(label,html)=>`<div class="field"><label>${esc(label)}</label>${html}</div>`;
 const fieldInput=(key,label,type='text',value='',attr='')=>fieldWrap(label,`<input data-df="${esc(key)}" type="${type}" value="${esc(value)}" ${attr}>`);
@@ -251,7 +252,7 @@ function normalizeRecord(kind,o,form){
 }
 function updateComboList(name,values,current,allowCustom){
  const el=$(`#editForm [name="${name}"]`);if(!el||el.tagName!=='SELECT')return;
- const list=distinct([...values,current]);el.innerHTML='<option value="">Seçiniz</option>'+list.map(x=>`<option value="${esc(x)}"${x===clean(current)?' selected':''}>${esc(x)}</option>`).join('')+(allowCustom?'<option value="__custom__">+ Diğer / yeni değer</option>':'');
+ const list=distinct([...values,current]);el.innerHTML='<option value="">Seçiniz</option>'+list.map(x=>`<option value="${esc(x)}"${x===clean(current)?' selected':''}>${esc(routeOptionLabel(name,x))}</option>`).join('')+(allowCustom?'<option value="__custom__">+ Diğer / yeni değer</option>':'');
 }
 function getCombo(name){const el=$(`#editForm [name="${name}"]`);return el?.value==='__custom__'?clean($(`#editForm [name="${name}_custom"]`)?.value):clean(el?.value)}
 function updateQuoteChoice(){
@@ -268,7 +269,7 @@ function changeCombo(el){
 }
 function setDrawerValue(name,v){
  const el=$(`#editForm [name="${name}"]`);if(!el)return;
- if(el.tagName==='SELECT'&&![...el.options].some(x=>x.value===String(v??''))){const opt=document.createElement('option');opt.value=String(v??'');opt.textContent=String(v??'');el.appendChild(opt)}
+ if(el.tagName==='SELECT'&&![...el.options].some(x=>x.value===String(v??''))){const opt=document.createElement('option');opt.value=String(v??'');opt.textContent=String(routeOptionLabel(name,v??''));el.appendChild(opt)}
  el.value=v??'';
 }
 function isoPlus(date,days){if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||!Number.isFinite(days))return '';const d=new Date(date+'T00:00:00Z');if(!Number.isFinite(+d))return '';d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)}

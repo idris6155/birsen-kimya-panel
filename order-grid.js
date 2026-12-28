@@ -126,7 +126,7 @@
    let currency=q.currency||currencyCode(sibling('currency'));
    if(!currency&&['orders','freight-quotes'].includes(g.key)&&f.id==='price')currency='USD';
    // Raw prices can represent different quote bases. Group rather than compare unlike bases.
-   if(g.key==='freight-quotes'&&f.id==='price'){const record=liveRecord('quotes',row.dataset?.id),group=record&&quoteGroup(record);return group?{group,n:q.n}:null}
+   if(g.key==='freight-quotes'&&f.id==='price'){const record=liveRecord('quotes',row.dataset?.id),group=record&&quoteGroup(record);return group&&q.n>0?{group,n:q.n}:null}
    return {group:currency||'~',n:q.n};
   }
   const unit=q.unit||(['quantity','sales-quantity'].includes(f.id)?sibling('unit'):'');
@@ -267,9 +267,10 @@
   input.addEventListener('click',e=>e.stopPropagation());input.focus({preventScroll:true});if(input.tagName==='TEXTAREA'||input.type==='text')input.select?.();return true;
  }
  function openEditRecord(g,row){const x=eligible(g,row);if(!x||drawer||saveBusy)return;openDrawer(x.k,x.r)}
- function openNewRecord(g,row){const x=eligible(g,row);if(!x||drawer||saveBusy)return;const values=x.k==='opportunities'||x.k==='crm_activities'?{customerId:x.r.customerId}:{};
-  if(Object.keys(values).length&&window.BK?.openSeeded)window.BK.openSeeded(x.k,values);else openDrawer(x.k);
-  toast(tr('Yeni kayıt taslağı. Kaydetmeden kayıt eklenmez; sıra mevcut tablo sıralamasına göre belirlenir.','New record draft; nothing saved yet. Position follows the active table sort.'));}
+ function newKind(g){const k=editKinds[g.key];return k&&writeRole()&&window.BK?.crmRecordEnabled?.(k)!==false?k:null}
+ function openNewRecord(g,row){const k=newKind(g);if(!k||drawer||saveBusy)return;const source=row&&rowKind(g,row)===k?liveRecord(k,row.dataset.id):null,values=k==='quotes'&&source?{country:source.country,port:source.port}:k==='customers'?{status:'Yeni aday'}:k==='opportunities'?{customerId:source?.customerId||'',stage:'Yeni aday',currency:'USD'}:k==='crm_activities'?{customerId:source?.customerId||'',date:localDate(),channel:'E-posta'}:k==='products'?{currency:'USD',pack:25}:{};
+  if(Object.keys(values).length&&window.BK?.openSeeded)window.BK.openSeeded(k,values);else openDrawer(k);
+  toast(tr('Yeni kayıt taslağı. Kaydetmeden kayıt eklenmez.','New record draft; nothing is saved until Save.'));}
  function duplicateRecord(g,row){const x=eligible(g,row);if(!x||!['orders','quotes'].includes(x.k)||drawer||saveBusy||typeof window.BKWorkbench?.cloneRecord!=='function')return;openDrawer(x.k,x.r);if(drawer?.type===x.k&&drawer.id===x.r.id)window.BKWorkbench.cloneRecord()}
  function deleteRecord(g,row){const x=eligible(g,row);if(!x||memberRole!=='admin'||drawer||saveBusy)return;void window.BKRecordControls?.remove(x.k,x.r.id,revisionMap.get(rk(x.k,x.r.id)))}
  function hiddenCommands(g,row){const f=g.fields.find(x=>x.contextOnly);return f&&row?Array.from(row.cells[f.index].querySelectorAll('button')).filter(knownButton):[]}
@@ -296,7 +297,7 @@
   const valid=()=>owner()===openingOwner&&roleAtOpen===memberRole&&g.t.isConnected;
   const run=fn=>()=>{if(!valid()){close(false);return}suppressClickUntil=0;close();fn()};
   const box=make('div','bk-order-grid-menu bk-grid-compact');box.setAttribute('role','dialog');box.setAttribute('aria-label',tr('Tablo işlemleri','Table actions'));box.tabIndex=-1;
-  const f=g.fields[index],row=cell?.closest('tbody tr'),ctx=rowContext(g,row),value=row&&usefulField(f)?cellText(cell):'';
+  const f=g.fields[index],row=cell?.closest('tbody tr'),ctx=rowContext(g,row),value=row&&usefulField(f)?(f.id==='price'?primaryText(cell):cellText(cell)):'';
   const group=()=>{const section=make('div','bk-grid-command-group');box.append(section);return section};
   const command=(parent,label,fn,title='')=>{const b=button(label,run(fn));b.classList.add('bk-grid-command');if(title)b.title=title;parent.append(b);return b};
   const oper=cell&&eligible(g,row),rule=cell&&inlineRule(g,row,f),proxies=hiddenCommands(g,row),pageReport=reportForPage();
@@ -306,7 +307,7 @@
    if(rule){if(!['required','price'].includes(rule.type)&&String(rule.r[rule.key]??''))command(primary,tr('Kes','Cut'),()=>copyRaw(g,row,f,true),tr('Enter ile onayla','Confirm with Enter'));command(primary,tr('Kopyala','Copy'),()=>copyRaw(g,row,f));if(clipboardFor(rule))command(primary,tr('Yapıştır','Paste'),()=>pasteRaw(g,row,f),tr('Enter ile onayla','Confirm with Enter'))}
   }
   if(value&&!rule)command(primary,tr('Kopyala','Copy'),()=>void copyCell(value));
-  const record=group();
+  const record=group();if(newKind(g))command(record,tr('Satır ekle','Add row'),()=>openNewRecord(g,row));
   if(oper&&['orders','quotes'].includes(oper.k)&&window.BKWorkbench?.cloneRecord)command(record,tr('Yeni taslak olarak çoğalt','Duplicate as new draft'),()=>duplicateRecord(g,row));
   if(oper?.k==='quotes'&&window.BKFlow?.show)command(record,tr('Teklifi lojistiğe aktar','Transfer to logistics'),()=>{if(eligible(g,row))window.BKFlow.show('freight',{id:oper.r.id})});
   if(ctx.orderDetails)command(record,tr('Sipariş Bilgileri','Order details'),ctx.orderDetails);
@@ -318,13 +319,15 @@
   if(oper&&memberRole==='admin'&&window.BKRecordControls?.remove)command(record,tr('Satırı sil','Delete row'),()=>deleteRecord(g,row));
   const view=group();
   if(canSort(f,g)){
-   const toggle=button(tr('Sırala','Sort')+'  ›',()=>{sub.hidden=!sub.hidden;toggle.setAttribute('aria-expanded',String(!sub.hidden));if(!sub.hidden)sub.querySelector('button')?.focus()});
+   let skipFocus=false;const showSort=(focusFirst=false)=>{sub.hidden=false;toggle.setAttribute('aria-expanded','true');position();if(focusFirst)sub.querySelector('button')?.focus()},hideSort=()=>{sub.hidden=true;toggle.setAttribute('aria-expanded','false');position()};
+   const toggle=button(tr('Sırala','Sort')+'  ›',()=>{if(mq.matches&&!sub.hidden)hideSort();else showSort(true)});
    toggle.classList.add('bk-grid-command','bk-grid-sort-toggle');toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls','bkGridSortSub');
    const sub=make('div','bk-grid-sort-sub');sub.id='bkGridSortSub';sub.hidden=true;command(sub,sortCaption(f,g,1),()=>sortTable(g,f,1));command(sub,sortCaption(f,g,-1),()=>sortTable(g,f,-1));view.append(toggle,sub);
-   toggle.addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&sub.hidden){e.preventDefault();toggle.click()}});sub.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();sub.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.focus()}});
+   toggle.addEventListener('pointerenter',e=>{if(!mq.matches&&e.pointerType!=='touch')showSort()});toggle.addEventListener('focus',()=>{if(!mq.matches&&!skipFocus)showSort()});
+   toggle.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();showSort(true)}});sub.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();hideSort();skipFocus=true;toggle.focus();skipFocus=false}});
   }
   if(!mq.matches&&f&&!f.contextOnly&&f.id!=='row-number'&&!f.required)command(view,tr('Sütunu gizle','Hide column'),()=>{const q=preferences(g);captureWidths(g,q);q.hidden.push(f.id);save(g,q)});
-  command(view,tr('Varsayılana dön','Reset to default'),()=>{clearTableFilter(g);resetSort(g);clearManualOrder(g);save(g,normal(null,g.fields));if(g.key==='freight-quotes'&&page==='quotes'&&['price','date'].includes(filters.sort)){filters.sort='alpha';const select=content.querySelector('[data-filter="sort"]');if(select)select.value='alpha';paintPanelFilter()}});
+  command(view,tr('Varsayılana dön','Reset to default'),()=>{clearTableFilter(g);resetSort(g);clearManualOrder(g);save(g,normal(null,g.fields));if(g.key==='freight-quotes'&&page==='quotes'&&['alpha','price','date'].includes(filters.sort)){delete filters.sort;const select=content.querySelector('[data-filter="sort"]');if(select)select.value='price';paintPanelFilter()}});
   for(const section of [primary,record,view])if(!section.children.length)section.remove();
   document.body.append(box);menu=box;const r=target.getBoundingClientRect(),x=point?.x??r.left,y=point?.y??r.bottom;function position(){box.style.left=Math.max(8,Math.min(x,innerWidth-box.offsetWidth-8))+'px';box.style.top=Math.max(8,Math.min(y,innerHeight-box.offsetHeight-8))+'px'}position();
   box.addEventListener('click',()=>{if(box.isConnected)position()});

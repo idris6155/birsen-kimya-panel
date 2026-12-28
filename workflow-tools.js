@@ -29,7 +29,7 @@ function quoteSeed(q,o={},source=null){
 }
 function freightView(seed){
  const q=arr('quotes').find(q=>q.id===seed.id)||null,info=note('');if(!q){body.append(note(tr('Önce navlun tablosundan bir teklif seçin.','Choose a quotation first.')),B(tr('Navlun teklifleri','Freight quotations'),()=>go(()=>navigate('quotes'))));return}
- const a=quoteParts(q);body.append(E('h3',q.company+' · '+q.port),note([q.origin,q.country,q.port,a.count+' × '+a.type,num(n(q.price))+' USD',q.priceBasis==='total'?tr('toplam','total'):tr('eski fiyat / kapsam teyidi','legacy basis / verify')].filter(Boolean).join(' · ')));
+ const a=quoteParts(q);body.append(E('h3',q.company+' · '+portDisplay(q.port)),note([portDisplay(q.origin),countryDisplay(q.country),portDisplay(q.port),a.count+' × '+a.type,num(n(q.price))+' USD',q.priceBasis==='total'?tr('toplam','total'):tr('eski fiyat / kapsam teyidi','legacy basis / verify')].filter(Boolean).join(' · ')));
  if(q.validUntil&&q.validUntil<localDate())body.append(note(tr('Teklifin geçerlilik tarihi geçmiş; güncel fiyatı teyit edin.','Quotation validity has expired; confirm current price.')));
  const docs=arr('documents').filter(d=>confirmed(d)&&!d.archivedAt&&sameRoute(d,q)&&s(d.reference)&&s(d.company)),orders=arr('orders').filter(o=>sameRoute(o,q));
  const options=[empty(),...orders.map(o=>['o:'+o.id,[o.company,o.no,tr('Lojistik','Logistics')].filter(Boolean).join(' · ')]),...docs.filter(d=>!d.sourceOrderId&&!orders.some(o=>o.sourceDocumentId===d.id||key(o.company)===key(d.company)&&key(o.no)===key(d.reference))).map(d=>['d:'+d.id,[d.company,d.reference,tr('Yeni lojistik kaydı','New logistics record')].join(' · ')]),['new',tr('Yeni bağımsız lojistik kaydı','New standalone logistics record')]];

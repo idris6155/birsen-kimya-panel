@@ -111,3 +111,9 @@ tr[data-bk-row-drop="after"] td{box-shadow:inset 0 -2px var(--action,#f15a24)!im
 .bk-price-legend em{background:var(--status-bad-bg,#ffe3e5)!important;border:1px solid var(--status-bad-ink,#932939);width:18px!important}
 
 #content table[data-bk-grid-active] .bk-grid-manual-caption{text-align:left;caption-side:top;font-size:10px;font-weight:500;padding:3px 7px;color:var(--muted,#6b7d88);background:var(--paper,#fff)}
+
+#quoteTable .bk-quote-best-badge{display:block!important;width:max-content;max-width:100%;margin:3px auto 1px;padding:2px 6px;border-radius:4px;background:var(--status-good-bg,#e0f5e7);color:var(--status-good-ink,#145832)!important;border:1px solid color-mix(in srgb,var(--status-good-ink,#145832) 30%,transparent);font-size:10px!important;font-weight:700;line-height:1.3;opacity:1!important}
+#quoteTable .bk-quote-price-only-badge{display:block!important;width:max-content;max-width:100%;margin:3px auto 1px;padding:2px 5px;border-radius:4px;background:var(--soft,#f3f5f7);color:var(--ink,#243542)!important;border:1px solid var(--line,#dbe4e8);font-size:10px!important;font-weight:600;line-height:1.3;white-space:normal}
+#quoteTable .bk-quote-validity-note{display:block;color:var(--muted,#6b7d88)!important;font-size:10px!important;font-weight:400;white-space:normal}
+
+#quoteTable .bk-quote-delta{display:block;color:var(--muted,#6b7d88)!important;font-size:10px!important;font-weight:500;opacity:1!important;white-space:nowrap;font-variant-numeric:tabular-nums}

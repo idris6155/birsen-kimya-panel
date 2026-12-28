@@ -204,10 +204,10 @@ function compose(seed={}){
  contactTools.append(B(t('Görünenleri seç','Select visible'),()=>{for(const g of visibleGroups()){if(chosen.size>=MAX_BATCH)break;if(!chosen.has(g.key))chosen.set(g.key,g.addresses[addressIndex.get(g.key)||0])}choiceChanged()}),B(t('Seçimi temizle','Clear selection'),()=>{chosen.clear();choiceChanged()}));
  search.addEventListener('input',paintRecipients);contact.append(E('h3',t('Forwarder firmaları','Forwarders')),search,contactTools,summary,recipientList,note(t('Her firmaya ayrı e-posta hazırlanır. Bir firmadan yalnızca bir adres seçilir.','A separate email is prepared for each company. Choose one address per company.')));
  const originValues=distinct(['Ankara','Mersin','Ambarlı','Yarımca','Derince','Gemlik','İzmir','Aliağa','İskenderun',...list('documents').map(x=>x.loadingPort),...list('orders').map(x=>x.loadingPort),seed.origin]);
- const origin=sel([blank(),...originValues.map(x=>[x,x])],s(seed.origin)||'Ankara');
+ const origin=sel([blank(),...originValues.map(x=>[x,portDisplay(x)])],s(seed.origin)||'Ankara');
  const country=sel([blank(),...countries.map(x=>[x,countryDisplay(x)])],initialCountry);
  const port=sel([blank()],'');
- function portsForCountry(want=''){const pp=distinct(ports.filter(x=>key(x.country)===key(country.value)).map(x=>x.port));fill(port,[blank(),...pp.map(x=>[x,x])],pp.find(x=>key(x)===key(want))||want)}
+ function portsForCountry(want=''){const pp=distinct(ports.filter(x=>key(x.country)===key(country.value)).map(x=>x.port));fill(port,[blank(),...pp.map(x=>[x,portDisplay(x)])],pp.find(x=>key(x)===key(want))||want)}
  portsForCountry(initialPort);
  const equip=distinct(['20 DC','40 DC','40 HC','20 RF','40 RF','45 HC',...list('quotes').map(x=>quoteParts(x).type),seed.equipment]);
  const equipment=sel(equip.map(x=>[x,x]),seed.equipment||'40 HC');
@@ -329,7 +329,7 @@ async function history(next='active',offset=0){
    const v=r.payload,group=batchKey(v.batchId),batch=group&&Number(v.batchSize)>1&&view==='active';
    if(batch&&seen.has(group))continue;
    if(batch)seen.add(group);
-   const card=E('div',undefined,'bk-rfq-history-row'),b=B(batch?v.port+' · '+t('Toplu talep','Batch request'):v.company+' · '+v.port,()=>batch?batchView(group):detail(r.id));b.className='bk-rfq-history-open';const route=E('div',undefined,'bk-rfq-history-route');route.append(E('span',v.origin+' → '+v.port),E('small',v.count+' × '+v.equipment));const status=E('span',batch?t('Toplu talep','Batch request'):requestStatus(r,list('quotes').some(q=>q.id===r.id)),'bk-rfq-history-status'),created=E('time',new Date(r.created_at).toLocaleString('tr-TR'),'bk-rfq-history-time'),actions=E('div',undefined,'bk-rfq-history-actions');card.append(b,route,status,created,actions);if(!batch)lifecycle(actions,r,token);cards.append(card);
+   const card=E('div',undefined,'bk-rfq-history-row'),b=B(batch?portDisplay(v.port)+' · '+t('Toplu talep','Batch request'):v.company+' · '+portDisplay(v.port),()=>batch?batchView(group):detail(r.id));b.className='bk-rfq-history-open';const route=E('div',undefined,'bk-rfq-history-route');route.append(E('span',portDisplay(v.origin)+' → '+portDisplay(v.port)),E('small',v.count+' × '+v.equipment));const status=E('span',batch?t('Toplu talep','Batch request'):requestStatus(r,list('quotes').some(q=>q.id===r.id)),'bk-rfq-history-status'),created=E('time',new Date(r.created_at).toLocaleString('tr-TR'),'bk-rfq-history-time'),actions=E('div',undefined,'bk-rfq-history-actions');card.append(b,route,status,created,actions);if(!batch)lifecycle(actions,r,token);cards.append(card);
   }
   if(offset)cards.append(B(t('Önceki','Previous'),()=>history(view,offset-200)));
   if(rows.length>200)cards.append(B(t('Sonraki','Next'),()=>history(view,offset+200)));
@@ -406,7 +406,7 @@ async function batchView(id,opts=null){
   const ids=rows.map(r=>r.id).filter(batchKey);
   const quotes=ids.length?await api('panel_records?kind=eq.quotes&record_id=in.('+ids.join(',')+')&select=record_id,payload'):[];
   if(!alive(token))return;const qMap=new Map((quotes||[]).map(q=>[q.record_id,q.payload])),v=rows[0].payload,waiting=rows.filter(r=>!qMap.has(r.id)&&r.status==='prepared').length,sent=rows.filter(r=>!qMap.has(r.id)&&r.status==='sent').length,done=rows.filter(r=>qMap.has(r.id)).length;
-  const overview=E('section',undefined,'bk-feedback-detail');overview.append(E('h3',v.origin+' → '+v.port+' · '+v.count+' × '+v.equipment),note(rows.length+' '+t('firma','companies')+' · '+waiting+' '+t('taslak','drafts')+' · '+sent+' '+t('cevap bekliyor','awaiting reply')+' · '+done+' '+t('teklif','quotes')));
+  const overview=E('section',undefined,'bk-feedback-detail');overview.append(E('h3',portDisplay(v.origin)+' → '+portDisplay(v.port)+' · '+v.count+' × '+v.equipment),note(rows.length+' '+t('firma','companies')+' · '+waiting+' '+t('taslak','drafts')+' · '+sent+' '+t('cevap bekliyor','awaiting reply')+' · '+done+' '+t('teklif','quotes')));
   const cc=window.BKOutlook&&rows.some(r=>r.status==='prepared'&&!qMap.has(r.id)&&!window.BKOutlook.attemptInfo(r))?bekirCcOption(overview,true):null;
   if(opts&&cc)cc.fill(opts);
 
@@ -439,7 +439,7 @@ async function detail(id,opts=null){
  try{const [rows,quotes]=await Promise.all([api(requestPath+'?id=eq.'+encodeURIComponent(id)+'&select=*'),api('panel_records?kind=eq.quotes&record_id=eq.'+encodeURIComponent(id)+'&select=record_id,payload')]);if(!alive(token))return;const r=rows?.[0];if(!r){setBody(head,note(t('Talep bulunamadı.','Request not found.')));return}
  const v=r.payload,existing=quotes?.[0]?.payload,box=E('section',undefined,'bk-feedback-detail'),actions=E('div',undefined,'bk-ops-buttons'),msg=note('');
  if(view==='active'&&batchKey(v.batchId)&&Number(v.batchSize)>1)head.append(B(t('Toplu talebe dön','Back to batch'),()=>void batchView(v.batchId)));
- box.append(E('h3',v.company+' · '+v.port),note(v.origin+' → '+v.port+' · '+v.count+' × '+v.equipment+' · '+v.recipient),note(existing?t('Teklif kaydedildi','Quote saved'):r.status==='sent'?t('Gönderildi olarak işaretlendi','Marked sent'):r.status==='cancelled'?t('İptal edildi','Cancelled'):t('Taslak hazır · gönderim teyidi yok','Draft ready · not confirmed sent')));
+ box.append(E('h3',v.company+' · '+portDisplay(v.port)),note(portDisplay(v.origin)+' → '+portDisplay(v.port)+' · '+v.count+' × '+v.equipment+' · '+v.recipient),note(existing?t('Teklif kaydedildi','Quote saved'):r.status==='sent'?t('Gönderildi olarak işaretlendi','Marked sent'):r.status==='cancelled'?t('İptal edildi','Cancelled'):t('Taslak hazır · gönderim teyidi yok','Draft ready · not confirmed sent')));
  const text=ta(v.body,9);text.readOnly=true;box.append(field(t('Konu','Subject'),Object.assign(inp(v.subject),{readOnly:true})),field(t('E-posta','Email'),text));
  const web=E('a',t('Outlook Web’de hazır e-posta','Compose in Outlook Web'),'btn primary');const url=outlookUrl(v);web.href=url;web.target='_blank';web.rel='noopener noreferrer';
  const local=E('a',t('Posta uygulamasında aç','Open mail app'),'btn');local.href=window.BKOperations.mailto(v.recipient,v.subject,v.body);
