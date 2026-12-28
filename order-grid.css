@@ -140,3 +140,13 @@ tr[data-bk-row-drop="after"] td{box-shadow:inset 0 -2px var(--action,#f15a24)!im
 #content table[data-bk-grid-active] td[data-bk-grid-search-hit="true"]{box-shadow:inset 0 0 0 1px #d49c38}
 #content table[data-bk-grid-active] td[data-bk-grid-search-current="true"]{box-shadow:inset 0 0 0 2px #e6a822;outline:1px solid #e6a822;outline-offset:-2px}
 @media(max-width:780px){#content .bk-grid-column-handle{display:none!important}#content table[data-bk-grid-active]:not([data-bk-grid-custom="true"]) td[data-bk-grid-row-number="true"]{width:auto!important;max-width:none!important}}
+
+/* Explicit range selection and one-record-at-a-time paste preview. */
+#content table[data-bk-grid-active] td[data-bk-grid-range="true"]{box-shadow:inset 0 0 0 1px #438baf;background-image:linear-gradient(#438baf16,#438baf16)}
+.bk-grid-bulk-preview{width:min(760px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 28px);padding:18px;border:1px solid var(--line,#c9d2d8);border-radius:8px;color:var(--ink,#25313b);background:var(--card,var(--bg,#fff));overflow:auto;font:inherit}
+.bk-grid-bulk-preview::backdrop{background:#13242e70}.bk-grid-bulk-preview h3{margin:0 0 10px}.bk-grid-bulk-preview p{font-size:13px;margin:7px 0;color:var(--muted,#71808a)}
+.bk-grid-bulk-list{display:grid;gap:9px;margin:12px 0}.bk-grid-bulk-row{border:1px solid var(--line,#c9d2d8);border-radius:5px;padding:9px;display:grid;gap:5px}.bk-grid-bulk-row strong{font-size:13px}.bk-grid-bulk-row .btn{justify-self:end}.bk-grid-bulk-diff{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;font-size:12px;overflow-wrap:anywhere;white-space:pre-wrap}.bk-grid-bulk-diff s{color:var(--muted,#71808a)}.bk-grid-bulk-diff span:last-child{font-weight:650;color:#2e9769}
+@media(max-width:600px){.bk-grid-bulk-diff{grid-template-columns:1fr 1fr}.bk-grid-bulk-diff span:first-child{grid-column:1/-1}}
+
+.bk-grid-excel-input{width:100%;min-height:130px;resize:vertical;padding:8px;margin:8px 0;border:1px solid var(--line,#c9d2d8);border-radius:4px;background:var(--bg,#fff);color:var(--ink,#25313b);font-family:monospace;font-size:12px;box-sizing:border-box}
+.bk-grid-bulk-preview>.btn{margin:4px 5px 0 0}

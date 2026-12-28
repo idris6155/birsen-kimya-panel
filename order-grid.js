@@ -67,7 +67,7 @@
  function moveDisplayColumn(g,source,dest,after=false){
   if(!canColumnOrder(g)||mq.matches||!owner()||edit||saveBusy||!source||!dest||source===dest||source.contextOnly||dest.contextOnly||source.id==='row-number'||dest.id==='row-number')return false;
   const p=preferences(g),ids=g.fields.filter(f=>!f.contextOnly&&f.id!=='row-number').map(f=>f.id).filter(id=>id!==source.id),i=ids.indexOf(dest.id);if(i<0)return false;
-  rememberView(g);ids.splice(i+(after?1:0),0,source.id);p.order=ids;save(g,p);toast(tr('Sütun sırası bu tarayıcıda kişisel görünümünüze kaydedildi.','Column order saved to your personal view on this browser.'));return true
+  rememberView(g);clearRange();rangeAnchor=null;ids.splice(i+(after?1:0),0,source.id);p.order=ids;save(g,p);toast(tr('Sütun sırası bu tarayıcıda kişisel görünümünüze kaydedildi.','Column order saved to your personal view on this browser.'));return true
  }
  let columnDrag=null;
  function clearColumnDrag(){if(!columnDrag)return;for(const th of columnDrag.g.t.tHead.rows[0].cells){delete th.dataset.bkColumnDrop;delete th.dataset.bkColumnDragging}columnDrag=null}
@@ -228,7 +228,7 @@
  }
  function sortTable(g,f,dir){
   const mode=sortMode(f,g);if(!mode)return;
-  rememberView(g);const compare=collator();manualIndicator(g,false);g.sorted=true;g.sort={id:f.id,dir};
+  rememberView(g);clearRange();rangeAnchor=null;const compare=collator();manualIndicator(g,false);g.sorted=true;g.sort={id:f.id,dir};
   for(const body of g.t.tBodies){
    const rows=Array.from(body.rows),visible=r=>!r.hidden&&r.dataset?.bkGridFiltered!=='true'&&!emptyRow(r,g.fields.length);
    const originals=g.originalRows.find(([b])=>b===body)?.[1]||rows,order=new Map(originals.map((r,i)=>[r,i]));
@@ -301,7 +301,7 @@
  function copyRaw(g,row,f,cut=false){
   const rule=inlineRule(g,row,f);if(!rule||rule.type==='stockPair')return false;
   const value=String(rule.r[rule.key]??'');if(cut&&(['required','price'].includes(rule.type)||!value))return false;
-  cellClipboard={owner:owner(),role:memberRole,kind:rule.k,key:rule.key,value};
+  rangeClipboard=null;cellClipboard={owner:owner(),role:memberRole,kind:rule.k,key:rule.key,value};
   if(cut){if(!startInline(g,row.cells[f.index],f,''))return false;void copyCell(value);toast(tr('Kesme taslağı açıldı. Enter ile boşalt, Esc ile vazgeç. Başka kayda atomik taşıma yapılmaz.','Cut draft: Enter clears, Esc cancels. No atomic cross-record move.'))}
   else void copyCell(value);return true;
  }
@@ -322,7 +322,7 @@
    try{const now=inlineRule(g,row,f);if(!now||x.uid!==owner()||x.role!==memberRole||saveBusy||drawer||revisionMap.get(rk(rule.k,rule.r.id))!==x.rev||now.r[rule.key]!==x.raw)throw Error(tr('Kayıt değişti. Yenileyip tekrar düzenleyin.','Record changed. Refresh and edit again.'));
     const value=validateInline(now,input.value,now.r);if(String(value)===String(x.raw??'')){finishEdit();cell.focus();return}
     const payload={...now.r,[rule.key]:value};
-    x.busy=true;saveBusy=true;input.disabled=true;await saveRecord(rule.k,payload,false,x.rev);
+    x.busy=true;saveBusy=true;input.disabled=true;const saved=await saveRecord(rule.k,payload,false,x.rev);rememberRecordUndo(x,saved,{[rule.key]:value});
     if(edit===x){finishEdit(false);if(owner()===x.uid){render();toast(tr('Hücre kaydedildi.','Cell saved.'))}}
    }catch(e){if(edit===x&&x.uid===owner()){input.disabled=false;input.focus();toast(String(e.message||e));}}
    finally{if(x.busy){x.busy=false;saveBusy=false}}
@@ -349,7 +349,7 @@
    if(edit!==x||x.busy)return;
    try{const now=inlineRule(g,row,f);if(!now||now.type!=='stockPair'||x.uid!==owner()||x.role!==memberRole||saveBusy||drawer||revisionMap.get(rk(rule.k,rule.r.id))!==x.rev||now.pack!==rule.pack||now.keys.some((k,i)=>now.r[k]!==x.raw[i]))throw Error(tr('Kayıt değişti. Yenileyip tekrar düzenleyin.','Record changed. Refresh and edit again.'));
     const patch=validateStockPair(now,fields.map(i=>i.value));if(now.keys.every(k=>String(patch[k])===String(now.r[k]??''))){finishEdit();cell.focus();return}
-    x.busy=true;saveBusy=true;fields.forEach(i=>i.disabled=true);await saveRecord(rule.k,{...now.r,...patch},false,x.rev);
+    x.busy=true;saveBusy=true;fields.forEach(i=>i.disabled=true);const saved=await saveRecord(rule.k,{...now.r,...patch},false,x.rev);rememberRecordUndo(x,saved,patch);
     if(edit===x){finishEdit(false);if(owner()===x.uid){render();toast(tr('Stok sayımı kaydedildi. Toplam ve kullanılabilir stok yeniden hesaplandı.','Stock count saved; totals and available stock recalculated.'))}}
    }catch(e){if(edit===x&&x.uid===owner()){fields.forEach(i=>i.disabled=false);fields[0].focus();toast(String(e.message||e))}}
    finally{if(x.busy){x.busy=false;saveBusy=false}}
@@ -367,6 +367,118 @@
  function deleteRecord(g,row){const x=eligible(g,row);if(!x||memberRole!=='admin'||drawer||saveBusy)return;void window.BKRecordControls?.remove(x.k,x.r.id,revisionMap.get(rk(x.k,x.r.id)))}
  function hiddenCommands(g,row){const f=g.fields.find(x=>x.contextOnly);return f&&row?Array.from(row.cells[f.index].querySelectorAll('button')).filter(knownButton):[]}
  function buttonName(b){return cleanText(b.textContent)||b.getAttribute('title')||b.getAttribute('aria-label')||tr('İşlemi aç','Open action')}
+ let rangeSelection=null,rangeAnchor=null,rangeClipboard=null,bulkOpen=null;
+ const rangeFields=(g,row)=>g.fields.filter(f=>usefulField(f)&&row.cells[f.index]?.dataset.bkGridHidden!=='true');
+ const rangeRows=g=>rowsOf(g).filter(r=>!r.hidden&&r.dataset.bkGridFiltered!=='true');
+ function clearRange(){if(rangeSelection)for(const row of rowsOf(rangeSelection.g))for(const c of row.cells)delete c.dataset.bkGridRange;rangeSelection=null}
+ function setRange(g,a,b,whole=false){
+  if(!owner()||!g.t.isConnected||!a||!b||!g.t.contains(a)||!g.t.contains(b))return false;
+  const rows=rangeRows(g),ar=rows.indexOf(a.closest('tbody tr')),br=rows.indexOf(b.closest('tbody tr'));if(ar<0||br<0)return false;
+  const fields=rangeFields(g,rows[ar]),af=whole?0:fields.findIndex(f=>f.index===a.cellIndex),bf=whole?fields.length-1:fields.findIndex(f=>f.index===b.cellIndex);
+  if(af<0||bf<0||!fields.length)return false;
+  const rr=rows.slice(Math.min(ar,br),Math.max(ar,br)+1),ff=fields.slice(Math.min(af,bf),Math.max(af,bf)+1);
+  if(rr.length*ff.length>500||rr.length>50){toast(tr('En fazla 50 satır ve 500 hücre seçin.','Select up to 50 rows and 500 cells.'));return false}
+  clearRange();rangeSelection={g,rows:rr,fields:ff,uid:owner(),role:memberRole};rangeAnchor={g,cell:a};
+  for(const r of rr)for(const f of ff)r.cells[f.index].dataset.bkGridRange='true';return true
+ }
+ const tsvCell=v=>{const x=String(v??'');return /[\t\n\r"]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x};
+ async function copyRange(g){
+  const x=rangeSelection;if(!x||x.g!==g||x.uid!==owner()||x.role!==memberRole)return false;
+  const matrix=x.rows.map(r=>x.fields.map(f=>{const rule=inlineRule(g,r,f);return rule&&rule.type!=='stockPair'?{id:f.id,kind:rule.k,key:rule.key,type:rule.type,value:rule.r[rule.key]??'',editable:true}:{id:f.id,value:primaryText(r.cells[f.index]),editable:false}}));
+  const tsv=matrix.map(row=>row.map(c=>tsvCell(c.value)).join('\t')).join('\n');
+  rangeClipboard={uid:owner(),role:memberRole,grid:g.key,matrix,tsv};cellClipboard=null;
+  try{await navigator.clipboard.writeText(tsv);toast(tr('Seçim kopyalandı.','Selection copied.'))}catch{toast(tr('Seçim panel panosuna kopyalandı; sistem panosu kapalı.','Selection copied internally; system clipboard unavailable.'))}
+  return true;
+ }
+ function planBulk(g,cell,clip){
+  if(!clip||clip.uid!==owner()||clip.role!==memberRole||clip.grid!==g.key||!writeRole()||!Array.isArray(clip.matrix)||!clip.matrix.length)throw Error(tr('Aynı tablodan düzenlenebilir seçim kopyalayın.','Copy an editable selection from the same table.'));
+  const rows=rangeRows(g),start=rows.indexOf(cell.closest('tbody tr'));if(start<0)throw Error(tr('Geçerli hedef hücre seçin.','Choose a valid target cell.'));
+  const fs=rangeFields(g,rows[start]),col=fs.findIndex(f=>f.index===cell.cellIndex),width=clip.matrix[0].length;if(col<0||!width||start+clip.matrix.length>rows.length||col+width>fs.length)throw Error(tr('Seçim hedef tabloya sığmıyor.','Selection does not fit the target table.'));
+  const plans=[],skipped={count:0};for(let i=0;i<clip.matrix.length;i++){
+   const r=rows[start+i],items=clip.matrix[i];if(items.length!==width)throw Error('Invalid selection');
+   let entry=null;for(let j=0;j<width;j++){const from=items[j],f=fs[col+j];if(from.id!==f.id)throw Error(tr('Sütunlar eşleşmiyor; aynı alanlardan başlayın.','Columns do not match; start at the same fields.'));if(!from.editable){skipped.count++;continue}
+    const rule=inlineRule(g,r,f);if(!rule||rule.type==='stockPair'||rule.k!==from.kind||rule.key!==from.key||rule.type!==from.type)throw Error(tr('Hedef satırdaki alan düzenlenemez: ','Target field cannot be edited: ')+f.label);
+    const rev=revisionMap.get(rk(rule.k,rule.r.id));if(!entry)entry={grid:g.key,uid:owner(),role:memberRole,kind:rule.k,id:rule.r.id,rev,items:[],row:r};if(entry.id!==rule.r.id||entry.kind!==rule.k||entry.rev!==rev)throw Error('Record mismatch');
+    entry.items.push({field:f.id,key:rule.key,type:rule.type,label:f.label,before:rule.r[rule.key],raw:from.value})
+   }if(!entry)continue;const checked=validateBulkEntry(g,entry);if(!checked)throw Error(tr('Hedef kayıt veya değer doğrulanamadı.','Target record or value could not be validated.'));
+   entry.items=entry.items.filter(x=>!Object.is(checked.patch[x.key],x.before)).map(x=>({...x,after:checked.patch[x.key]}));if(entry.items.length)plans.push(entry)
+  }
+  if(!plans.length)throw Error(tr('Yapıştırılacak farklı ve düzenlenebilir değer yok.','No different editable values to paste.'));
+  return {plans,skipped:skipped.count};
+ }
+ function validateBulkEntry(g,entry){
+  if(!g.t.isConnected||entry.uid!==owner()||entry.role!==memberRole||entry.grid!==g.key||revisionMap.get(rk(entry.kind,entry.id))!==entry.rev)return null;
+  const row=rowsOf(g).find(r=>r.dataset.row===entry.kind&&r.dataset.id===entry.id),rules=[];let record=null;const preliminary={};
+  if(!row)return null;
+  for(const item of entry.items){const f=g.fields.find(y=>y.id===item.field),rule=f&&inlineRule(g,row,f);if(!rule||rule.k!==entry.kind||rule.r.id!==entry.id||rule.type==='stockPair'||rule.key!==item.key||rule.type!==item.type||!Object.is(rule.r[item.key],item.before))return null;record=rule.r;rules.push([item,rule]);preliminary[item.key]=rule.type==='date'?String(item.raw??'').trim():item.raw}
+  try{const prospective={...record,...preliminary},patch={};for(const [item,rule] of rules){patch[item.key]=validateInline(rule,item.raw,prospective);if(Object.prototype.hasOwnProperty.call(item,'after')&&!Object.is(item.after,patch[item.key]))return null}return {record,patch,rules}}catch{return null}
+ }
+ function showBulkPreview(g,plan){
+  if(bulkOpen||drawer||edit||saveBusy||document.querySelector('dialog[open]'))return false;
+  const d=make('dialog','bk-grid-bulk-preview'),head=make('h3','',tr('Çoklu yapıştırma önizleme','Multi-cell paste preview')),note=make('p','',tr('Her satır ayrı onayla kaydedilir. Tüm satırlar tek işlem değildir; kapatırsanız bekleyenler değişmez.','Each row is saved only when confirmed. This is not an atomic multi-row operation; closing leaves pending rows unchanged.')),status=make('p','',tr('Atlanan salt okunur hücreler: ','Read-only cells skipped: ')+plan.skipped);status.setAttribute('role','status');const list=make('div','bk-grid-bulk-list'),closeBtn=button(tr('Kapat','Close'),()=>{if(!saveBusy)d.close()});let done=0;
+  d.append(head,note,status,list,closeBtn);bulkOpen=d;const rowLabel=e=>{const r=e.row,n=g.fields.find(f=>f.id==='row-number'),labels=rangeFields(g,r).slice(0,2).map(f=>primaryText(r.cells[f.index])).filter(Boolean);return (n?'#'+primaryText(r.cells[n.index])+' · ':'')+labels.join(' · ')+' · '+e.items.length+' '+tr('alan','fields')};
+  for(const entry of plan.plans){const box=make('section','bk-grid-bulk-row'),title=make('strong','',rowLabel(entry));box.append(title);for(const item of entry.items){const line=make('div','bk-grid-bulk-diff');line.append(make('span','',item.label),make('s','',String(item.before??'—')),make('span','',String(item.after??'—')));box.append(line)}
+   const b=button(tr('Bu satırı kaydet','Save this row'),async()=>{
+    if(saveBusy||bulkOpen!==d||entry.saved)return;const current=validateBulkEntry(g,entry);if(!current){b.disabled=true;status.textContent=tr('Kayıt değişti veya yetki yok; bu satır kaydedilmedi.','Record changed or access denied; this row was not saved.');return}
+    saveBusy=true;b.disabled=true;closeBtn.disabled=true;
+    try{const saved=await saveRecord(entry.kind,{...current.record,...current.patch},false,entry.rev);entry.saved=true;done++;b.textContent=tr('Kaydedildi','Saved');rememberBulkUndo(g,entry,saved,current.patch);status.textContent=done+' / '+plan.plans.length+' · '+tr('Satır kaydedildi','Rows saved')}
+    catch(e){b.disabled=false;status.textContent=String(e.message||e)}
+    finally{saveBusy=false;closeBtn.disabled=false}
+   });box.append(b);list.append(box)}
+  d.addEventListener('cancel',e=>{if(saveBusy)e.preventDefault()});d.addEventListener('close',()=>{bulkOpen=null;d.remove();if(done&&owner()===plan.plans[0].uid)render()});document.body.append(d);d.showModal();return true;
+ }
+ async function pasteRange(g,cell,explicit=false){
+  const clip=rangeClipboard;if(!clip||clip.uid!==owner()||clip.role!==memberRole)return false;
+  if(!explicit){try{if(await navigator.clipboard.readText()!==clip.tsv){toast(tr('Sistem panosu değişmiş; panel seçimini tekrar kopyalayın.','Clipboard changed; copy the panel selection again.'));return false}}catch{toast(tr('Pano izni yok; sağ tık Çoklu yapıştır seçeneğini kullanın.','Clipboard permission unavailable; use Multi-cell paste from the context menu.'));return false}}
+  try{return showBulkPreview(g,planBulk(g,cell,clip))}catch(e){toast(String(e.message||e));return false}
+ }
+ function parseExcelTSV(raw){
+  const value=String(raw??'');if(!value||value.length>100000)throw Error(tr('Excel seçimi boş veya çok büyük.','Excel selection is empty or too large.'));
+  const rows=[];let row=[],field='',quoted=false,closed=false,atStart=true;
+  const cell=()=>{row.push(field);field='';atStart=true;closed=false},line=()=>{cell();rows.push(row);row=[]};
+  for(let i=0;i<value.length;i++){const c=value[i];if(quoted){if(c==='"'){if(value[i+1]==='"'){field+='"';i++}else{quoted=false;closed=true}}else field+=c;continue}
+   if(c==='\t'){cell();continue}if(c==='\r'||c==='\n'){if(c==='\r'&&value[i+1]==='\n')i++;line();continue}
+   if(closed)throw Error(tr('Excel metninde geçersiz tırnak.','Invalid quotation in Excel text.'));
+   if(c==='"'&&atStart){quoted=true;atStart=false;continue}field+=c;atStart=false
+  }
+  if(quoted)throw Error(tr('Excel metninde kapanmamış tırnak.','Unclosed quotation in Excel text.'));
+  if(row.length||field!==''||!atStart||!rows.length)line();
+  const n=rows[0].length;if(!n||rows.length>50||rows.length*n>500||rows.some(r=>r.length!==n))throw Error(tr('Dikdörtgen Excel aralığı seçin (en fazla 50 satır, 500 hücre).','Select a rectangular Excel range (up to 50 rows, 500 cells).'));return rows
+ }
+ function normalizeExcelCell(rule,value){
+  let text=String(value??'').trim();
+  if(rule.type==='date'&&/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(text)){if(dateValue(text)===null)throw Error(tr('Geçersiz Excel tarihi.','Invalid Excel date.'));const [d,m,y]=text.split('.');return y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0')}
+  if(rule.type==='price'){
+   if(/^\d{1,3}(?:\.\d{3})+,\d{1,2}$/.test(text))return text.replace(/\./g,'').replace(',','.');
+   if(/^\d+,\d{1,2}$/.test(text))return text.replace(',','.');
+   if(/^\d+[.,]\d{3}$/.test(text))throw Error(tr('Belirsiz fiyat biçimi. Excel’de binlik ayracını kaldırın; örnek 2150 veya 2150,50.','Ambiguous price format. Remove thousands separators; e.g. 2150 or 2150.50.'));
+  }
+  return value;
+ }
+ function externalExcelPlan(g,raw){
+  const x=rangeSelection;if(!x||x.g!==g||x.uid!==owner()||x.role!==memberRole||!writeRole())throw Error(tr('Excel ile aynı boyutta hedef hücre aralığı seçin.','Select a target cell range of exactly the same size as Excel.'));
+  const matrix=parseExcelTSV(raw),rr=rangeRows(g),start=rr.indexOf(x.rows[0]),ff=rangeFields(g,x.rows[0]),col=ff.indexOf(x.fields[0]);
+  if(start<0||col<0||matrix.length!==x.rows.length||matrix[0].length!==x.fields.length||x.rows.some((r,i)=>rr[start+i]!==r)||x.fields.some((f,i)=>ff[col+i]!==f))throw Error(tr('Excel ile hedef aralık aynı satır ve sütun sayısında olmalı. Yeniden seçin.','Excel and target range must have exactly the same number of rows and columns. Select again.'));
+  const cells=matrix.map((r,i)=>r.map((value,j)=>{const f=x.fields[j],rule=inlineRule(g,x.rows[i],f);if(!rule||rule.type==='stockPair')throw Error(tr('Salt okunur veya birleşik stok alanına Excel yapıştırılamaz: ','Cannot paste Excel into a read-only or compound stock field: ')+f.label);
+   if(/^\s*=/.test(value))throw Error(tr('Formül yerine Excel’de değerleri kopyalayın.','Copy values instead of formulas from Excel.'));
+   return {id:f.id,kind:rule.k,key:rule.key,type:rule.type,value:normalizeExcelCell(rule,value),editable:true}
+  }));
+  return planBulk(g,x.rows[0].cells[x.fields[0].index],{uid:owner(),role:memberRole,grid:g.key,matrix:cells})
+ }
+ function showExcelPaste(g){
+  if(!rangeSelection||rangeSelection.g!==g||bulkOpen||drawer||edit||saveBusy||document.querySelector('dialog[open]'))return false;
+  const d=make('dialog','bk-grid-bulk-preview'),title=make('h3','',tr('Excel’den yapıştır','Paste from Excel')),note=make('p','',tr('Seçili hedef: ','Selected target: ')+rangeSelection.rows.length+' × '+rangeSelection.fields.length+' · '+rangeSelection.fields.map(f=>f.label).join(' / ')),input=make('textarea','bk-grid-excel-input'),error=make('p','');input.placeholder=tr('Excel hücrelerini buraya yapıştırın…','Paste Excel cells here…');input.setAttribute('aria-label',input.placeholder);input.maxLength=100000;error.setAttribute('role','status');
+  const next=button(tr('Önizle','Preview'),()=>{try{const plan=externalExcelPlan(g,input.value);d.close();showBulkPreview(g,plan)}catch(e){error.textContent=String(e.message||e)}});
+  d.append(title,note,input,error,next,button(tr('Vazgeç','Cancel'),()=>d.close()));d.addEventListener('close',()=>d.remove());document.body.append(d);d.showModal();input.focus();return true;
+ }
+ document.addEventListener('paste',e=>{
+  if(drawer||edit||saveBusy||bulkOpen||e.target.closest?.('input,textarea,select,[contenteditable]'))return;
+  const hit=contextHeader(e.target,null);if(!hit||hit.cell.tagName!=='TD'||rangeSelection?.g!==hit.g)return;
+  const raw=e.clipboardData?.getData('text/plain');if(typeof raw!=='string'||!raw)return;e.preventDefault();e.stopImmediatePropagation();
+  const x=rangeSelection,clip=rangeClipboard,start=x.rows[0].cells[x.fields[0].index];
+  if(clip&&clip.uid===owner()&&clip.role===memberRole&&clip.grid===hit.g.key&&raw===clip.tsv){try{if(clip.matrix.length!==x.rows.length||clip.matrix[0].length!==x.fields.length)throw Error(tr('Kopyalanan ve seçili hedef aralık boyutları farklı.','Copied and selected target ranges differ in size.'));showBulkPreview(hit.g,planBulk(hit.g,start,clip))}catch(error){toast(String(error.message||error))}return}
+  try{showBulkPreview(hit.g,externalExcelPlan(hit.g,raw))}catch(error){toast(String(error.message||error))}
+ },true);
  function focusCell(g,cell){for(const r of rowsOf(g))for(const c of r.cells)if(c.dataset.bkGridCell==='true')c.tabIndex=-1;cell.tabIndex=0;cell.focus({preventScroll:true})}
  function visibleCells(g){return rowsOf(g).filter(r=>!r.hidden&&r.dataset.bkGridFiltered!=='true').flatMap(r=>g.fields.filter(f=>!f.contextOnly&&r.cells[f.index].dataset.bkGridHidden!=='true').map(f=>r.cells[f.index]))}
  function focusStep(g,cell,dir){const list=visibleCells(g),i=list.indexOf(cell),next=i>=0?list[i+dir]:null;if(!next)return false;focusCell(g,next);return true}
@@ -396,11 +508,14 @@
   const command=(parent,label,fn,title='')=>{const b=button(label,run(fn));b.classList.add('bk-grid-command');if(title)b.title=title;parent.append(b);return b};
   const oper=cell&&eligible(g,row),rule=cell&&inlineRule(g,row,f),proxies=hiddenCommands(g,row),pageReport=reportForPage();
   const primary=group();
+  if(row&&rangeSelection?.g===g&&rangeSelection.rows.includes(row)&&rangeSelection.fields.includes(f))command(primary,tr('Seçimi kopyala','Copy selection'),()=>void copyRange(g));
+  if(row&&rangeSelection?.g===g&&rangeSelection.rows.includes(row)&&rangeSelection.fields.includes(f)&&writeRole())command(primary,tr('Excel’den yapıştır','Paste from Excel'),()=>showExcelPaste(g));
+  if(row&&usefulField(f)&&rangeClipboard?.uid===owner()&&rangeClipboard?.role===memberRole&&rangeClipboard?.grid===g.key&&writeRole())command(primary,tr('Çoklu yapıştır','Multi-cell paste'),()=>void pasteRange(g,cell,true));
   if(oper){
    command(primary,tr('Düzenle','Edit'),()=>{if(rule)startInline(g,cell,f);else openEditRecord(g,row)});
    if(rule&&rule.type!=='stockPair'){if(!['required','price'].includes(rule.type)&&String(rule.r[rule.key]??''))command(primary,tr('Kes','Cut'),()=>copyRaw(g,row,f,true),tr('Enter ile onayla','Confirm with Enter'));command(primary,tr('Kopyala','Copy'),()=>copyRaw(g,row,f));if(clipboardFor(rule))command(primary,tr('Yapıştır','Paste'),()=>pasteRaw(g,row,f),tr('Enter ile onayla','Confirm with Enter'))}
   }
-  if(value&&(!rule||rule.type==='stockPair'))command(primary,tr('Kopyala','Copy'),()=>void copyCell(value));
+  if(value&&(!rule||rule.type==='stockPair'))command(primary,tr('Kopyala','Copy'),()=>{rangeClipboard=null;cellClipboard=null;void copyCell(value)});
   const record=group();if(newKind(g))command(record,tr('Satır ekle','Add row'),()=>openNewRecord(g,row));
   if(oper&&['orders','quotes'].includes(oper.k)&&window.BKWorkbench?.cloneRecord)command(record,tr('Yeni taslak olarak çoğalt','Duplicate as new draft'),()=>duplicateRecord(g,row));
   if(oper?.k==='quotes'&&window.BKFlow?.show)command(record,tr('Teklifi lojistiğe aktar','Transfer to logistics'),()=>{if(eligible(g,row))window.BKFlow.show('freight',{id:oper.r.id})});
@@ -420,8 +535,8 @@
    toggle.addEventListener('pointerenter',e=>{if(!mq.matches&&e.pointerType!=='touch')showSort()});toggle.addEventListener('focus',()=>{if(!mq.matches&&!skipFocus)showSort()});
    toggle.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();showSort(true)}});sub.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();hideSort();skipFocus=true;toggle.focus();skipFocus=false}});
   }
-  if(!mq.matches&&f&&!f.contextOnly&&f.id!=='row-number'&&!f.required)command(view,tr('Sütunu gizle','Hide column'),()=>{rememberView(g);const q=preferences(g);captureWidths(g,q);q.hidden.push(f.id);save(g,q)});
-  command(view,tr('Varsayılana dön','Reset to default'),()=>{rememberView(g);clearTableFilter(g);resetSort(g);clearManualOrder(g);save(g,normal(null,g.fields));if(g.key==='freight-quotes'&&page==='quotes'&&['alpha','price','date'].includes(filters.sort)){delete filters.sort;const select=content.querySelector('[data-filter="sort"]');if(select)select.value='price';paintPanelFilter()}});
+  if(!mq.matches&&f&&!f.contextOnly&&f.id!=='row-number'&&!f.required)command(view,tr('Sütunu gizle','Hide column'),()=>{rememberView(g);clearRange();rangeAnchor=null;const q=preferences(g);captureWidths(g,q);q.hidden.push(f.id);save(g,q)});
+  command(view,tr('Varsayılana dön','Reset to default'),()=>{rememberView(g);clearRange();rangeAnchor=null;clearTableFilter(g);resetSort(g);clearManualOrder(g);save(g,normal(null,g.fields));if(g.key==='freight-quotes'&&page==='quotes'&&['alpha','price','date'].includes(filters.sort)){delete filters.sort;const select=content.querySelector('[data-filter="sort"]');if(select)select.value='price';paintPanelFilter()}});
   for(const section of [primary,record,view])if(!section.children.length)section.remove();
   document.body.append(box);menu=box;const r=target.getBoundingClientRect(),x=point?.x??r.left,y=point?.y??r.bottom;function position(){box.style.left=Math.max(8,Math.min(x,innerWidth-box.offsetWidth-8))+'px';box.style.top=Math.max(8,Math.min(y,innerHeight-box.offsetHeight-8))+'px'}position();
   box.addEventListener('click',()=>{if(box.isConnected)position()});
@@ -466,16 +581,16 @@
   if(!owner()||!g.t.isConnected||explicitSort(g)||saveBusy||edit||drawer||!source||!dest||source===dest||source.parentElement!==dest.parentElement)return false;
   const b=source.parentElement,x=orderingScope(g,b);if(!x||!x.rows.includes(source)||!x.rows.includes(dest))return false;
   if(after?dest.nextElementSibling===source:source.nextElementSibling===dest)return false;
-  rememberView(g);b.insertBefore(source,after?dest.nextElementSibling:dest);rememberManual(g,b);manualIndicator(g,true);renumber(g);toast(tr('Satırın yeri yalnız bu tablo görünümünde değişti. Veritabanı değişmedi.','Row moved in this view only. Database unchanged.'));return true;
+  rememberView(g);clearRange();rangeAnchor=null;b.insertBefore(source,after?dest.nextElementSibling:dest);rememberManual(g,b);manualIndicator(g,true);renumber(g);toast(tr('Satırın yeri yalnız bu tablo görünümünde değişti. Veritabanı değişmedi.','Row moved in this view only. Database unchanged.'));return true;
  }
- const viewUndo=new Map();let restoringView=false;
+ const viewUndo=new Map(),recordUndo=new Map();let restoringView=false,undoSerial=0;
  function snapshotView(g){
   return {uid:owner(),table:g.t,pref:JSON.parse(JSON.stringify(preferences(g))),sort:g.sort?{...g.sort}:null,quick:g.quickFilter?{...g.quickFilter}:null,scope:Array.from(g.t.tBodies,b=>orderingScope(g,b)?.key||null),manual:[...manualOrders].filter(([,v])=>v.grid===g.key).map(([k,v])=>[k,{grid:v.grid,tokens:[...v.tokens]}]),quote:g.key==='freight-quotes'&&page==='quotes'?filters.sort??null:null};
  }
- function rememberView(g,snapshot=null){if(restoringView||!owner())return;const item=snapshot||snapshotView(g);if(item.uid!==owner())return;const list=viewUndo.get(g.key)||[];list.push(item);while(list.length>20)list.shift();viewUndo.set(g.key,list)}
+ function rememberView(g,snapshot=null){if(restoringView||!owner())return;const item=snapshot||snapshotView(g);if(item.uid!==owner())return;const list=viewUndo.get(g.key)||[];item.seq=++undoSerial;list.push(item);while(list.length>20)list.shift();viewUndo.set(g.key,list)}
  function undoView(g){
   const list=viewUndo.get(g.key),x=list?.[list.length-1];if(!x||x.uid!==owner()||edit||saveBusy||drawer)return false;
-  list.pop();restoringView=true;
+  list.pop();clearRange();rangeAnchor=null;restoringView=true;
   try{
    save(g,x.pref);
    for(const [key,v] of manualOrders)if(v.grid===g.key)manualOrders.delete(key);
@@ -488,10 +603,44 @@
    toast(tr('Görünüm değişikliği geri alındı. Veritabanı değişmedi.','View change undone. Database unchanged.'));return true;
   }finally{restoringView=false}
  }
+ function rememberRecordUndo(x,saved,patch,prior=null){
+  if(owner()!==x.uid||memberRole!==x.role||saved?.kind!==x.rule.k||saved?.record_id!==x.rule.r.id||saved.revision==null||saved.revision===x.rev)return;
+  const actual=liveRecord(x.rule.k,x.rule.r.id);if(!actual||revisionMap.get(rk(x.rule.k,x.rule.r.id))!==saved.revision||Object.keys(patch).some(k=>!Object.is(actual[k],patch[k])))return;
+  const before=prior||(x.rule.type==='stockPair'?Object.fromEntries(x.rule.keys.map((k,i)=>[k,x.raw[i]])):{[x.rule.key]:x.raw});
+  const entry={uid:x.uid,role:x.role,grid:x.g.key,id:x.rule.r.id,kind:x.rule.k,rev:saved.revision,field:x.f.id,before,after:{...patch},pack:x.rule.pack,seq:++undoSerial};recordUndo.set(x.g.key,entry);
+ }
+ function rememberBulkUndo(g,entry,saved,patch){
+  if(owner()!==entry.uid||memberRole!==entry.role||saved?.kind!==entry.kind||saved?.record_id!==entry.id||saved.revision==null||saved.revision===entry.rev)return;
+  const actual=liveRecord(entry.kind,entry.id);if(!actual||revisionMap.get(rk(entry.kind,entry.id))!==saved.revision||Object.keys(patch).some(k=>!Object.is(actual[k],patch[k])))return;
+  const items=entry.items.map(i=>({field:i.field,key:i.key,type:i.type,label:i.label,before:patch[i.key],raw:i.before,after:i.before}));
+  recordUndo.set(g.key,{uid:entry.uid,role:entry.role,grid:g.key,id:entry.id,kind:entry.kind,rev:saved.revision,bulk:true,items,seq:++undoSerial});
+ }
+ function checkUndoRecord(g,entry){
+  if(!g.t.isConnected||!entry||entry.uid!==owner()||entry.role!==memberRole||!writeRole()||g.key!==entry.grid||revisionMap.get(rk(entry.kind,entry.id))!==entry.rev)return null;
+  if(entry.bulk){const checked=validateBulkEntry(g,entry);return checked?{rule:{r:checked.record},patch:checked.patch,f:{label:entry.items.map(i=>i.label).join(', ')}}:null}
+  const row=rowsOf(g).find(r=>r.dataset.row===entry.kind&&r.dataset.id===entry.id),f=g.fields.find(y=>y.id===entry.field),rule=row&&f&&inlineRule(g,row,f);
+  if(!rule||rule.k!==entry.kind||rule.r.id!==entry.id||Object.keys(entry.after).some(k=>!Object.is(rule.r[k],entry.after[k])))return null;
+  try{
+   const patch=rule.type==='stockPair'?validateStockPair(rule,rule.keys.map(k=>entry.before[k])):{[rule.key]:validateInline(rule,entry.before[rule.key],rule.r)};
+   if(rule.type==='stockPair'&&rule.pack!==entry.pack)return null;
+   if(Object.keys(patch).length!==Object.keys(entry.before).length||Object.keys(patch).some(k=>!Object.is(patch[k],entry.before[k])))return null;
+   return {rule,patch,f};
+  }catch{return null}
+ }
+ async function undoSaved(g,entry){
+  if(edit||saveBusy||drawer||document.querySelector('dialog[open]'))return false;
+  let checked=checkUndoRecord(g,entry);
+  if(!checked){toast(tr('Geri alınamadı: kayıt, sürüm, yetki veya eski değer değişmiş.','Cannot undo: record, revision, access, or prior value has changed.'));return false}
+  const label=checked.f.label,yes=await panelConfirm((entry.bulk?tr('Son kaydedilen satır yapıştırmasını geri almak istiyor musunuz? Diğer satırlar değişmez.','Undo the last saved row paste? Other rows will remain unchanged.'):tr('Son kaydedilen hücre değişikliğini geri almak istiyor musunuz?','Undo the last saved cell change?'))+'\n'+label,{title:tr('Hücreyi geri al','Undo cell'),accept:tr('Geri al','Undo')});
+  if(!yes)return false;
+  if(recordUndo.get(g.key)!==entry||edit||saveBusy||drawer||!(checked=checkUndoRecord(g,entry))){toast(tr('Kayıt değişti; geri alma iptal edildi.','Record changed; undo cancelled.'));return false}
+  saveBusy=true;try{await saveRecord(entry.kind,{...checked.rule.r,...checked.patch},false,entry.rev);if(owner()===entry.uid){recordUndo.delete(g.key);render();toast(tr('Son hücre kaydı geri alındı.','Last cell save undone.'))}return true}
+  catch(e){toast(String(e.message||e));return false}finally{saveBusy=false}
+ }
  document.addEventListener('keydown',e=>{
   if(!(e.ctrlKey||e.metaKey)||e.shiftKey||e.key.toLowerCase()!=='z'||drawer||edit||saveBusy||e.target.closest?.('input,textarea,select,[contenteditable]'))return;
   const table=e.target.closest?.(selector),candidates=[...mounted.values()].filter(g=>g.t.isConnected&&content.contains(g.t)),g=mounted.get(table)||(candidates.length===1&&(content.contains(e.target)||e.target===document.body)?candidates[0]:null);
-  if(g&&undoView(g)){e.preventDefault();e.stopPropagation()}
+  if(!g)return;const saved=recordUndo.get(g.key),view=viewUndo.get(g.key)?.at(-1);if(saved&&(!view||saved.seq>view.seq)){e.preventDefault();e.stopPropagation();void undoSaved(g,saved);return}if(undoView(g)){e.preventDefault();e.stopPropagation()}
  });
  function clearRowDrag(){
   if(!rowDrag)return;for(const r of rowsOf(rowDrag.g)){delete r.dataset.bkRowDrop;delete r.dataset.bkRowDragging}rowDrag=null;
@@ -551,7 +700,7 @@
   applyManualOrder(g);renumber(g);return g;
  }
  function mount(){
-  scheduled=false;if(gridSearch&&!gridSearch.g.t.isConnected)closeGridSearch(false);if(edit&&!edit.cell.isConnected)finishEdit(false);if(owner()!==currentOwner){closeGridSearch(false);finishEdit();cellClipboard=null;clearRowDrag();clearColumnDrag();loadManualOrders(owner());viewUndo.clear();close(false);for(const g of mounted.values()){if(g.quickFilter)clearTableFilter(g);resetSort(g)}memory.clear();currentOwner=owner()}for(const [t,g] of mounted)if(!t.isConnected||!content.contains(t)){g.filterNotice?.remove();mounted.delete(t);if(menuGrid===g)close(false)}
+  scheduled=false;if(rangeSelection&&!rangeSelection.g.t.isConnected)clearRange();if(rangeAnchor&&!rangeAnchor.g.t.isConnected)rangeAnchor=null;if(gridSearch&&!gridSearch.g.t.isConnected)closeGridSearch(false);if(edit&&!edit.cell.isConnected)finishEdit(false);if(owner()!==currentOwner){closeGridSearch(false);finishEdit();cellClipboard=null;clearRowDrag();clearColumnDrag();loadManualOrders(owner());viewUndo.clear();recordUndo.clear();clearRange();rangeAnchor=null;rangeClipboard=null;if(bulkOpen?.open)bulkOpen.close();close(false);for(const g of mounted.values()){if(g.quickFilter)clearTableFilter(g);resetSort(g)}memory.clear();currentOwner=owner()}for(const [t,g] of mounted)if(!t.isConnected||!content.contains(t)){g.filterNotice?.remove();mounted.delete(t);if(menuGrid===g)close(false)}
   for(const t of content.querySelectorAll(selector)){const g=mounted.get(t)||mountGrid(t);if(g)apply(g)}
  }
  function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(mount)}}
@@ -582,18 +731,22 @@
  }
  content.addEventListener('click',e=>{
   if(Date.now()<suppressClickUntil||e.button!==0||edit?.busy||e.target.closest('a,button,input,select,textarea,[contenteditable],.bk-grid-resizer'))return;
-  const hit=contextHeader(e.target,window.getSelection());if(!hit||hit.cell.tagName!=='TD')return;const row=hit.cell.closest('tbody tr'),f=hit.g.fields[hit.th.cellIndex];
+  const hit=contextHeader(e.target,e.shiftKey?null:window.getSelection());if(!hit||hit.cell.tagName!=='TD')return;const row=hit.cell.closest('tbody tr'),f=hit.g.fields[hit.th.cellIndex];
+  if((e.shiftKey||f?.id==='row-number')&&owner()){e.preventDefault();e.stopImmediatePropagation();if(edit&&!edit.busy)finishEdit();const anchor=e.shiftKey&&rangeAnchor?.g===hit.g?rangeAnchor.cell:hit.cell;if(setRange(hit.g,anchor,hit.cell,f?.id==='row-number'))focusCell(hit.g,hit.cell);return}
+  clearRange();rangeAnchor={g:hit.g,cell:hit.cell};
   if(inlineRule(hit.g,row,f)){e.preventDefault();e.stopImmediatePropagation();focusCell(hit.g,hit.cell);startInline(hit.g,hit.cell,f)}
  },true);
  content.addEventListener('keydown',e=>{
   if(e.target.tagName!=='TD'||e.target.dataset.bkGridCell!=='true'||edit?.busy)return;
   const hit=contextHeader(e.target,null);if(!hit)return;const g=hit.g,cell=hit.cell,row=cell.closest('tbody tr'),f=g.fields[hit.th.cellIndex];
-  if(e.key==='Tab'){if(focusStep(g,cell,e.shiftKey?-1:1)){e.preventDefault();e.stopImmediatePropagation()}return}
-  if(e.key==='F2'||e.key==='Enter'){if(inlineRule(g,row,f)){e.preventDefault();e.stopImmediatePropagation();startInline(g,cell,f)}return}
-  if(e.ctrlKey||e.metaKey){const k=e.key.toLowerCase();if(k==='c'&&inlineRule(g,row,f)){e.preventDefault();const rule=inlineRule(g,row,f);if(rule.type==='stockPair')void copyCell(primaryText(cell));else copyRaw(g,row,f)}if(k==='x'&&inlineRule(g,row,f)?.type!=='stockPair'&&inlineRule(g,row,f)){e.preventDefault();copyRaw(g,row,f,true)}if(k==='v'&&clipboardFor(inlineRule(g,row,f))){e.preventDefault();pasteRaw(g,row,f)}return}
+  if(e.key==='Escape'&&rangeSelection?.g===g){clearRange();rangeAnchor=null;e.preventDefault();e.stopImmediatePropagation();return}
+  if(e.shiftKey&&e.key===' '){if(setRange(g,cell,cell,true)){e.preventDefault();e.stopImmediatePropagation()}return}
+  if(e.key==='Tab'){clearRange();rangeAnchor=null;if(focusStep(g,cell,e.shiftKey?-1:1)){e.preventDefault();e.stopImmediatePropagation()}return}
+  if(e.key==='F2'||e.key==='Enter'){if(inlineRule(g,row,f)){clearRange();rangeAnchor={g,cell};e.preventDefault();e.stopImmediatePropagation();startInline(g,cell,f)}return}
+  if(e.ctrlKey||e.metaKey){const k=e.key.toLowerCase();if(k==='c'&&rangeSelection?.g===g){e.preventDefault();void copyRange(g);return}if(k==='v'&&rangeSelection?.g===g)return;if(k==='v'&&rangeClipboard?.grid===g.key){e.preventDefault();void pasteRange(g,cell);return}if(k==='x'&&rangeSelection?.g===g){e.preventDefault();toast(tr('Çoklu kesme yapılmaz; seçimi kopyalayın.','Multi-cell cut is not available; copy the selection.'));return}if(k==='c'&&!inlineRule(g,row,f)&&usefulField(f)){e.preventDefault();rangeClipboard=null;cellClipboard=null;void copyCell(primaryText(cell));return}if(k==='c'&&inlineRule(g,row,f)){e.preventDefault();const rule=inlineRule(g,row,f);if(rule.type==='stockPair'){rangeClipboard=null;cellClipboard=null;void copyCell(primaryText(cell))}else copyRaw(g,row,f)}if(k==='x'&&inlineRule(g,row,f)?.type!=='stockPair'&&inlineRule(g,row,f)){e.preventDefault();copyRaw(g,row,f,true)}if(k==='v'&&clipboardFor(inlineRule(g,row,f))){e.preventDefault();pasteRaw(g,row,f)}return}
   if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
   const list=rowsOf(g).filter(r=>!r.hidden&&r.dataset.bkGridFiltered!=='true'),fields=g.fields.filter(x=>!x.contextOnly&&row.cells[x.index].dataset.bkGridHidden!=='true');let i=list.indexOf(row),j=fields.findIndex(x=>x===f);
-  if(e.key==='ArrowUp')i--;if(e.key==='ArrowDown')i++;if(e.key==='ArrowLeft')j--;if(e.key==='ArrowRight')j++;if(list[i]&&fields[j]){e.preventDefault();e.stopImmediatePropagation();focusCell(g,list[i].cells[fields[j].index])}
+  if(e.key==='ArrowUp')i--;if(e.key==='ArrowDown')i++;if(e.key==='ArrowLeft')j--;if(e.key==='ArrowRight')j++;if(list[i]&&fields[j]){e.preventDefault();e.stopImmediatePropagation();const next=list[i].cells[fields[j].index];if(e.shiftKey){const a=rangeAnchor?.g===g?rangeAnchor.cell:cell;setRange(g,a,next)}else{clearRange();rangeAnchor={g,cell:next}}focusCell(g,next)}
  },true);
  content.addEventListener('contextmenu',e=>{const sales=salesButtonContext(e.target);if(sales){e.preventDefault();showSalesButton(sales,{x:e.clientX,y:e.clientY});return}const hit=contextHeader(e.target,window.getSelection());if(hit){if(!owner())return;e.preventDefault();show(hit.g,hit.th,hit.th.cellIndex,{x:e.clientX,y:e.clientY},hit.cell)}});
  function cancelPress(){if(press){clearTimeout(press.timer);press=null}}
