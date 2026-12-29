@@ -1,8 +1,9 @@
 /* v3.13.2 - Phone navigation, compact dashboard and original brand mark. */
 (function(){
  'use strict';
- const root=document.documentElement,mq=window.matchMedia('(max-width:780px)'),bar=document.getElementById('bkMobileNav'),sidebar=document.getElementById('bkPanelSidebar'),backdrop=document.getElementById('bkMobileBackdrop'),closeButton=document.getElementById('bkMobileClose'),sync=document.getElementById('bkMobileSync'),source=document.getElementById('saveStatus'),nav=document.getElementById('nav'),tools=document.getElementById('bkMobileTools'),header=document.querySelector('.bk-header'),global=header?.querySelector('.bk-global-actions'),actionPanel=document.getElementById('bkMobileActionPanel'),context=document.getElementById('bkContextActions');
- if(!bar||!sidebar||!backdrop||!closeButton||!nav||!tools||!header||!global||!actionPanel||!context)return;
+ const root=document.documentElement,mq=window.matchMedia('(max-width:780px)'),bar=document.getElementById('bkMobileNav'),sidebar=document.getElementById('bkPanelSidebar'),backdrop=document.getElementById('bkMobileBackdrop'),closeButton=document.getElementById('bkMobileClose'),sync=document.getElementById('bkMobileSync'),source=document.getElementById('saveStatus'),nav=document.getElementById('nav'),tools=document.getElementById('bkMobileTools'),header=document.querySelector('.bk-header'),global=header?.querySelector('.bk-global-actions'),actionPanel=document.getElementById('bkMobileActionPanel'),context=document.getElementById('bkContextActions'),homeActions=document.getElementById('bkHomeActions');
+ if(!bar||!sidebar||!backdrop||!closeButton||!nav||!tools||!header||!global||!actionPanel||!context||!homeActions)return;
+ const homeMarker=document.createComment('home actions desktop position');homeActions.before(homeMarker);
  let open=false,actionsOpen=false,activeSection='',lastPage='',lastFocus=null;
  const translate=(a,b)=>typeof panelTr==='function'?panelTr(a,b):a;
  const isMobile=()=>mq.matches;
@@ -21,7 +22,7 @@
  const commandCopy=(el,label,key,tr,en,trDesc,enDesc)=>{
   const copy=make('span','bk-mobile-command-copy'),desc=make('small','bk-mobile-command-description');desc.id='bkMobileCommandDesc-'+key;
   copy.append(label,desc);el.append(copy);el.classList.add('bk-mobile-command');
-  return{el,label,desc,tr,en,trDesc,enDesc,originalDescription:el.getAttribute('aria-describedby')||''};
+  return{el,label,desc,key,tr,en,trDesc,enDesc,originalDescription:el.getAttribute('aria-describedby')||''};
  };
  const commandLabels=[
   ['.bk-global-search','search','Genel arama','Global search','Kayıtlarda ve panelde ara.','Find records and panel content.'],
@@ -34,10 +35,11 @@
   const el=global.querySelector(sel);if(!el)return null;return commandCopy(el,make('span','bk-mobile-tool-label'),key,tr,en,trDesc,enDesc);
  }).filter(Boolean);
  commandLabels.push(commandCopy(actionToggle,actionLabel,'actions','Sayfa işlemleri','Page actions','Bu bölüme ait işlemleri aç.','Open actions for this section.'));
+ const compactLabels={search:['Ara','Search'],alerts:['Uyarılar','Alerts'],calculator:['Hesap','Calc'],refresh:['Yenile','Refresh'],help:['Yardım','Help'],logout:['Çıkış','Exit'],actions:['İşlemler','Actions']};
  function refreshLabels(){
   sidebarTitle.textContent=translate('Araçlar','Tools');
   for(const x of commandLabels){
-   x.label.textContent=translate(x.tr,x.en);x.desc.textContent=translate(x.trDesc,x.enDesc);
+   x.label.textContent=isMobile()&&compactLabels[x.key]?translate(...compactLabels[x.key]):translate(x.tr,x.en);x.desc.textContent=translate(x.trDesc,x.enDesc);
    if(isMobile())x.el.setAttribute('aria-describedby',[x.originalDescription,x.desc.id].filter(Boolean).join(' '));
    else if(x.originalDescription)x.el.setAttribute('aria-describedby',x.originalDescription);
    else x.el.removeAttribute('aria-describedby');
@@ -45,10 +47,12 @@
   actionToggle.setAttribute('aria-label',translate('Sayfa işlemleri','Page actions'));
  }
  function placeControls(){
+  // Home uses the same collapsible action tray as other pages on phones.
+  if(isMobile()){if(homeActions.parentNode!==actionPanel)actionPanel.prepend(homeActions)}else if(homeMarker.nextSibling!==homeActions)homeMarker.after(homeActions);
   for(const {el,marker} of movable){if(isMobile()){if(el.parentNode!==tools)tools.append(el)}else if(marker.nextSibling!==el)marker.parentNode.insertBefore(el,marker.nextSibling)}
  }
  function setActions(next){
-  const available=isMobile()&&context.childElementCount>0;actionsOpen=!!next&&available;
+  const available=isMobile()&&(context.childElementCount>0||homeActions.childElementCount>0);actionsOpen=!!next&&available;
   root.dataset.bkMobileActions=actionsOpen?'open':'closed';actionToggle.hidden=!available;actionToggle.setAttribute('aria-expanded',String(actionsOpen));
   const visible=[...global.querySelectorAll('.bk-toolbar-control, .bk-mobile-actions-toggle')].filter(b=>!b.hidden&&getComputedStyle(b).display!=='none'&&b.getClientRects().length).length;global.dataset.mobileToolCount=String(Math.max(1,visible));
  }
@@ -109,7 +113,8 @@
  nav.addEventListener('click',e=>{if(isMobile()&&e.target.closest('[data-page]')){applyDetail('');setActions(false);close(false)}});
  tools.addEventListener('click',e=>{if(e.target.closest('button:not([data-ui-lang])'))close(false)});
  actionToggle.addEventListener('click',()=>setActions(!actionsOpen));
- context.addEventListener('click',e=>{if(isMobile()&&e.target.closest('button'))setActions(false)});
+ actionPanel.addEventListener('click',e=>{if(isMobile()&&e.target.closest('button'))setActions(false)});
+ document.addEventListener('pointerdown',e=>{if(isMobile()&&actionsOpen&&!header.contains(e.target))setActions(false)});
  closeButton.addEventListener('click',()=>close(true));backdrop.addEventListener('click',()=>close(true));
  document.addEventListener('click',e=>{const tile=e.target.closest?.('[data-mobile-section]');if(tile&&isMobile())applyDetail(tile.dataset.mobileSection,true);else if(e.target.closest?.('[data-mobile-back]'))applyDetail('',true)});
  document.addEventListener('keydown',e=>{if(e.key!=='Escape'||document.querySelector('dialog[open],#drawerRoot .drawer-overlay'))return;if(open){e.preventDefault();close(true)}else if(actionsOpen){e.preventDefault();setActions(false);actionToggle.focus()}else if(activeSection){e.preventDefault();applyDetail('',true)}});
