@@ -70,7 +70,7 @@
   if(lastPage!==active){activeSection='';actionsOpen=false;lastPage=active}
   const available=new Map([...nav.querySelectorAll('button[data-page]')].map(b=>[b.dataset.page,b]));
   const picks=['home','orders','documents','crm','quotes','labels'].filter(k=>available.has(k)).slice(0,4);
-  bar.replaceChildren();
+  bar.hidden=!isMobile();bar.replaceChildren();
   for(const k of picks){
    const original=available.get(k),b=button('bk-mobile-tab'+(active===k?' active':'')),icon=original.querySelector('svg');
    b.dataset.page=k;b.setAttribute('aria-label',original.textContent.trim());if(active===k)b.setAttribute('aria-current','page');if(icon)b.append(icon.cloneNode(true));b.append(make('span','',translate(...labels[k])));bar.append(b);
@@ -106,6 +106,7 @@
   dash.prepend(tiles,back);dash.classList.add('bk-mobile-dashboard-ready');applyDetail(activeSection);
  }
  function afterRender(){
+  if(isMobile()&&(bar.hidden||!bar.childElementCount))render();
   placeControls();setActions(actionsOpen);dashboard();
   if(isMobile())for(const w of document.querySelectorAll('#content .tablewrap')){if(w.scrollWidth>w.clientWidth+2){w.tabIndex=0;w.setAttribute('role','region');w.setAttribute('aria-label',translate('Tablo — yatay kaydırılabilir','Table — scroll horizontally'))}}
  }
@@ -121,6 +122,6 @@
  const resized=()=>{close(false);setActions(false);if(!isMobile())activeSection='';render();afterRender()};
  if(mq.addEventListener)mq.addEventListener('change',resized);else if(mq.addListener)mq.addListener(resized);
  if(source)new MutationObserver(syncStatus).observe(source,{childList:true,characterData:true,subtree:true});
- root.dataset.bkMobileReady='true';refreshLabels();setOpen(false);placeControls();setActions(false);
- window.BKMobile={render,afterRender,reset(){close(false);setActions(false);activeSection='';lastPage='';root.dataset.bkMobileDetail='closed';bar.replaceChildren();if(sync)sync.textContent='';lastFocus=null}};
+ root.dataset.bkMobileReady='true';bar.hidden=!isMobile();refreshLabels();setOpen(false);placeControls();setActions(false);
+ window.BKMobile={render,afterRender,reset(){close(false);setActions(false);activeSection='';lastPage='';root.dataset.bkMobileDetail='closed';bar.hidden=true;bar.replaceChildren();if(sync)sync.textContent='';lastFocus=null}};
 })();
