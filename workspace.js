@@ -1410,7 +1410,80 @@ function referenceArticle(m){
  return '<article class="normal ref-form rf-'+esc(k)+'">'+header+draft+'<table class="rf-table">'+columns+heads+'<tbody>'+rows+totals+'</tbody></table>'+bank+undertaking+footer+'</article>';
 }
 
+
+async function prepareCommercialXlsxModels(models){
+ if(!models.some(m=>m.printBrandCommercial&&m.printBrandDigital))return models;
+ const owner=session?.user?.id,doc=docDraft,snapshot=JSON.stringify(docDraft);if(!owner||!doc||!isSales())throw Error('Your export session is no longer available.');
+ const files=[['logo','birsen-lockup.png',467,93],['iso45001','iso-45001.png',720,720],['iso22000','iso-22000.png',720,720],['iso9001','iso-9001.png',720,720]],assets={};
+ for(const [key,name,width,height] of files){const url=new URL('assets/print-brand/'+name,location.href);if(url.origin!==location.origin)throw Error('Artwork source must be same-origin.');const response=await fetch(url.href,{credentials:'same-origin',cache:'force-cache'});if(!response.ok)throw Error('Approved digital artwork could not be loaded.');const a=new Uint8Array(await response.arrayBuffer());if(a.length<25||a.length>500000||a[0]!==137||a[1]!==80||a[2]!==78||a[3]!==71||a[4]!==13||a[5]!==10||a[6]!==26||a[7]!==10)throw Error('Approved artwork was not a valid PNG.');let binary='';for(let i=0;i<a.length;i+=8192)binary+=String.fromCharCode(...a.subarray(i,i+8192));assets[key]={mime:'image/png',data:btoa(binary),width,height};if(!assetValid(assets[key]))throw Error('Approved artwork exceeds supported limits.');}
+ if(session?.user?.id!==owner||docDraft!==doc||!isSales()||JSON.stringify(docDraft)!==snapshot)throw Error('The document or session changed. Reopen the export.');
+ return models.map(m=>m.printBrandCommercial&&m.printBrandDigital?{...m,commercialXlsxAssets:assets}:m);
+}
+function commercialExcelPlan(rowHeights,headerFirst,headerNext,tailHeight,footerHeight,pageHeight=750){
+ const fit=(rs,first,tail)=>(first?headerFirst:headerNext)+rs.reduce((a,r)=>a+r.h,0)+(tail?tailHeight:0)+footerHeight<=pageHeight;
+ return planCommercialPages(rowHeights.map((h,i)=>({h,i})),fit);
+}
+function makeCommercialDocSheet(m,pictures,printMeta){
+ const rf=m.referenceForm,sec=m.sections[0],invoice=['pi','ci'].includes(m.kind),widths=invoice?[5,27,15,13,7,15,16]:[6,32,14,12,16,18],width=widths.length,lastIndex=width-1,maxcol=colName(lastIndex),rows=[],merges=[],breaks=[],dataRows=[],totalsRows=[],PAGE=750,digital=m.printBrandDigital===true,assets=m.commercialXlsxAssets;
+ if(digital&&(!assets||!assetValid(assets.logo)||!['iso45001','iso22000','iso9001'].every(k=>assetValid(assets[k]))))throw Error('Approved print artwork is unavailable. Retry the Excel export.');
+ const S=referenceSheetStyles,base=S.base,style=name=>base+S.ids[name],currencyIndex=Math.max(0,currencies.indexOf(rf.currency)),priceStyle=base+S.ids.money+currencyIndex*3,amountStyle=priceStyle+1;
+ const ST={...brandedXlsxStyles.ids,price:brandedXlsxStyles.ids['price'+currencyIndex],amount:brandedXlsxStyles.ids['amount'+currencyIndex],totalAmount:brandedXlsxStyles.ids['totalAmount'+currencyIndex]};
+ const px=j=>widths.slice(0,j).reduce((n,w)=>n+Math.floor(w*7+5),0),totalPx=px(width);
+ const pair=([a,b])=>(a?a+': ':'')+String(b??''),height=(v,chars,min=16)=>Math.max(min,String(val(v)??'').split('\n').reduce((n,l)=>n+Math.max(1,Math.ceil(l.length/Math.max(5,chars))),0)*11+4);
+ function row(values=[],sty=ST.plain,h=16,ctx={}){if(h>409)throw Error('A spreadsheet row is too tall for Excel. Shorten the text.');const a=Array(width).fill('');values.forEach((v,j)=>{if(j<width)a[j]=v});rows.push({values:a,sty:Array.isArray(sty)?sty:Array(width).fill(sty),height:h,ctx});return rows.length}
+ function merge(r,c1,c2){if(c1!==c2)merges.push(colName(c1)+r+':'+colName(c2)+r)}
+ function span(v,sty=ST.plain,h=16,c1=0,c2=lastIndex){const a=[];a[c1]=v;const r=row(a,sty,h);merge(r,c1,c2);return r}
+ function picture(asset,r,x,maxW,maxH){if(!assetValid(asset))return;const fit=fittedPicture(asset,maxW,maxH);let j=0,off=x;while(j<lastIndex&&off>=px(j+1)-px(j)){off-=px(j+1)-px(j);j++}pictures.push({row:r-1,col:j,colOff:off,asset,...fit})}
+ const heads=invoice?['NO','DESCRIPTION OF GOODS','HS CODE','QUANTITY','UNIT','UNIT PRICE ('+rf.currency+')','AMOUNT ('+rf.currency+')']:sec.headers;
+ const converted=sec.rows.map(v=>{if(!invoice)return v;const lines=String(val(v[1])??'').split('\n'),hs=lines.filter(x=>/^HS CODE:/i.test(x)).map(x=>x.replace(/^HS CODE:\s*/i,'')).join(' / ');return [v[0],lines.filter(x=>!/^HS CODE:/i.test(x)).join('\n'),hs,...v.slice(2)]});
+ const rowHeights=converted.map(v=>Math.max(17,...v.map((x,j)=>height(x,widths[j]-2,17))));
+ const customerHeight=Math.max(48,height(rf.customer,55,48),height(rf.right.map(pair).join('\n'),35,48)),headFirst=42+24+16+customerHeight+20,headNext=42+24+16+20;
+ const bankHeight=rf.bank.length?16+Math.max(38,height(rf.bank.join('\n'),90)):0,undertakeHeight=rf.undertaking?height(rf.undertaking,95)+3:0,termRows=rf.footer.map(p=>height(pair(p),76,15)),termsHeight=termRows.reduce((n,h)=>n+h,0),signHeight=rf.artwork.stamp?80:0;
+ const totalsHeight=sec.totals.length*23,tailHeight=totalsHeight+bankHeight+undertakeHeight+(rf.footer.length?16+Math.max(termsHeight,signHeight):0);
+ const footHeight=72,plans=commercialExcelPlan(rowHeights,headFirst,headNext,tailHeight,footHeight,PAGE);
+ for(let page=0;page<plans.length;page++){
+  const p=plans[page],startRow=rows.length,startIndex=rows.length+1;
+  let r=span('',ST.plain,42);if(digital)picture(assets.logo,r,4,245,53);if(assetValid(m.rightLogo))picture(m.rightLogo,r,totalPx-65,62,53);
+  span(m.title,ST.title,24);span((m.number||'')+' · '+(m.date||'')+' · Page '+(page+1)+' / '+plans.length+(m.draft?' · DRAFT — verify before issuing':''),m.draft?ST.draft:ST.plain,16);
+  if(p.first){const v=[];v[0]=rf.customer;const split=invoice?4:3;v[split]=rf.right.map(pair).join('\n');r=row(v,ST.plain,customerHeight);merge(r,0,split-1);merge(r,split,lastIndex)}
+  row(heads,ST.header,20);
+  if(!printMeta.headerRow)printMeta.headerRow=null; // Each planned page has its own real header; do not duplicate via print titles.
+  for(const pr of p.rows){const v=converted[pr.i];if(typeof v[0]==='string'&&v[0].startsWith('Container no:')){span(v[0],ST.header,pr.h);continue}
+   const styles=v.map((x,j)=>invoice?(j===5?ST.price:j===6?ST.amount:j===1?ST.text:typeof val(x)==='number'?ST.number:ST.center):(j===1?ST.text:j>=4?ST.weight:typeof val(x)==='number'?ST.number:ST.center));
+   const rn=row(v,styles,pr.h,{row:rows.length+1});dataRows.push(rn);
+  }
+  if(p.tail){
+   for(let i=0;i<sec.totals.length;i++){const v=sec.totals[i],grand=invoice&&i===sec.totals.length-1,values=Array(width).fill(''),sty=Array(width).fill(ST.total);let n=rows.length+1;
+    if(invoice){values[0]=grand?rf.packageSummary:v[0];if(grand){values[3]=rf.totalLabel;merge(n,0,2);merge(n,3,4)}else merge(n,0,4);values[5]=v[5];merge(n,5,6);sty[5]=ST.totalAmount}
+    else{v.forEach((x,j)=>values[j]=x);merge(n,0,2);for(let j=3;j<width;j++)sty[j]=ST.totalNum}
+    totalsRows.push(row(values,sty,23,{row:n,total:true}));
+   }
+   if(rf.bank.length){span('BANK DETAILS',ST.header,16);span(rf.bank.join('\n'),ST.plain,bankHeight-16)}
+   if(rf.undertaking)span(rf.undertaking,ST.plain,undertakeHeight);
+   if(rf.footer.length){span(invoice?'TERMS & REMARKS':'SHIPMENT DETAILS',ST.header,16);const start=rows.length+1,split=width-2;for(let j=0;j<rf.footer.length;j++)span(pair(rf.footer[j]),ST.plain,termRows[j],0,split-1);let remaining=Math.max(0,signHeight-termsHeight);if(remaining)span('',ST.plain,remaining,0,split-1);
+    // Label and drawing occupy reserved right-side cells; no official private bytes in source.
+    if(rf.artwork.stamp){rows[start-1].values[split]='Stamp & Signature';merge(start,split,lastIndex);if(!m.draft&&assetValid(m.stamp))picture(m.stamp,start+1,px(split)+4,totalPx-px(split)-8,80)}
+   }
+  }
+  const used=rows.slice(startRow).reduce((n,r)=>n+r.height,0),blank=PAGE-footHeight-used;if(blank<0)throw Error('Excel A4 page exceeds its safe body height.');for(let rest=blank;rest>0;){const h=Math.min(rest,400);span('',ST.plain,h);rest-=h}
+  const fr=span('',ST.plain,42);
+  if(digital){const badge=40,gap=4,imgs=[assets.iso45001,assets.iso22000,assets.iso9001,m.rightLogo],x=totalPx-(badge+gap)*imgs.length;imgs.forEach((a,i)=>{if(assetValid(a))picture(a,fr,x+i*(badge+gap),badge,badge)});
+   span('Fatih Mahallesi, Ali Kuşçu Caddesi No:4, Kahramankazan, Ankara, TURKEY',ST.footer,15);span('Tel: +90 312 284 97 92 · Fax: +90 312 284 97 93 · www.birsenkimya.com · info@birsenkimya.com',ST.footer,15);
+  }else span('',ST.plain,30);
+  if(page<plans.length-1)breaks.push(rows.length);
+ }
+ const first=dataRows[0]||1,last=dataRows.at(-1)||0,totalStart=totalsRows[0]||last+1;
+ for(const n of [...dataRows,...totalsRows])rows[n-1].ctx={...rows[n-1].ctx,first,last,totalStart,row:n};
+ // Model formula closures use C=quantity/E=price/F=amount; the new HS column shifts the cells.
+ // Total values reside in the leftmost of the two merged amount cells, F. Per-line amounts reside G.
+ function adjustFormula(f,ctx){if(!invoice)return f;return f.replace(/([$]?)([C-F])([$]?)(\d+)/g,(all,a,col,b,n)=>{if(ctx.total&&col==='F'&&Number(n)>=totalStart)return a+'F'+b+n;return a+({C:'D',D:'E',E:'F',F:'G'}[col])+b+n})}
+ const data=rows.map((r,i)=>'<row r="'+(i+1)+'" ht="'+r.height+'" customHeight="1">'+r.values.map((v,j)=>{const z=val(v),attr='r="'+colName(j)+(i+1)+'" s="'+(r.sty[j]??ST.plain)+'"';if(v&&typeof v==='object'&&typeof v.f==='function'&&typeof z==='number'&&Number.isFinite(z)&&r.ctx.last>=r.ctx.first)return '<c '+attr+'><f>'+xml(adjustFormula(v.f(r.ctx),r.ctx))+'</f><v>'+z+'</v></c>';if(z==null||z==='')return '<c '+attr+'/>';if(typeof z==='number'&&Number.isFinite(z))return '<c '+attr+'><v>'+z+'</v></c>';return '<c '+attr+' t="inlineStr"><is><t xml:space="preserve">'+xml(String(z))+'</t></is></c>'}).join('')+'</row>').join('');
+ const col=widths.map((v,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+v+'" customWidth="1"/>').join('');
+ return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="'+X+'"><sheetPr><pageSetUpPr fitToPage="0"/></sheetPr><dimension ref="A1:'+maxcol+rows.length+'"/><sheetViews><sheetView workbookViewId="0" showGridLines="0" zoomScale="100"/></sheetViews><sheetFormatPr defaultRowHeight="16"/><cols>'+col+'</cols><sheetData>'+data+'</sheetData>'+(merges.length?'<mergeCells count="'+merges.length+'">'+merges.map(v=>'<mergeCell ref="'+v+'"/>').join('')+'</mergeCells>':'')+'<printOptions horizontalCentered="1"/><pageMargins left="0.32" right="0.32" top="0.32" bottom="0.32" header="0" footer="0"/><pageSetup paperSize="9" orientation="portrait" scale="100" fitToWidth="0" fitToHeight="0"/>'+(breaks.length?'<rowBreaks count="'+breaks.length+'" manualBreakCount="'+breaks.length+'">'+breaks.map(v=>'<brk id="'+v+'" min="0" max="16383" man="1"/>').join('')+'</rowBreaks>':'')+(pictures.length?'<drawing xmlns:r="'+R+'" r:id="rId1"/>':'')+'</worksheet>';
+}
+
 function makeReferenceDocSheet(m,pictures,printMeta){
+ if(m.printBrandCommercial&&['pi','ci','pl'].includes(m.kind))return makeCommercialDocSheet(m,pictures,printMeta);
  const rf=m.referenceForm,k=m.kind,invoice=['pi','ci'].includes(k),sec=m.sections[0],widths=referenceWidths(m),width=widths.length,maxcol=colName(width-1),rows=[],merges=[];
  const S=referenceSheetStyles,base=S.base,style=(name)=>base+S.ids[name],currencyIndex=Math.max(0,currencies.indexOf(rf.currency)),priceStyle=base+S.ids.money+currencyIndex*3,amountStyle=priceStyle+1,totalStyle=priceStyle+2;
  function row(vals=[],sty=style('plain'),height=18,ctx={}){const a=Array(width).fill('');vals.forEach((v,j)=>{if(j<width)a[j]=v});rows.push({values:a,sty:Array.isArray(sty)?sty:Array(width).fill(sty),height,ctx});return rows.length}
@@ -1539,7 +1612,22 @@ function outputStyle(){
  const r=[xf(0,4,0,0),xf(0,6,0,0,'center'),xf(0,5,0,2,'center'),xf(0,4,0,2,'left'),xf(0,4,0,2,'center'),xf(165,4,0,2,'center'),xf(166,4,0,2,'center'),xf(0,5,0,2,'center'),xf(165,5,0,2,'center'),xf(166,5,0,2,'center'),xf(0,4,0,2,'left'),xf(0,5,0,2,'left'),xf(167,4,0,2,'center'),xf(0,5,0,0,'center')];const moreFormats=['<numFmt numFmtId="167" formatCode="0.###&quot; KG&quot;"/>'];currencies.forEach((cur,i)=>{const n=168+i*2;moreFormats.push('<numFmt numFmtId="'+n+'" formatCode="&quot;'+cur+'&quot; #,##0.00########"/>','<numFmt numFmtId="'+(n+1)+'" formatCode="&quot;'+cur+'&quot; #,##0.00"/>');r.push(xf(n,4,0,2,'right'),xf(n+1,4,0,2,'right'),xf(n+1,7,0,2,'right'))});xfs.push(...r);
  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${X}"><numFmts count="${3+moreFormats.length}"><numFmt numFmtId="164" formatCode="#,##0.00########"/><numFmt numFmtId="165" formatCode="#,##0.###"/><numFmt numFmtId="166" formatCode="#,##0.00"/>${moreFormats.join('')}</numFmts><fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${4+Object.keys(outputLabelColors).length}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF173449"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF0F4"/><bgColor indexed="64"/></patternFill></fill>${Object.values(outputLabelColors).map(c=>`<fill><patternFill patternType="solid"><fgColor rgb="FF${c.slice(1).toUpperCase()}"/><bgColor indexed="64"/></patternFill></fill>`).join('')}</fills><borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD6DEE4"/></left><right style="thin"><color rgb="FFD6DEE4"/></right><top style="thin"><color rgb="FFD6DEE4"/></top><bottom style="thin"><color rgb="FFD6DEE4"/></bottom><diagonal/></border><border><left style="thin"><color rgb="FF111111"/></left><right style="thin"><color rgb="FF111111"/></right><top style="thin"><color rgb="FF111111"/></top><bottom style="thin"><color rgb="FF111111"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 }
-const styleXML=outputStyle();
+// Additional branded Excel cell styles. Existing style IDs remain untouched.
+function addCommercialXlsxStyles(source){
+ const count=tag=>Number(source.match(new RegExp('<'+tag+' count="(\\d+)"'))?.[1]||0),fontBase=count('fonts'),fillBase=count('fills'),borderBase=count('borders'),base=count('cellXfs'),ids={};let xml=source;
+ const append=(tag,entries)=>{const re=new RegExp('<'+tag+' count="(\\d+)">([\\s\\S]*?)</'+tag+'>');xml=xml.replace(re,(_,n,body)=>'<'+tag+' count="'+(Number(n)+entries.length)+'">'+body+entries.join('')+'</'+tag+'>')};
+ const font=(size,color,bold=false)=>'<font>'+(bold?'<b/>':'')+'<sz val="'+size+'"/><color rgb="FF'+color+'"/><name val="Arial"/></font>';
+ append('fonts',[font(9,'18324B'),font(16,'214B73',true),font(8,'FFFFFF',true),font(9,'214B73',true),font(8,'214B73'),font(9,'A00000',true)]);
+ append('fills',['<fill><patternFill patternType="solid"><fgColor rgb="FF214B73"/><bgColor indexed="64"/></patternFill></fill>','<fill><patternFill patternType="solid"><fgColor rgb="FFE8F3F8"/><bgColor indexed="64"/></patternFill></fill>']);
+ append('borders',['<border><left/><right/><top/><bottom style="thin"><color rgb="FFC5DCE8"/></bottom><diagonal/></border>']);
+ const entries=[];const xf=(key,fontId,fillId=0,borderId=0,align='left',numFmtId=0)=>{ids[key]=base+entries.length;entries.push('<xf numFmtId="'+numFmtId+'" fontId="'+fontId+'" fillId="'+fillId+'" borderId="'+borderId+'" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="'+align+'" vertical="center" wrapText="1"/></xf>')};
+ xf('plain',fontBase);xf('title',fontBase+1,0,0,'center');xf('header',fontBase+2,fillBase,0,'center');
+ xf('text',fontBase,0,borderBase);xf('center',fontBase,0,borderBase,'center');xf('number',fontBase,0,borderBase,'right',165);xf('weight',fontBase,0,borderBase,'right',166);
+ xf('total',fontBase+3,fillBase,0,'left');xf('totalNum',fontBase+3,fillBase,0,'right',166);xf('footer',fontBase+4,0,0,'center');xf('draft',fontBase+5,0,0,'center');
+ currencies.forEach((cur,i)=>{xf('price'+i,fontBase,0,borderBase,'right',168+i*2);xf('amount'+i,fontBase,0,borderBase,'right',169+i*2);xf('totalAmount'+i,fontBase+3,fillBase,0,'right',169+i*2)});
+ append('cellXfs',entries);return {xml,ids};
+}
+const brandedXlsxStyles=addCommercialXlsxStyles(outputStyle()),styleXML=brandedXlsxStyles.xml;
 // Artwork is a per-export choice. Templates keep their A4 header/footer slots even when artwork is hidden.
 function outputArtAssets(d,m){
  const p=sellerProfileFor(d),b=brandSettings(),birsen=isBirsenSeller(d),verifiedBrand=birsen&&b?.sellerKey==='birsen';
@@ -1839,7 +1927,7 @@ async function approveExport(d,models,checks){
 async function exportDocument(kind,format,containerIndex=null){
  if(!isSales()||!docDraft||(docDraft.purpose==='proforma'&&kind!=='pi')||!availableTypes(docDraft).some(([k])=>k===kind))return;
  const d=docDraft,sourceSnapshot=JSON.stringify(d);let m=docModel(d,kind,containerIndex);const warnings=[...warningsForDoc(d,kind),...modelIntegrity(d,m,containerIndex)];if(!await approveExport(d,[m],warnings)||JSON.stringify(d)!==sourceSnapshot)return;const prepared=await confirmDigitalStamp(d,[m],containerIndex===null?kind:'pl:'+String(containerIndex));if(!prepared)return;[m]=prepared;
- if(format==='xlsx'){download(makeDocBook([m]),fileName(d,m,'xlsx'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');toast(ui('Excel oluşturuldu.','Excel created.'))}else printModels([m],fileName(d,m,'pdf'));
+ if(format==='xlsx'){download(makeDocBook(await prepareCommercialXlsxModels([m])),fileName(d,m,'xlsx'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');toast(ui('Excel oluşturuldu.','Excel created.'))}else printModels([m],fileName(d,m,'pdf'));
 }
 async function exportSeparateZip(){
  if(!isSales()||!docDraft||!session||docDraft.purpose==='proforma')return;
@@ -1852,7 +1940,7 @@ async function exportSeparateZip(){
  const files=Object.create(null);let bytes=0;
  for(const m of models){
   if(!isSales()||session?.user?.id!==uid||docDraft!==d)return;
-  const name=fileName(d,m,'xlsx'),book=makeDocBook([m]),data=new Uint8Array(await book.arrayBuffer());
+  const name=fileName(d,m,'xlsx'),book=makeDocBook(await prepareCommercialXlsxModels([m])),data=new Uint8Array(await book.arrayBuffer());
   bytes+=data.byteLength;if(bytes>100*1024*1024)throw Error(ui('ZIP boyutu 100 MB sınırını aşıyor. Belgeleri ayrı indirin.','ZIP exceeds 100 MB. Download documents separately.'));
   if(Object.hasOwn(files,name))throw Error(ui('İki evrak aynı dosya adını aldı; ayrı indirin.','Duplicate filename. Download documents separately.'));
   files[name]=data;
@@ -1863,7 +1951,7 @@ async function exportSeparateZip(){
 }
 async function exportAll(format){
  if(!isSales()||!docDraft||docDraft.purpose==='proforma')return;const d=docDraft,sourceSnapshot=JSON.stringify(d);let models=availableTypes(d).map(([k])=>docModel(d,k));const warnings=[...integrityIssues(d,'all'),...models.flatMap(m=>[...warningsForDoc(d,m.kind),...modelIntegrity(d,m)])];if(!await approveExport(d,models,warnings)||JSON.stringify(d)!==sourceSnapshot)return;models=await confirmDigitalStamp(d,models,'all');if(!models)return;
- if(format==='xlsx')download(makeDocBook(models),fileName(d,{title:'EVRAK SETİ',number:d.reference,date:d.invoiceDate},'xlsx'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');else printModels(models,fileName(d,{title:'EVRAK SETİ',number:d.reference,date:d.invoiceDate},'pdf'));
+ if(format==='xlsx')download(makeDocBook(await prepareCommercialXlsxModels(models)),fileName(d,{title:'EVRAK SETİ',number:d.reference,date:d.invoiceDate},'xlsx'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');else printModels(models,fileName(d,{title:'EVRAK SETİ',number:d.reference,date:d.invoiceDate},'pdf'));
 }
 function exportInternal(){if(!isSales()||!docDraft)return;const d=docDraft,c=calcDoc(d);const m={kind:'internal',title:'DAHİLİ MALİYET VE KÂR',sheet:'Maliyet ve Kâr',number:d.reference,date:d.invoiceDate,seller:d.sellerName,sellerDetails:'',logo:outputArtAssets(d,{kind:'internal',draft:true}).logo,rightLogo:outputArtAssets(d,{kind:'internal',draft:true}).gmp,signatureLabel:ui('Dahili maliyet raporu · İmzasız','Internal cost report · Unsigned'),meta:[['Müşteri',d.company],['Para birimi',d.currency],['Dahili kullanım','Müşteri ile paylaşılmamalıdır']],sections:[{title:'ÜRÜN MALİYETİ',headers:['No','Ürün','Kg','Satış / kg','Maliyet / kg','Satış','Maliyet','Brüt fark'],rows:c.rows.map((x,i)=>[i+1,x.name,x.qty,x.price,x.cost,formula(x.amount,ctx=>`ROUND(C${ctx.row}*D${ctx.row},2)`),x.costAmount===null?null:formula(x.costAmount,ctx=>`ROUND(C${ctx.row}*E${ctx.row},2)`),x.amount!==null&&x.costAmount!==null?formula(round(x.amount-x.costAmount),ctx=>`F${ctx.row}-G${ctx.row}`):null]),totals:[]}],notes:[['Satış',c.total],['Ürün maliyeti',c.productCost],['Gerçek navlun',d.freightCost],['Sigorta',d.insuranceCost],['Diğer masraflar',d.otherCost],['Toplam maliyet',c.totalCost],['Kâr',c.profit],['Marj %',c.margin],['Tahsilat',c.paid],['Kalan alacak',c.outstanding]],landscape:false,draft:!c.costComplete};download(makeDocBook([m]),fileName(d,m,'xlsx'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
 function salesExport(){if(!isSales())return;const history=docHistoryTab==='history',rows=state.documents.filter(d=>d.purpose!=='proforma'&&(commercialSource(d)?.currency||d.currency)===salesCurrency&&(history?!!d.archivedAt:!d.archivedAt)&&matchesHistory(d)).map(d=>{const c=calcDoc(d),a=commercialSource(d);return[d.reference,d.company,d.country,d.orderDate||d.invoiceDate,a?.currency||d.currency,numeric(a?.netKg)??c.net,c.itemTotal,c.freightRevenue,numeric(a?.total)??c.total,c.paid,c.outstanding,d.status]});if(history)for(const x of historicalSourceOrders().filter(x=>x.currency===salesCurrency&&historySourceMatch(x))){const z=window.BKReports.salesLineTotals([x])[0];rows.push([x.ref,x.customer,x.country,x.date,x.currency,x.qty,z.product,z.extra,x.sale,null,null,x.status])}rows.sort((a,b)=>String(b[3]).localeCompare(String(a[3])));csvLikeExport('Satış',['Referans','Firma','Ülke','Tarih','Para birimi','Net kg','Ürün toplamı','Ek bedel','Satış toplamı','Tahsilat','Alacak','Durum'],rows,'SATIŞ')}
