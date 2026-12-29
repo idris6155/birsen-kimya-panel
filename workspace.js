@@ -1928,6 +1928,18 @@ async function exportDocument(kind,format,containerIndex=null){
  const d=docDraft,sourceSnapshot=JSON.stringify(d);let m=docModel(d,kind,containerIndex);const warnings=[...warningsForDoc(d,kind),...modelIntegrity(d,m,containerIndex)];if(!await approveExport(d,[m],warnings)||JSON.stringify(d)!==sourceSnapshot)return;const prepared=await confirmDigitalStamp(d,[m],containerIndex===null?kind:'pl:'+String(containerIndex));if(!prepared)return;[m]=prepared;
  if(format==='xlsx'){download(makeDocBook(await prepareCommercialXlsxModels([m])),fileName(d,m,'xlsx'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');toast(ui('Excel oluşturuldu.','Excel created.'))}else printModels([m],fileName(d,m,'pdf'));
 }
+
+// ZIP names are intentionally compact: Windows extracts archives into an
+// additional folder, and Office limits the total path (not just the filename).
+const zipNamePart=(v,max)=>filePart(v).slice(0,max).replace(/[\uD800-\uDBFF]$/,'').replace(/[. ]+$/g,'');
+function zipEntryName(d,m){
+ const types={pi:'PROFORMA',ci:'COMMERCIAL',pl:'PACKING',order:'SIPARIS',delivery:'IRSALIYE',instruction:'YUKLEME',container:'CONTAINER'};
+ return [types[m.kind]||'EVRAK',zipNamePart(baseRef(d.reference),16),m.draft?'TASLAK':''].filter(Boolean).join(' - ')+'.xlsx';
+}
+function zipBundleName(d,models){
+ return ['EVRAK',zipNamePart(d.company,12),zipNamePart(baseRef(d.reference),16),zipNamePart(formatFileDate(d.invoiceDate||d.orderDate),10),models.some(m=>m.draft)?'TASLAK':''].filter(Boolean).join(' - ')+'.zip';
+}
+
 async function exportSeparateZip(){
  if(!isSales()||!docDraft||!session||docDraft.purpose==='proforma')return;
  const d=docDraft,uid=session.user?.id,sourceSnapshot=JSON.stringify(d);
@@ -1939,13 +1951,13 @@ async function exportSeparateZip(){
  const files=Object.create(null);let bytes=0;
  for(const m of models){
   if(!isSales()||session?.user?.id!==uid||docDraft!==d)return;
-  const name=fileName(d,m,'xlsx'),book=makeDocBook(await prepareCommercialXlsxModels([m])),data=new Uint8Array(await book.arrayBuffer());
+  const name=zipEntryName(d,m),book=makeDocBook(await prepareCommercialXlsxModels([m])),data=new Uint8Array(await book.arrayBuffer());
   bytes+=data.byteLength;if(bytes>100*1024*1024)throw Error(ui('ZIP boyutu 100 MB sınırını aşıyor. Belgeleri ayrı indirin.','ZIP exceeds 100 MB. Download documents separately.'));
   if(Object.hasOwn(files,name))throw Error(ui('İki evrak aynı dosya adını aldı; ayrı indirin.','Duplicate filename. Download documents separately.'));
   files[name]=data;
  }
  if(!isSales()||session?.user?.id!==uid||docDraft!==d)return;
- const bundle=[filePart(nigeriaFileNaming(d)?clean(d.company).toUpperCase():d.company),nigeriaFileNaming(d)?'NIGERIA':filePart(d.country),'EVRAK SETİ',filePart(baseRef(d.reference)),filePart(formatFileDate(d.invoiceDate||d.orderDate)),models.some(m=>m.draft)?'TASLAK':''].filter(Boolean).join(' - ').slice(0,220)+'.zip';
+ const bundle=zipBundleName(d,models);
  download(zipStore(files),bundle,'application/zip');toast(ui(models.length+' ayrı Excel evrakı ZIP paketinde oluşturuldu.',models.length+' separate Excel documents prepared in ZIP.'));
 }
 async function exportAll(format){
