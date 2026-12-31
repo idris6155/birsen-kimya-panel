@@ -10,7 +10,7 @@ const vm=require('node:vm');
 const {webcrypto,randomUUID}=require('node:crypto');
 const assert=require('node:assert/strict');
 const MAX=60*1024*1024;
-const ORIGIN='https://tgwqisteiersoraxkcxj.supabase.co';
+const ORIGIN='https://spiqmkezfromczckzgjj.supabase.co';
 const ROOT=path.resolve(__dirname,'..');
 async function cryptoApi(){
  const sandbox={window:{},crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,ArrayBuffer,btoa,atob};
